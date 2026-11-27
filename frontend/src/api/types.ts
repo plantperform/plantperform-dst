@@ -342,6 +342,9 @@ export type CreateSimulationInput = {
   intermediateCrop?: boolean
   irrigation?: Irrigation
   includePrecedingCropValue?: boolean
+  // A simulation of the same farm whose fields, with their locks and manual
+  // rotations, and saved result the new one starts from.
+  copyFrom?: string
 }
 
 export type OptimizationSettings = {
