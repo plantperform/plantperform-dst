@@ -266,6 +266,9 @@ class CreateSimulationRequest(CamelModel):
     tidlig_saaning: bool = True
     mellemafgrode: bool = True
     vanding: VandingSettings = Field(default_factory=VandingSettings)
+    # "Kopier som ny": a simulation of the same farm whose fields, with their locks
+    # and manual rotations, and saved result the new one starts from.
+    copy_from: str | None = None
 
     @field_validator("name")
     @classmethod
