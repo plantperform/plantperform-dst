@@ -8,7 +8,6 @@ from app.api.v0.memberships import membership_router
 from app.auth import AuthenticatedUser, current_user
 from app.data import membership
 from app.data import saedskifte_store as store
-from app.domain.membership import FarmMemberRequest, FarmMemberResponse
 from app.domain.saedskifte import (
     CreateRotationGroupRequest,
     DuplicateRotationGroupRequest,
@@ -80,22 +79,3 @@ def duplicate_group(
     group_id: str, user: CurrentUser, request: DuplicateRotationGroupRequest | None = None
 ):
     return store.duplicate_group(group_id, user.email, request.name if request else None)
-
-
-@router.get("/{group_id}/members", response_model=list[FarmMemberResponse])
-def list_members(group_id: str, user: CurrentUser):
-    _mutable(group_id)
-    return [FarmMemberResponse(email=email) for email in store.list_members(group_id, user.email)]
-
-
-@router.post("/{group_id}/members", response_model=FarmMemberResponse, status_code=201)
-def add_member(group_id: str, request: FarmMemberRequest, user: CurrentUser):
-    _mutable(group_id)
-    store.add_member(group_id, user.email, request.email)
-    return FarmMemberResponse(email=request.email)
-
-
-@router.delete("/{group_id}/members/{email}", status_code=204)
-def remove_member(group_id: str, email: str, user: CurrentUser):
-    _mutable(group_id)
-    store.remove_member(group_id, user.email, email.strip().lower())

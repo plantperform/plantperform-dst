@@ -10,6 +10,10 @@ Under `/api/v0`, append `/memberships` to `/farms/{id}`,
 | `PATCH /memberships/{email}` | `{"role":"editor"}` or `{"role":"viewer"}` | Updated membership, HTTP 200 |
 | `DELETE /memberships/{email}` | | HTTP 204 |
 
+Adding a member requires a verified user and an explicit role (`editor` or
+`viewer`). Adding an existing member returns 409 and preserves their role; use
+`PATCH` to change it. Removing or demoting the last editor also returns 409.
+
 ## Roles and inherited access
 
 Editors can change the resource and manage its members. Viewers can read it and
@@ -22,17 +26,11 @@ Each live economics profile or custom sædskifte returns the caller's
 in a simulation gives everyone with access to that farm viewer access to the
 definition. They can read it and its explicit member list, copy it, and select
 it on another farm they edit. Members of that farm then have viewer access too.
-Both membership lists contain only explicitly shared users. An editor can add
+The membership list contains only explicitly shared users. An editor can add
 an inherited viewer or promote them to an explicit editor. Removing an explicit
 entry restores access from any remaining selections. When the last qualifying
 selection or farm membership disappears, inherited access ends. Historical
 snapshots retain the values used for the calculation.
-
-## Email-only routes
-
-The email-only `/members` routes remain available. Adding a verified user there
-creates an editor. Duplicate additions return 409 and preserve the existing role.
-Removing or demoting the last editor also returns 409.
 
 ## Private copies
 

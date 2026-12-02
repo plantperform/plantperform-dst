@@ -24,6 +24,7 @@ from app.auth import AuthenticatedUser, current_user
 from app.data import economics_recalculation_store as recalc_store
 from app.data import (
     economics_store,
+    membership,
     optimizer_inputs,
     read_model_store,
     repository,
@@ -443,7 +444,10 @@ class EconomicsDatabaseTests(DatabaseTests):
         self.assertEqual(economics_store.list_modules(OTHER)[0].id, "standard")
         with self.assertRaises(EconomicsModuleNotFoundError):
             economics_store.get_module(module.id, OTHER)
-        self.assertEqual(economics_store.add_member(module.id, EMAIL, OTHER), "added")
+        with self.sessions.begin() as session:
+            self.assertEqual(
+                membership.modules.add(session, module.id, EMAIL, OTHER, "editor"), "added"
+            )
         updated = economics_store.update_module(
             module.id, UpdateEconomicsModuleRequest(expectedRevision=0, name="Renamed"), OTHER
         )
@@ -451,27 +455,28 @@ class EconomicsDatabaseTests(DatabaseTests):
         self.assertEqual(updated.overrides.prices[SALE], 150)
         copied = economics_store.duplicate_module(module.id, OTHER)
         self.assertNotEqual(copied.id, module.id)
-        self.assertEqual(economics_store.list_members(copied.id, OTHER), [OTHER])
-        self.assertEqual(economics_store.remove_member(module.id, OTHER, EMAIL), "removed")
-        self.assertEqual(economics_store.remove_member(module.id, OTHER, OTHER), "last_member")
+        with self.sessions.begin() as session:
+            roster = membership.modules.list(session, copied.id, OTHER)
+            self.assertEqual([(entry.email, entry.role) for entry in roster], [(OTHER, "editor")])
+            self.assertEqual(
+                membership.modules.change(session, module.id, OTHER, EMAIL, None), "removed"
+            )
+            self.assertEqual(
+                membership.modules.change(session, module.id, OTHER, OTHER, None), "last_member"
+            )
         economics_store.delete_module(module.id, OTHER)
         self.assertEqual(economics_store.get_module(copied.id, OTHER).overrides.prices[SALE], 150)
 
     def test_members_require_verified_users_and_normalize_email(self):
         module = self.module()
-        self.assertEqual(
-            economics_store.add_member(module.id, EMAIL, "missing@example.com"), "user_not_found"
-        )
-        response = self.client.post(
-            f"/api/v0/economics-modules/{module.id}/members", json={"email": " OTHER@example.com "}
-        )
+        path = f"/api/v0/economics-modules/{module.id}/memberships"
+        missing = self.client.post(path, json={"email": "missing@example.com", "role": "editor"})
+        self.assertEqual(missing.status_code, 404)
+        response = self.client.post(path, json={"email": " OTHER@example.com ", "role": "editor"})
         self.assertEqual(response.status_code, 201, response.text)
-        self.assertEqual(response.json()["email"], OTHER)
+        self.assertEqual(response.json(), {"email": OTHER, "role": "editor"})
         self.assertEqual(
-            self.client.post(
-                f"/api/v0/economics-modules/{module.id}/members", json={"email": OTHER}
-            ).status_code,
-            409,
+            self.client.post(path, json={"email": OTHER, "role": "editor"}).status_code, 409
         )
 
     def test_api_standard_immutable_and_copyable(self):
@@ -1626,7 +1631,6 @@ class EconomicsDatabaseTests(DatabaseTests):
         selected = self.select_module(module)
         _, _, envelope = self.submit_recalculation(selected.revision)
         economics_worker.execute(envelope, CONTEXT)
-        economics_store.add_member(module.id, EMAIL, OTHER)
         kept = self.module()
         other = Simulation(
             id="other-sim",
@@ -1636,6 +1640,7 @@ class EconomicsDatabaseTests(DatabaseTests):
             economics_module_id=module.id,
         )
         with self.sessions.begin() as session:
+            membership.modules.add(session, module.id, EMAIL, OTHER, "editor")
             session.execute(
                 insert(farm_table).values(
                     id="other-farm",

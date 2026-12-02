@@ -18,9 +18,10 @@ The standard lookup loader never touches custom groups.
 | PATCH | `/saedskifte-rotations/{id}` | Update with `expectedRevision` |
 | DELETE | `/saedskifte-rotations/{id}` | Delete for all members; returns 204 |
 | POST | `/saedskifte-rotations/{id}/duplicate` | Create an independent editable copy; returns 201 |
-| GET | `/saedskifte-rotations/{id}/members` | List member emails |
-| POST | `/saedskifte-rotations/{id}/members` | Add `{email}`; returns 201 |
-| DELETE | `/saedskifte-rotations/{id}/members/{email}` | Remove a member; returns 204 |
+| GET | `/saedskifte-rotations/{id}/memberships` | List explicit memberships as `[{email, role}]` |
+| POST | `/saedskifte-rotations/{id}/memberships` | Add `{email, role}`; returns 201 |
+| PATCH | `/saedskifte-rotations/{id}/memberships/{email}` | Change `{role}`; returns updated membership |
+| DELETE | `/saedskifte-rotations/{id}/memberships/{email}` | Remove a member; returns 204 |
 | GET | `/saedskifte-rotations/afgrode-koder` | Valid hovedafgrøde codes and names |
 | GET | `/saedskifte-rotations/udlaeg-koder` | Existing udlæg/virkemiddel choices |
 

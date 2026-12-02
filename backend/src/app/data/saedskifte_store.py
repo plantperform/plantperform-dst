@@ -189,32 +189,6 @@ def delete_group(group_id, email):
         session.execute(delete(groups).where(groups.c.id == group_id))
 
 
-def list_members(group_id, email):
-    with repository.SessionLocal() as session:
-        entries = membership.rotations.list(session, group_id, email)
-        if entries is None:
-            raise RotationGroupNotFoundError
-        return [entry.email for entry in entries]
-
-
-def add_member(group_id, email, member_email):
-    with repository.SessionLocal.begin() as session:
-        result = membership.rotations.add(session, group_id, email, member_email)
-        if result in ("not_found", "user_not_found"):
-            raise RotationGroupNotFoundError
-        if result == "already_member":
-            raise RotationGroupConflictError("User is already a rotation member")
-
-
-def remove_member(group_id, email, member_email):
-    with repository.SessionLocal.begin() as session:
-        result = membership.rotations.change(session, group_id, email, member_email, None)
-        if result in ("not_found", "member_not_found"):
-            raise RotationGroupNotFoundError
-        if result == "last_member":
-            raise RotationGroupConflictError("A rotation must have at least one editor")
-
-
 def resolve_for_farm(farm_id, ids, email):
     with repository.SessionLocal() as session:
         if not repository._member_exists(session, farm_id, email):

@@ -138,27 +138,3 @@ def delete_module(module_id, email):
         session.execute(delete(modules).where(modules.c.id == module_id))
         for row in selecting:
             assign_module(session, row.id, row.data, STANDARD_ID)
-
-
-def list_members(module_id, email):
-    with repository.SessionLocal() as session:
-        entries = membership.modules.list(session, module_id, email)
-        if entries is None:
-            raise EconomicsModuleNotFoundError
-        return [entry.email for entry in entries]
-
-
-def add_member(module_id, email, member_email):
-    with repository.SessionLocal.begin() as session:
-        result = membership.modules.add(session, module_id, email, member_email)
-        if result == "not_found":
-            raise EconomicsModuleNotFoundError
-        return result
-
-
-def remove_member(module_id, email, member_email):
-    with repository.SessionLocal.begin() as session:
-        result = membership.modules.change(session, module_id, email, member_email, None)
-        if result == "not_found":
-            raise EconomicsModuleNotFoundError
-        return result

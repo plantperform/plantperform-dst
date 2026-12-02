@@ -554,7 +554,9 @@ class FarmCopyDatabaseTests(unittest.TestCase):
     def test_only_creator_can_access_copy(self):
         copied = self.copy()
 
-        self.assertEqual(repository.list_farm_members(copied.id, CREATOR), [CREATOR])
+        with client() as api:
+            roster = api.get(f"/api/v0/farms/{copied.id}/memberships")
+        self.assertEqual(roster.json(), [{"email": CREATOR, "role": "editor", "creator": True}])
         self.assertIsNone(repository.get_farm(copied.id, COPY_SOURCE_EMAIL))
 
     def test_field_and_historical_detail_share_new_id(self):

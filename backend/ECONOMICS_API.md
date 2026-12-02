@@ -13,9 +13,10 @@ are camelCase. Modules are independent of farms and can be reused across farms.
 | PATCH | `/economics-modules/{id}` | `{expectedRevision, name?, overrides?}`; returns module |
 | DELETE | `/economics-modules/{id}` | HTTP 204; selections move to standard, snapshots survive |
 | POST | `/economics-modules/{id}/duplicate` | Optional `{name}`; returns independent copy, HTTP 201 |
-| GET | `/economics-modules/{id}/members` | `[{email}]` |
-| POST | `/economics-modules/{id}/members` | `{email}`; verified existing user required, HTTP 201 |
-| DELETE | `/economics-modules/{id}/members/{email}` | HTTP 204 |
+| GET | `/economics-modules/{id}/memberships` | List explicit memberships as `[{email, role}]` |
+| POST | `/economics-modules/{id}/memberships` | Add `{email, role}`; verified existing user required, HTTP 201 |
+| PATCH | `/economics-modules/{id}/memberships/{email}` | Change `{role}`; returns updated membership |
+| DELETE | `/economics-modules/{id}/memberships/{email}` | HTTP 204 |
 
 A module has `id`, `name`, `revision`, `createdAt`, `updatedAt`, `overrides`, and the caller’s `effectiveRole`.
 The overrides column stores only this structure, never a copy of reference data:

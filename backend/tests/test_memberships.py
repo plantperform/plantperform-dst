@@ -1,8 +1,9 @@
-"""Exercise both sharing APIs and consuming routes through the application router."""
+"""Exercise membership and consuming routes through the application router."""
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from threading import Barrier
+from unittest import TestCase
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -22,6 +23,12 @@ OTHER = "other@example.com"
 
 def authenticated(request: Request):
     return AuthenticatedUser(email=request.headers.get("x-test-email", EMAIL))
+
+
+class MembershipRouteTests(TestCase):
+    def test_email_only_routes_are_absent_from_openapi(self):
+        paths = main.app.openapi()["paths"]
+        self.assertEqual([path for path in paths if "members" in path.split("/")], [])
 
 
 class MembershipTests(DatabaseTests):
@@ -120,12 +127,11 @@ class MembershipTests(DatabaseTests):
         self.select_definitions_for_farm_viewer()
 
         for path in self.definitions:
-            for suffix in ("/members", "/memberships"):
-                with self.subTest(path=path, suffix=suffix):
-                    response = self.call("GET", path + suffix, actor=OTHER)
+            with self.subTest(path=path):
+                response = self.call("GET", path + "/memberships", actor=OTHER)
 
-                    self.assertEqual(response.status_code, 200)
-                    self.assertEqual({row["email"] for row in response.json()}, {EMAIL, VIEWER})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual({row["email"] for row in response.json()}, {EMAIL, VIEWER})
 
     def test_libraries_include_inherited_definitions(self):
         self.select_definitions_for_farm_viewer()
@@ -310,7 +316,6 @@ class MembershipTests(DatabaseTests):
         for method, suffix, body in [
             ("PATCH", f"/memberships/{EMAIL}", {"role": "viewer"}),
             ("DELETE", f"/memberships/{EMAIL}", None),
-            ("DELETE", f"/members/{EMAIL}", None),
         ]:
             with self.subTest(method=method, suffix=suffix):
                 response = self.call(method, "/farms/farm" + suffix, actor=OTHER, json=body)
@@ -342,22 +347,19 @@ class MembershipTests(DatabaseTests):
         self.assertEqual(self.call("DELETE", "/farms/farm", actor=OTHER).status_code, 403)
         self.assertEqual(self.call("DELETE", "/farms/farm").status_code, 204)
 
-    def test_legacy_add_assigns_editor(self):
+    def test_adding_a_member_requires_an_explicit_role(self):
         for path in self.resources:
             with self.subTest(path=path):
-                response = self.call("POST", path + "/members", json={"email": OTHER})
+                response = self.call("POST", path + "/memberships", json={"email": OTHER})
 
-                self.assertEqual(response.status_code, 201)
-                self.assertEqual(response.json(), {"email": OTHER})
-                self.assertIn(
-                    {"email": OTHER, "role": "editor"},
-                    self.call("GET", path + "/memberships").json(),
+                self.assertEqual(response.status_code, 422)
+
+    def test_duplicate_add_preserves_existing_viewer(self):
+        for path in self.resources:
+            with self.subTest(path=path):
+                response = self.call(
+                    "POST", path + "/memberships", json={"email": VIEWER, "role": "editor"}
                 )
-
-    def test_legacy_add_preserves_existing_viewer(self):
-        for path in self.resources:
-            with self.subTest(path=path):
-                response = self.call("POST", path + "/members", json={"email": VIEWER})
 
                 self.assertEqual(response.status_code, 409)
                 self.assertIn(
@@ -388,29 +390,21 @@ class MembershipTests(DatabaseTests):
                     self.call("GET", path + "/memberships").json(),
                 )
 
-    def test_viewer_can_leave_through_both_apis(self):
+    def test_viewer_can_leave(self):
         for path in self.resources:
-            for route in ("members", "memberships"):
-                with self.subTest(path=path, route=route):
-                    if route == "memberships":
-                        self.call(
-                            "POST", path + "/memberships", json={"email": VIEWER, "role": "viewer"}
-                        )
+            with self.subTest(path=path):
+                response = self.call("DELETE", f"{path}/memberships/{VIEWER.upper()}", actor=VIEWER)
 
-                    response = self.call("DELETE", f"{path}/{route}/{VIEWER.upper()}", actor=VIEWER)
-
-                    self.assertEqual(response.status_code, 204)
-                    self.assertEqual(
-                        self.call("GET", path + "/memberships", actor=VIEWER).status_code, 404
-                    )
+                self.assertEqual(response.status_code, 204)
+                self.assertEqual(
+                    self.call("GET", path + "/memberships", actor=VIEWER).status_code, 404
+                )
 
     def test_viewer_cannot_manage_access(self):
         for path in self.resources:
             for method, suffix, body in [
-                ("POST", "/members", {"email": OTHER}),
                 ("POST", "/memberships", {"email": OTHER, "role": "viewer"}),
                 ("PATCH", f"/memberships/{VIEWER}", {"role": "editor"}),
-                ("DELETE", f"/members/{EMAIL}", None),
                 ("DELETE", f"/memberships/{EMAIL}", None),
             ]:
                 with self.subTest(path=path, method=method, suffix=suffix):
@@ -434,7 +428,10 @@ class MembershipTests(DatabaseTests):
 
     def test_concurrent_self_demotion_and_removal_retain_an_editor(self):
         for path in self.resources:
-            self.call("POST", path + "/members", json={"email": OTHER})
+            added = self.call(
+                "POST", path + "/memberships", json={"email": OTHER, "role": "editor"}
+            )
+            self.assertEqual(added.status_code, 201)
             barrier = Barrier(2)
 
             def demote(path, barrier):
@@ -443,7 +440,7 @@ class MembershipTests(DatabaseTests):
 
             def leave(path, barrier):
                 barrier.wait(timeout=5)
-                return self.call("DELETE", f"{path}/members/{OTHER}", actor=OTHER)
+                return self.call("DELETE", f"{path}/memberships/{OTHER}", actor=OTHER)
 
             with self.subTest(path=path), ThreadPoolExecutor(max_workers=2) as pool:
                 attempts = [pool.submit(action, path, barrier) for action in (demote, leave)]

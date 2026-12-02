@@ -24,6 +24,7 @@ from app.api.v0 import rotation_candidates, simulations
 from app.api.v0 import saedskifte as api
 from app.auth import AuthenticatedUser, current_user
 from app.data import (
+    membership,
     optimization_store,
     read_model_store,
     repository,
@@ -447,7 +448,9 @@ class RotationDatabaseTests(unittest.TestCase):
         )
 
         self.assertEqual(response.status_code, 201, response.text)
-        self.assertEqual(store.list_members(response.json()["id"], EMAIL), [EMAIL])
+        group_id = response.json()["id"]
+        roster = self.client.get(f"/api/v0/saedskifte-rotations/{group_id}/memberships")
+        self.assertEqual(roster.json(), [{"email": EMAIL, "role": "editor"}])
 
     def test_member_can_copy_without_farms(self):
         source = store.create_group(definition(), EMAIL)
@@ -541,8 +544,13 @@ class RotationDatabaseTests(unittest.TestCase):
 
     def test_former_group_membership_does_not_grant_copy_access(self):
         source = store.create_group(definition(), OTHER)
-        store.add_member(source.id, OTHER, EMAIL)
-        store.remove_member(source.id, OTHER, EMAIL)
+        with self.sessions.begin() as session:
+            self.assertEqual(
+                membership.rotations.add(session, source.id, OTHER, EMAIL, "editor"), "added"
+            )
+            self.assertEqual(
+                membership.rotations.change(session, source.id, OTHER, EMAIL, None), "removed"
+            )
 
         response = self.copy(source.id)
 
@@ -552,13 +560,15 @@ class RotationDatabaseTests(unittest.TestCase):
         source = store.create_group(
             definition(variants=[variant(), variant(codes=(1,), measures=())]), OTHER
         )
-        store.add_member(source.id, OTHER, EMAIL)
+        with self.sessions.begin() as session:
+            membership.rotations.add(session, source.id, OTHER, EMAIL, "editor")
 
         copied = store.duplicate_group(source.id, EMAIL)
 
         self.assertNotEqual(copied.id, source.id)
         self.assertTrue({v.id for v in copied.variants}.isdisjoint(v.id for v in source.variants))
-        self.assertEqual(store.list_members(copied.id, EMAIL), [EMAIL])
+        roster = self.client.get(f"/api/v0/saedskifte-rotations/{copied.id}/memberships")
+        self.assertEqual(roster.json(), [{"email": EMAIL, "role": "editor"}])
         self.assertEqual(copied.revision, 0)
 
     def test_copy_does_not_change_simulation_selection(self):
@@ -638,20 +648,20 @@ class RotationDatabaseTests(unittest.TestCase):
     def test_last_member_cannot_be_removed(self):
         source = store.create_group(definition(), EMAIL)
 
-        response = self.client.delete(f"/api/v0/saedskifte-rotations/{source.id}/members/{EMAIL}")
+        response = self.client.delete(
+            f"/api/v0/saedskifte-rotations/{source.id}/memberships/{EMAIL}"
+        )
 
         self.assertEqual(response.status_code, 409)
 
     def test_sharing_normalizes_email(self):
         source = store.create_group(definition(), EMAIL)
 
-        response = self.client.post(
-            f"/api/v0/saedskifte-rotations/{source.id}/members",
-            json={"email": " OTHER@EXAMPLE.COM "},
-        )
+        path = f"/api/v0/saedskifte-rotations/{source.id}/memberships"
+        response = self.client.post(path, json={"email": " OTHER@EXAMPLE.COM ", "role": "editor"})
 
         self.assertEqual(response.status_code, 201, response.text)
-        self.assertIn(OTHER, store.list_members(source.id, EMAIL))
+        self.assertIn({"email": OTHER, "role": "editor"}, self.client.get(path).json())
 
     def test_unverified_user_cannot_be_added(self):
         source = store.create_group(definition(), EMAIL)
@@ -663,7 +673,8 @@ class RotationDatabaseTests(unittest.TestCase):
             )
 
         response = self.client.post(
-            f"/api/v0/saedskifte-rotations/{source.id}/members", json={"email": OTHER}
+            f"/api/v0/saedskifte-rotations/{source.id}/memberships",
+            json={"email": OTHER, "role": "editor"},
         )
 
         self.assertEqual(response.status_code, 404)

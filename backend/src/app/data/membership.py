@@ -120,7 +120,7 @@ class ResourceMemberships:
             for row in rows
         ]
 
-    def add(self, session, resource_id, actor, email, role: MembershipRole = "editor"):
+    def add(self, session, resource_id, actor, email, role: MembershipRole):
         self.lock_resource(session, resource_id)
         if not self.is_editor(session, resource_id, actor):
             return "not_found"

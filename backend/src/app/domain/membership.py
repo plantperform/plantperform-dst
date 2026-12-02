@@ -7,8 +7,9 @@ from app.domain.base import CamelModel
 MembershipRole = Literal["editor", "viewer"]
 
 
-class FarmMemberRequest(CamelModel):
+class AddMembershipRequest(CamelModel):
     email: str = Field(min_length=3, max_length=320)
+    role: MembershipRole
 
     @field_validator("email")
     @classmethod
@@ -19,15 +20,8 @@ class FarmMemberRequest(CamelModel):
         return value
 
 
-class FarmMemberResponse(CamelModel):
+class Membership(CamelModel):
     email: str
-
-
-class AddMembershipRequest(FarmMemberRequest):
-    role: MembershipRole
-
-
-class Membership(FarmMemberResponse):
     role: MembershipRole
 
 

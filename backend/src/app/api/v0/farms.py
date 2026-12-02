@@ -7,14 +7,11 @@ from app.api.v0.memberships import membership_router, require_farm_write_access
 from app.auth import AuthenticatedUser, current_user
 from app.data import farm_copy_store, membership
 from app.data.repository import (
-    add_farm_member,
     create_farm,
     delete_farm,
     get_farm,
     get_farm_udledning_per_kystvandopland,
-    list_farm_members,
     list_farms,
-    remove_farm_member,
 )
 from app.domain.farm import CreateFarmRequest, Farm, KystvandoplandUdledning
 from app.domain.farm_copy import (
@@ -25,7 +22,6 @@ from app.domain.farm_copy import (
     FarmCopyNotFoundError,
     FarmCopyPreview,
 )
-from app.domain.membership import FarmMemberRequest, FarmMemberResponse
 from app.domain.read_model import FarmView
 from app.services.preparation_jobs import get_or_prepare_farm_view, retry_history
 
@@ -141,49 +137,3 @@ def delete_farm_by_id(
 
     if not deleted:
         raise HTTPException(status_code=404, detail="Bedrift ikke fundet")
-
-
-@router.get("/{farm_id}/members", response_model=list[FarmMemberResponse])
-def get_farm_members(
-    farm_id: str,
-    user: CurrentUser,
-) -> list[FarmMemberResponse]:
-    members = list_farm_members(farm_id, user.email)
-    if members is None:
-        raise HTTPException(status_code=404, detail="Farm not found")
-    return [FarmMemberResponse(email=email) for email in members]
-
-
-@router.post("/{farm_id}/members", response_model=FarmMemberResponse, status_code=201)
-def post_farm_member(
-    farm_id: str,
-    request: FarmMemberRequest,
-    user: CurrentUser,
-) -> FarmMemberResponse:
-    result = add_farm_member(farm_id, user.email, request.email)
-    if result == "farm_not_found":
-        raise HTTPException(status_code=404, detail="Farm not found")
-    if result == "user_not_found":
-        raise HTTPException(status_code=404, detail="Verified user not found")
-    if result == "already_member":
-        raise HTTPException(status_code=409, detail="User is already a farm member")
-    return FarmMemberResponse(email=request.email)
-
-
-@router.delete("/{farm_id}/members/{member_email}", status_code=HTTP_204_NO_CONTENT)
-def delete_farm_member(
-    farm_id: str,
-    member_email: str,
-    user: CurrentUser,
-) -> None:
-    result = remove_farm_member(farm_id, user.email, member_email.strip().lower())
-    if result == "farm_not_found":
-        raise HTTPException(status_code=404, detail="Farm not found")
-    if result == "last_member":
-        raise HTTPException(status_code=409, detail="A farm must have at least one editor")
-    if result == "creator":
-        raise HTTPException(
-            status_code=409, detail="Only the creator can remove or demote themselves"
-        )
-    if result == "member_not_found":
-        raise HTTPException(status_code=404, detail="Farm member not found")

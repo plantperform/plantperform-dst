@@ -661,26 +661,6 @@ class FieldNotOptimizedError(Exception):
     """The mark has no winning sædskifte (rotation_id); run Optimér first."""
 
 
-def list_farm_members(farm_id: str, email: str) -> list[str] | None:
-    with SessionLocal() as session:
-        entries = membership.farms.list(session, farm_id, email)
-        if entries is None:
-            return None
-        return [entry.email for entry in entries]
-
-
-def add_farm_member(farm_id: str, email: str, member_email: str) -> str:
-    with SessionLocal.begin() as session:
-        result = membership.farms.add(session, farm_id, email, member_email)
-        return "farm_not_found" if result == "not_found" else result
-
-
-def remove_farm_member(farm_id: str, email: str, member_email: str) -> str:
-    with SessionLocal.begin() as session:
-        result = membership.farms.change(session, farm_id, email, member_email, None)
-        return "farm_not_found" if result == "not_found" else result
-
-
 def _get_simulation(session, farm_id, simulation_id, email):
     return simulation_store._get_simulation(session, farm_id, simulation_id, email)
 

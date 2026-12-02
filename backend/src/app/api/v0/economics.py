@@ -18,7 +18,6 @@ from app.domain.economics import (
     EconomicsModuleNotFoundError,
     UpdateEconomicsModuleRequest,
 )
-from app.domain.membership import FarmMemberRequest, FarmMemberResponse
 from app.services.economics.budget import farm_budgets
 from app.services.economics.overrides import assumptions
 
@@ -109,40 +108,3 @@ def duplicate_module(module_id: str, user: CurrentUser, request: DuplicateReques
     return _call(
         economics_store.duplicate_module, module_id, user.email, request.name if request else None
     )
-
-
-@router.get("/economics-modules/{module_id}/members", response_model=list[FarmMemberResponse])
-def get_members(module_id: str, user: CurrentUser):
-    return [
-        FarmMemberResponse(email=email)
-        for email in _call(economics_store.list_members, module_id, user.email, module_id=module_id)
-    ]
-
-
-@router.post(
-    "/economics-modules/{module_id}/members", response_model=FarmMemberResponse, status_code=201
-)
-def post_member(module_id: str, request: FarmMemberRequest, user: CurrentUser):
-    result = _call(
-        economics_store.add_member, module_id, user.email, request.email, module_id=module_id
-    )
-    if result == "user_not_found":
-        raise HTTPException(status_code=404, detail="Verified user not found")
-    if result == "already_member":
-        raise HTTPException(status_code=409, detail="User is already a module member")
-    return FarmMemberResponse(email=request.email)
-
-
-@router.delete("/economics-modules/{module_id}/members/{email}", status_code=204)
-def delete_member(module_id: str, email: str, user: CurrentUser):
-    result = _call(
-        economics_store.remove_member,
-        module_id,
-        user.email,
-        email.strip().lower(),
-        module_id=module_id,
-    )
-    if result == "last_member":
-        raise HTTPException(status_code=409, detail="A module must have at least one editor")
-    if result == "member_not_found":
-        raise HTTPException(status_code=404, detail="Module member not found")
