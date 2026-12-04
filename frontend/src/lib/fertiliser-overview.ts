@@ -103,6 +103,10 @@ export const availableNKgNHa = (figures: FertiliserFigures): number =>
   figures.mineralFertiliserKgNHa +
   figures.manureUtilisedKgNHa
 
+// All the N in the manure: the utilised part plus the organically bound part.
+export const manureTotalNKgNHa = (figures: FertiliserFigures): number =>
+  figures.manureUtilisedKgNHa + figures.manureOrganicBoundKgNHa
+
 export const availableNShareOfNorm = (
   figures: FertiliserFigures,
 ): number | null =>

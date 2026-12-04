@@ -29,7 +29,7 @@ export const DEFAULT_FIELDS_SORT: FieldsSortState = {
   direction: 'asc',
 }
 
-const MANURE_COLUMN_IDS = ['manureUtilised', 'manureTons']
+const MANURE_COLUMN_IDS = ['manureUtilised', 'manureTotalN', 'manureTons']
 const AUTUMN_ALLOCATION_COLUMN_ID = 'autumnAllocated'
 
 // The Gødning group's columns, shown and hidden together.

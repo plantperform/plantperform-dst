@@ -367,16 +367,23 @@ const KeyMetricsSection = ({
                 muted
               />
               <DefinitionRow
-                label="Mineralsk andel af organisk gødning"
+                label="Org. NH₄-N"
                 value={`${fmt(manureUtilised, 0)} kg N/ha`}
                 muted
+                title="Mineralsk andel af organisk gødning. Tæller med i normen"
               />
               <DefinitionRow
                 label="Organisk andel af organisk gødning"
                 value={`${fmt(organicBound, 0)} kg N/ha`}
-                note="tæller ikke med"
+                note="ikke i normen"
                 muted
                 title="Organisk bundet N. Tæller ikke med i tildelt mineralsk N eller normen, men indgår i udvaskningen"
+              />
+              <DefinitionRow
+                label="Total org. N"
+                value={`${fmt(manureUtilised + organicBound, 0)} kg N/ha`}
+                muted
+                title={`Org. NH₄-N ${fmt(manureUtilised, 0)} + organisk andel ${fmt(organicBound, 0)}`}
               />
             </div>
           ) : null}
@@ -397,7 +404,7 @@ const KeyMetricsSection = ({
                 ? `${fmt((availableN / cropNorm) * 100, 0)} % af normen`
                 : undefined
             }
-            title={`Forfrugt ${fmt(precedingCropValue, 0)} + mineralsk andel af organisk gødning ${fmt(manureUtilised, 0)} + handelsgødning ${fmt(mineralFertiliser, 0)}`}
+            title={`Forfrugt ${fmt(precedingCropValue, 0)} + org. NH₄-N ${fmt(manureUtilised, 0)} + handelsgødning ${fmt(mineralFertiliser, 0)}`}
           />
           {autumnForNextCrop > 0 ? (
             <DefinitionRow

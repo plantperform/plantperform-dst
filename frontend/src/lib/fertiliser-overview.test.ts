@@ -6,6 +6,7 @@ import {
   availableNShareOfNorm,
   fertiliserByFieldId,
   fieldFertiliser,
+  manureTotalNKgNHa,
   totalFertiliser,
   usesAutumnAllocation,
   usesManure,
@@ -143,6 +144,21 @@ describe('fieldFertiliser', () => {
 
   it('has no figures for a mark without year values', () => {
     expect(fieldFertiliser(undefined, null)).toBeNull()
+  })
+})
+
+describe('manureTotalNKgNHa', () => {
+  it('adds the organically bound part to the utilised part', () => {
+    const figures = fieldFertiliser(
+      [
+        yearResult({
+          appliedManureUtilisedKgNHa: 50,
+          manureOrganicBoundKgNHa: 30,
+        }),
+      ],
+      0,
+    )!
+    expect(manureTotalNKgNHa(figures)).toBe(80)
   })
 })
 
