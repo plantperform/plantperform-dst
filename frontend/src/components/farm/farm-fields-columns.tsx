@@ -64,8 +64,10 @@ declare module '@tanstack/react-table' {
     headerClassName?: string
     cellClassName?: string
     toggleLabel?: string
-    // Columns sharing a group are shown and hidden together.
+    // Columns sharing a group are one entry in the column menu, opening a
+    // submenu named by toggleGroupLabel.
     toggleGroup?: string
+    toggleGroupLabel?: string
     widthHints?: ((row: TData) => number)[]
   }
 }
@@ -600,9 +602,10 @@ const fertiliserColumn = (
     meta: {
       headerClassName: NUMERIC_HEADER_CLASS,
       cellClassName: NUMERIC_CELL_CLASS,
-      // One entry in the column menu, so the gødning reads as a whole.
-      toggleLabel: 'Gødning',
+      // One entry in the column menu, with a submenu to pick each column.
+      toggleLabel: heading,
       toggleGroup: 'fertiliser',
+      toggleGroupLabel: 'Gødning',
       widthHints: loading ? undefined : contentWidthHints(figureOf),
     },
   }

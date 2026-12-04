@@ -14,7 +14,7 @@ import {
   useVirtualizer,
   type Range,
 } from '@tanstack/react-virtual'
-import { Columns3 } from 'lucide-react'
+import { Check, Columns3 } from 'lucide-react'
 import {
   memo,
   startTransition,
@@ -45,7 +45,10 @@ import {
 } from '@/components/farm/catchment-options'
 import { CropGroupLegend } from '@/components/farm/CropGroupLegend'
 import {
+  AUTUMN_ALLOCATION_COLUMN_ID,
   DEFAULT_FIELDS_SORT,
+  FERTILISER_COLUMN_IDS,
+  MANURE_COLUMN_IDS,
   OPTIONAL_COLUMN_IDS,
   readStoredColumnVisibility,
   storeColumnVisibility,
@@ -66,6 +69,11 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import {
@@ -109,6 +117,8 @@ import { cn } from '@/lib/utils'
 type ColumnToggle = {
   id: string
   label: string
+  // Opens a submenu with one entry per column.
+  grouped: boolean
   columns: Column<FieldRecord, unknown>[]
 }
 
@@ -454,14 +464,19 @@ export const FarmFieldsList = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isSimulationView])
 
+  const manureUsed = useMemo(() => usesManure(yearValues), [yearValues])
+  const autumnAllocationUsed = useMemo(
+    () => usesAutumnAllocation(yearValues),
+    [yearValues],
+  )
   const shownColumnVisibility = useMemo(() => {
-    const withManure = usesManure(yearValues)
+    const withManure = manureUsed
       ? columnVisibility
       : withoutManureColumns(columnVisibility)
-    return usesAutumnAllocation(yearValues)
+    return autumnAllocationUsed
       ? withManure
       : withoutAutumnAllocationColumn(withManure)
-  }, [columnVisibility, yearValues])
+  }, [columnVisibility, manureUsed, autumnAllocationUsed])
 
   const rowCallbacks = useRef({
     onSelectedFieldChange,
@@ -579,16 +594,34 @@ export const FarmFieldsList = ({
     getCoreRowModel: getCoreRowModel(),
   })
 
-  // Columns sharing a toggle group are one entry in the menu.
+  // Columns sharing a toggle group are one entry in the menu, with a submenu
+  // to pick each of them. The columns the simulation has nothing to show in
+  // are left out of it.
   const columnToggles: ColumnToggle[] = []
   for (const column of table.getAllLeafColumns()) {
     const meta = column.columnDef.meta
     if (meta?.toggleLabel === undefined) continue
+    if (!manureUsed && MANURE_COLUMN_IDS.includes(column.id)) continue
+    if (!autumnAllocationUsed && column.id === AUTUMN_ALLOCATION_COLUMN_ID)
+      continue
     const id = meta.toggleGroup ?? column.id
     const toggle = columnToggles.find((candidate) => candidate.id === id)
     if (toggle) toggle.columns.push(column)
-    else columnToggles.push({ id, label: meta.toggleLabel, columns: [column] })
+    else
+      columnToggles.push({
+        id,
+        label: meta.toggleGroupLabel ?? meta.toggleLabel,
+        grouped: meta.toggleGroup !== undefined,
+        columns: [column],
+      })
   }
+  // One update, since each toggleVisibility call would start from the same
+  // stale visibility.
+  const setColumnsVisible = (columnIds: string[], visible: boolean) =>
+    table.setColumnVisibility((current) => ({
+      ...current,
+      ...Object.fromEntries(columnIds.map((id) => [id, visible])),
+    }))
   const isToggleVisible = (toggle: ColumnToggle) =>
     toggle.columns.some((column) => column.getIsVisible())
   const visibleOptionalCount = columnToggles.filter(isToggleVisible).length
@@ -787,36 +820,87 @@ export const FarmFieldsList = ({
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    {columnToggles.map((toggle) => (
-                      <DropdownMenuCheckboxItem
-                        key={toggle.id}
-                        checked={isToggleVisible(toggle)}
-                        onSelect={(event) => event.preventDefault()}
-                        onCheckedChange={(checked) => {
-                          // One update, since each toggleVisibility call
-                          // would start from the same stale visibility.
-                          table.setColumnVisibility((current) => ({
-                            ...current,
-                            ...Object.fromEntries(
-                              toggle.columns.map((column) => [
-                                column.id,
+                    {columnToggles.map((toggle) => {
+                      if (!toggle.grouped) {
+                        return (
+                          <DropdownMenuCheckboxItem
+                            key={toggle.id}
+                            checked={isToggleVisible(toggle)}
+                            onSelect={(event) => event.preventDefault()}
+                            onCheckedChange={(checked) => {
+                              setColumnsVisible(
+                                toggle.columns.map((column) => column.id),
                                 Boolean(checked),
-                              ]),
-                            ),
-                          }))
-                          if (
-                            !checked &&
-                            toggle.columns.some(
-                              (column) => column.id === sort.key,
-                            )
-                          ) {
-                            onSortChange(DEFAULT_FIELDS_SORT)
-                          }
-                        }}
-                      >
-                        {toggle.label}
-                      </DropdownMenuCheckboxItem>
-                    ))}
+                              )
+                              if (
+                                !checked &&
+                                toggle.columns.some(
+                                  (column) => column.id === sort.key,
+                                )
+                              ) {
+                                onSortChange(DEFAULT_FIELDS_SORT)
+                              }
+                            }}
+                          >
+                            {toggle.label}
+                          </DropdownMenuCheckboxItem>
+                        )
+                      }
+                      const visibleCount = toggle.columns.filter((column) =>
+                        column.getIsVisible(),
+                      ).length
+                      const allVisible = visibleCount === toggle.columns.length
+                      return (
+                        <DropdownMenuSub key={toggle.id}>
+                          <DropdownMenuSubTrigger className="pl-8">
+                            {visibleCount > 0 ? (
+                              <span className="absolute left-2 flex h-3.5 w-3.5 items-center justify-center">
+                                <Check className="h-4 w-4" aria-hidden="true" />
+                              </span>
+                            ) : null}
+                            {toggle.label}
+                            <span className="text-xs text-muted-foreground">
+                              {visibleCount} af {toggle.columns.length}
+                            </span>
+                          </DropdownMenuSubTrigger>
+                          <DropdownMenuSubContent>
+                            <DropdownMenuItem
+                              className="pl-8"
+                              onSelect={(event) => {
+                                event.preventDefault()
+                                // Also the columns left out of the submenu,
+                                // so they follow the group once a simulation
+                                // has something to show in them.
+                                setColumnsVisible(
+                                  toggle.id === 'fertiliser'
+                                    ? FERTILISER_COLUMN_IDS
+                                    : toggle.columns.map((column) => column.id),
+                                  !allVisible,
+                                )
+                              }}
+                            >
+                              {allVisible ? 'Skjul alle' : 'Vis alle'}
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            {toggle.columns.map((column) => (
+                              <DropdownMenuCheckboxItem
+                                key={column.id}
+                                checked={column.getIsVisible()}
+                                onSelect={(event) => event.preventDefault()}
+                                onCheckedChange={(checked) =>
+                                  setColumnsVisible(
+                                    [column.id],
+                                    Boolean(checked),
+                                  )
+                                }
+                              >
+                                {column.columnDef.meta?.toggleLabel}
+                              </DropdownMenuCheckboxItem>
+                            ))}
+                          </DropdownMenuSubContent>
+                        </DropdownMenuSub>
+                      )
+                    })}
                   </DropdownMenuContent>
                 </DropdownMenu>
           </div>
