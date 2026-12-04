@@ -1,5 +1,5 @@
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu'
-import { Check } from 'lucide-react'
+import { Check, ChevronRight } from 'lucide-react'
 import * as React from 'react'
 
 import { cn } from '@/lib/utils'
@@ -99,6 +99,43 @@ const DropdownMenuCheckboxItem = ({
   </DropdownMenuPrimitive.CheckboxItem>
 )
 
+const DropdownMenuSub = DropdownMenuPrimitive.Sub
+
+const DropdownMenuSubTrigger = ({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<typeof DropdownMenuPrimitive.SubTrigger>) => (
+  <DropdownMenuPrimitive.SubTrigger
+    className={cn(
+      'relative flex cursor-pointer select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none hover:bg-muted focus:bg-muted data-[state=open]:bg-muted',
+      className,
+    )}
+    {...props}
+  >
+    {children}
+    <ChevronRight
+      className="ml-auto h-4 w-4 text-muted-foreground"
+      aria-hidden="true"
+    />
+  </DropdownMenuPrimitive.SubTrigger>
+)
+
+const DropdownMenuSubContent = ({
+  className,
+  ...props
+}: React.ComponentProps<typeof DropdownMenuPrimitive.SubContent>) => (
+  <DropdownMenuPortal>
+    <DropdownMenuPrimitive.SubContent
+      className={cn(
+        'z-50 min-w-[10rem] overflow-hidden rounded-md border bg-card p-1 text-card-foreground shadow-md',
+        className,
+      )}
+      {...props}
+    />
+  </DropdownMenuPortal>
+)
+
 export {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -108,5 +145,8 @@ export {
   DropdownMenuLabel,
   DropdownMenuPortal,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 }
