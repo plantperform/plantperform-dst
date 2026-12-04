@@ -26,6 +26,7 @@ import {
   applyFieldYearValues,
   formatLockTooltip,
   rotationEconomicsMissing,
+  summarizeCatchmentYearTotals,
   summarizeFieldYears,
   yearFeedUnitsPerHa,
 } from '@/lib/field-domain'
@@ -414,6 +415,55 @@ describe('summarizeCropDistribution', () => {
     )
     expect(shares).toHaveLength(1)
     expect(shares[0].areaHa).toBe(5)
+  })
+})
+
+const yearValue = (leachingKgNHa: number, cropCode = 1): FieldYearValue => ({
+  year: {
+    cropCode,
+    cropName: 'Afgrøde',
+    undersownCropCode: null,
+    undersownCropName: null,
+  },
+  leachingKgNHa,
+  dbDkkHa: 0,
+  feedUnitsPerHa: 0,
+  precedingCropValueKgNHa: 0,
+  appliedManureUtilisedKgNHa: 0,
+  appliedMineralFertiliserKgNHa: 0,
+  manureOrganicBoundKgNHa: 0,
+  manureTonsPerHa: 0,
+  cropNormKgNHa: null,
+  nNormPct: 100,
+  winterCover: {},
+})
+
+describe('summarizeCatchmentYearTotals', () => {
+  it('measures every year against the kvote of all kvotegivende marker', () => {
+    const fields = [
+      field({ id: 'barley', areaHa: 2, retention: 0, nLoadQuotaKgN: 100 }),
+      // Permanent græs without a norm: no udvaskning and no economics, so
+      // every figure of the year is 0.
+      field({ id: 'grass', areaHa: 3, retention: 0, nLoadQuotaKgN: 50 }),
+      field({ id: 'unassigned', rotationId: null, nLoadQuotaKgN: 25 }),
+      field({ id: 'excluded', nLoadQuotaKgN: 10, quotaEligible: false }),
+      field({ id: 'elsewhere', catchmentId: 9, nLoadQuotaKgN: 40 }),
+    ]
+    const totals = summarizeCatchmentYearTotals(
+      fields,
+      {
+        barley: [yearValue(10), yearValue(20)],
+        grass: [yearValue(0, 276), yearValue(0, 276)],
+        excluded: [yearValue(30), yearValue(30)],
+        elsewhere: [yearValue(5)],
+      },
+      false,
+    )
+    expect(totals.get(7)).toMatchObject({
+      1: { nLoadKg: 20, quotaKgN: 175 },
+      2: { nLoadKg: 40, quotaKgN: 175 },
+    })
+    expect(totals.get(9)).toMatchObject({ 1: { nLoadKg: 5, quotaKgN: 40 } })
   })
 })
 
