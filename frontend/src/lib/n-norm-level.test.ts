@@ -163,11 +163,25 @@ describe('nNormLevelOf', () => {
     expect(nNormLevelOf(undefined, null)).toBeNull()
   })
 
-  it('has no level for years without values', () => {
+  it('has no level for years without an afgrøde', () => {
+    const noCrop = year({
+      year: {
+        cropCode: 0,
+        cropName: 'Ukendt',
+        undersownCropCode: null,
+        undersownCropName: null,
+      },
+      dbDkkHa: 0,
+      leachingKgNHa: 0,
+    })
+    expect(nNormLevelOf([noCrop], 85)).toBeNull()
+    expect(nNormLevelOf([], 85)).toBeNull()
+  })
+
+  it('keeps the level of a year where every figure is 0', () => {
     expect(
       nNormLevelOf([year({ dbDkkHa: 0, leachingKgNHa: 0 })], 85),
-    ).toBeNull()
-    expect(nNormLevelOf([], 85)).toBeNull()
+    ).toEqual({ kind: 'level', pct: 75 })
   })
 })
 

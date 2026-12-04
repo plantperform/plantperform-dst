@@ -933,8 +933,12 @@ export const rotationEconomicsMissing = (
   years: readonly DisplayYearValue[],
 ): boolean => years.length > 0 && years.every(yearEconomicsMissing)
 
+// A year with an afgrøde has values, also when every figure is 0: permanent
+// græs without a norm has no udvaskning and no cost budget, and that is a
+// result, not a gap. Only a year of the crop history without a registered
+// afgrøde (code 0) has nothing to show.
 export const yearResultHasValues = (year: DisplayYearValue): boolean =>
-  year.dbDkkHa !== 0 || year.leachingKgNHa !== 0 || yearFeedUnitsPerHa(year) !== 0
+  year.year.cropCode > 0
 
 const calendarYearOf = (index: number, history: boolean): number =>
   history ? REAL_HISTORY_START_CALENDAR_YEAR + index : index + 1

@@ -263,6 +263,7 @@ describe('a field without economics', () => {
 
   const year = (dbDkkHa: number, economicsMissing = false) =>
     ({
+      year: { cropCode: 1 },
       dbDkkHa,
       economicsMissing,
       leachingKgNHa: 20,
@@ -464,6 +465,83 @@ describe('summarizeCatchmentYearTotals', () => {
       2: { nLoadKg: 40, quotaKgN: 175 },
     })
     expect(totals.get(9)).toMatchObject({ 1: { nLoadKg: 5, quotaKgN: 40 } })
+  })
+})
+
+describe('a year where every figure is 0', () => {
+  // Permanent græs without a norm: no udvaskning and no economics. The crop
+  // history has years without a registered afgrøde, which is code 0.
+  const PERMANENT_GRASS = 276
+  const NO_CROP = 0
+  const barley = field({ id: 'barley', areaHa: 2, retention: 0 })
+  const grass = field({
+    id: 'grass',
+    areaHa: 3,
+    retention: 0,
+    rotationId: 'permanent:276:100',
+    nLoadQuotaKgN: 4,
+  })
+  const yearsByFieldId = {
+    barley: [yearValue(10), yearValue(10)],
+    grass: [yearValue(0, PERMANENT_GRASS), yearValue(0, NO_CROP)],
+  }
+
+  it('counts the mark among the marker with figures for the year', () => {
+    const totals = summarizeCatchmentYearTotals(
+      [barley, grass],
+      yearsByFieldId,
+      false,
+    )
+    expect(totals.get(7)).toMatchObject({
+      1: { nLoadKg: 20, fieldCount: 2 },
+      2: { nLoadKg: 20, fieldCount: 1 },
+    })
+    expect(
+      summarizeFieldYears([barley, grass], yearsByFieldId, false).map(
+        ({ fieldCount }) => fieldCount,
+      ),
+    ).toEqual([2, 1])
+  })
+
+  it('shows the mark as calculated in the year, with 0 kg N', () => {
+    const [, withCrop] = applyFieldYearValues([barley, grass], yearsByFieldId, 0)
+    expect(withCrop).toMatchObject({ rotationId: 'permanent:276:100', nLoad: 0 })
+    expect(isFieldCalculated(withCrop, true)).toBe(true)
+    expect(fieldFigure(withCrop, 'nLoad')).toEqual({
+      value: '0 kg N/ha',
+      total: '0 kg N i alt',
+    })
+  })
+
+  it('shows the mark as not calculated in a year without an afgrøde', () => {
+    const [, withoutCrop] = applyFieldYearValues(
+      [barley, grass],
+      yearsByFieldId,
+      1,
+    )
+    expect(isFieldCalculated(withoutCrop, true)).toBe(false)
+  })
+
+  it('keeps the area of the afgrøde in the crop distribution', () => {
+    const shares = summarizeCropDistribution(
+      [barley, grass],
+      yearsByFieldId,
+      0,
+      'crop',
+    )
+    expect(
+      shares.map(({ id, areaHa }) => ({ id, areaHa })),
+    ).toEqual(
+      expect.arrayContaining([
+        { id: '1', areaHa: 2 },
+        { id: String(PERMANENT_GRASS), areaHa: 3 },
+      ]),
+    )
+    expect(
+      summarizeCropDistribution([barley, grass], yearsByFieldId, 1, 'crop').map(
+        ({ id }) => id,
+      ),
+    ).toEqual(['1'])
   })
 })
 
