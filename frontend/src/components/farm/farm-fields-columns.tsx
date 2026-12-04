@@ -13,6 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import {
   availableNKgNHa,
   availableNShareOfNorm,
+  manureTotalNKgNHa,
   totalFertiliser,
   type FertiliserFigures,
 } from '@/lib/fertiliser-overview'
@@ -481,12 +482,22 @@ const FERTILISER_COLUMNS: FertiliserColumnConfig[] = [
   },
   {
     id: 'manureUtilised',
-    heading: 'Org. gødning',
+    heading: 'Org. NH₄-N',
     unit: 'kg N/ha',
     totalUnit: 'kg N',
     tooltip:
-      'Mineralsk andel af organisk gødning, som tæller med i normen. Den organisk bundne andel tæller ikke med, men indgår i udvaskningen.',
+      'Mineralsk andel af organisk gødning, som tæller med i normen. Den organisk bundne andel tæller ikke med i normen, men indgår i udvaskningen.',
     pick: (figures) => figures.manureUtilisedKgNHa,
+    format: formatWholeNumber,
+  },
+  {
+    id: 'manureTotalN',
+    heading: 'Total org. N',
+    unit: 'kg N/ha',
+    totalUnit: 'kg N',
+    tooltip:
+      'Alt kvælstof i den organiske gødning: mineralsk andel (NH₄-N) + organisk bundet andel',
+    pick: manureTotalNKgNHa,
     format: formatWholeNumber,
   },
   {
@@ -504,8 +515,7 @@ const FERTILISER_COLUMNS: FertiliserColumnConfig[] = [
     heading: 'Tilgængeligt N',
     unit: 'kg N/ha',
     totalUnit: 'kg N',
-    tooltip:
-      'Forfrugt + handelsgødning + mineralsk andel af organisk gødning',
+    tooltip: 'Forfrugt + handelsgødning + org. NH₄-N',
     pick: availableNKgNHa,
     format: formatWholeNumber,
     secondary: describeShareOfNorm,
