@@ -158,6 +158,7 @@ field" column is the name on the wire.
 | tildelt handelsgødning | `appliedMineralFertiliserKgNHa`, `mineralFertiliserKgNHa` | `tildeltHandelsgodningKgnHa` | |
 | tilgængeligt N | `availableNKgNHa`, `availableNShareOfNorm` | | Forfrugtsværdi plus the tildelt N that counts toward the norm |
 | gødningsoverblik | `FertiliserFigures`, `fieldFertiliser`, `fertiliserByFieldId` | | The Gødning column group in the mark list, per year or the average per year |
+| total org. N | `manureTotalNKgNHa` | | Org. NH₄-N (the utilised part) plus the organically bound part of the manure |
 | organisk bundet | `manureOrganicBoundKgNHa` | `husdyrgodningOrganiskBundetKgnHa` | |
 | efterårstildeling | `autumnAllocations`, `AutumnAllocation`, `AutumnAllocationDraft`, `autumnAllocationEnabled`, `autumnAllocation` glossary term | `autumnAllocations` | Part of a crop's norm spread after 1 August before its harvest. It counts in the crop's norm and costs, but in the leaching of the year before (MNCA) |
 | heraf efterårstildeling | `autumnAllocatedKgNHa`, `usesAutumnAllocation`, `autumnAllocated` column | `autumnAllocatedKgNHa` | The crop's own N that was spread the autumn before |

@@ -13,6 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import {
   availableNKgNHa,
   availableNShareOfNorm,
+  manureTotalNKgNHa,
   totalFertiliser,
   type FertiliserFigures,
 } from '@/lib/fertiliser-overview'
@@ -63,8 +64,10 @@ declare module '@tanstack/react-table' {
     headerClassName?: string
     cellClassName?: string
     toggleLabel?: string
-    // Columns sharing a group are shown and hidden together.
+    // Columns sharing a group are one entry in the column menu, opening a
+    // submenu named by toggleGroupLabel.
     toggleGroup?: string
+    toggleGroupLabel?: string
     widthHints?: ((row: TData) => number)[]
   }
 }
@@ -481,12 +484,22 @@ const FERTILISER_COLUMNS: FertiliserColumnConfig[] = [
   },
   {
     id: 'manureUtilised',
-    heading: 'Org. gødning',
+    heading: 'Org. NH₄-N',
     unit: 'kg N/ha',
     totalUnit: 'kg N',
     tooltip:
-      'Mineralsk andel af organisk gødning, som tæller med i normen. Den organisk bundne andel tæller ikke med, men indgår i udvaskningen.',
+      'Mineralsk andel af organisk gødning, som tæller med i normen. Den organisk bundne andel tæller ikke med i normen, men indgår i udvaskningen.',
     pick: (figures) => figures.manureUtilisedKgNHa,
+    format: formatWholeNumber,
+  },
+  {
+    id: 'manureTotalN',
+    heading: 'Total org. N',
+    unit: 'kg N/ha',
+    totalUnit: 'kg N',
+    tooltip:
+      'Alt kvælstof i den organiske gødning: mineralsk andel (NH₄-N) + organisk bundet andel',
+    pick: manureTotalNKgNHa,
     format: formatWholeNumber,
   },
   {
@@ -504,8 +517,7 @@ const FERTILISER_COLUMNS: FertiliserColumnConfig[] = [
     heading: 'Tilgængeligt N',
     unit: 'kg N/ha',
     totalUnit: 'kg N',
-    tooltip:
-      'Forfrugt + handelsgødning + mineralsk andel af organisk gødning',
+    tooltip: 'Forfrugt + handelsgødning + org. NH₄-N',
     pick: availableNKgNHa,
     format: formatWholeNumber,
     secondary: describeShareOfNorm,
@@ -590,9 +602,10 @@ const fertiliserColumn = (
     meta: {
       headerClassName: NUMERIC_HEADER_CLASS,
       cellClassName: NUMERIC_CELL_CLASS,
-      // One entry in the column menu, so the gødning reads as a whole.
-      toggleLabel: 'Gødning',
+      // One entry in the column menu, with a submenu to pick each column.
+      toggleLabel: heading,
       toggleGroup: 'fertiliser',
+      toggleGroupLabel: 'Gødning',
       widthHints: loading ? undefined : contentWidthHints(figureOf),
     },
   }

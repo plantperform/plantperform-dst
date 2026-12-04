@@ -29,10 +29,16 @@ export const DEFAULT_FIELDS_SORT: FieldsSortState = {
   direction: 'asc',
 }
 
-const MANURE_COLUMN_IDS = ['manureUtilised', 'manureTons']
-const AUTUMN_ALLOCATION_COLUMN_ID = 'autumnAllocated'
+// Only shown when the simulation uses organisk gødning.
+export const MANURE_COLUMN_IDS = [
+  'manureUtilised',
+  'manureTotalN',
+  'manureTons',
+]
+// Only shown when the simulation moves norm to the autumn.
+export const AUTUMN_ALLOCATION_COLUMN_ID = 'autumnAllocated'
 
-// The Gødning group's columns, shown and hidden together.
+// The Gødning group's columns, each picked in the group's submenu.
 export const FERTILISER_COLUMN_IDS = [
   'cropNorm',
   'precedingCropValue',
