@@ -1016,11 +1016,23 @@ export type CatchmentTotalsByYear = Map<
   Record<number, CatchmentYearTotals>
 >
 
+// An opland's kvote is the same every year: every kvotegivende mark adds to
+// it, also one without figures for the year, which is the rule
+// computeFieldTotals uses for the average. The udledning and the count are of
+// the marker with figures for the year.
 export const summarizeCatchmentYearTotals = (
   fields: FieldRecord[],
   yearsByFieldId: FieldYearValues | undefined,
   history: boolean,
 ): CatchmentTotalsByYear => {
+  const quotaByCatchment = new Map<number | null, number>()
+  for (const field of fields) {
+    if (!field.quotaEligible) continue
+    quotaByCatchment.set(
+      field.catchmentId,
+      (quotaByCatchment.get(field.catchmentId) ?? 0) + field.nLoadQuotaKgN,
+    )
+  }
   const byCatchment: CatchmentTotalsByYear = new Map()
   for (const field of fields) {
     const years = yearsByFieldId?.[field.id]
@@ -1031,10 +1043,14 @@ export const summarizeCatchmentYearTotals = (
       if (!yearResultHasValues(yearResult)) return
       const year = calendarYearOf(index, history)
       const totals =
-        byYear[year] ?? (byYear[year] = { nLoadKg: 0, quotaKgN: 0, fieldCount: 0 })
+        byYear[year] ??
+        (byYear[year] = {
+          nLoadKg: 0,
+          quotaKgN: quotaByCatchment.get(field.catchmentId) ?? 0,
+          fieldCount: 0,
+        })
       if (field.quotaEligible) {
         totals.nLoadKg += yearResultNLoadKg(field, yearResult)
-        totals.quotaKgN += field.nLoadQuotaKgN
       }
       totals.fieldCount += 1
     })
