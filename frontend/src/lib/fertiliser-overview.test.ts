@@ -125,13 +125,34 @@ describe('fieldFertiliser', () => {
     })
   })
 
-  it('leaves out years without values from the average', () => {
+  it('leaves out years without an afgrøde from the average', () => {
     const withEmptyYear = [
       ...years,
-      yearResult({ leachingKgNHa: 0, dbDkkHa: 0, cropNormKgNHa: 0 }),
+      yearResult({
+        year: {
+          cropCode: 0,
+          cropName: 'Ukendt',
+          undersownCropCode: null,
+          undersownCropName: null,
+        },
+        leachingKgNHa: 0,
+        dbDkkHa: 0,
+        cropNormKgNHa: null,
+      }),
     ]
     expect(fieldFertiliser(withEmptyYear, null)?.cropNormKgNHa).toBe(100)
     expect(fieldFertiliser(withEmptyYear, 2)).toBeNull()
+  })
+
+  it('counts a year where every figure is 0', () => {
+    const withZeroYear = [
+      ...years,
+      yearResult({ leachingKgNHa: 0, dbDkkHa: 0, cropNormKgNHa: 0 }),
+    ]
+    expect(fieldFertiliser(withZeroYear, null)?.cropNormKgNHa).toBeCloseTo(
+      200 / 3,
+    )
+    expect(fieldFertiliser(withZeroYear, 2)?.cropNormKgNHa).toBe(0)
   })
 
   it('has no average norm when a counted year has no norm', () => {

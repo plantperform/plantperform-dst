@@ -933,8 +933,12 @@ export const rotationEconomicsMissing = (
   years: readonly DisplayYearValue[],
 ): boolean => years.length > 0 && years.every(yearEconomicsMissing)
 
+// A year with an afgrøde has values, also when every figure is 0: permanent
+// græs without a norm has no udvaskning and no cost budget, and that is a
+// result, not a gap. Only a year of the crop history without a registered
+// afgrøde (code 0) has nothing to show.
 export const yearResultHasValues = (year: DisplayYearValue): boolean =>
-  year.dbDkkHa !== 0 || year.leachingKgNHa !== 0 || yearFeedUnitsPerHa(year) !== 0
+  year.year.cropCode > 0
 
 const calendarYearOf = (index: number, history: boolean): number =>
   history ? REAL_HISTORY_START_CALENDAR_YEAR + index : index + 1
@@ -1016,11 +1020,23 @@ export type CatchmentTotalsByYear = Map<
   Record<number, CatchmentYearTotals>
 >
 
+// An opland's kvote is the same every year: every kvotegivende mark adds to
+// it, also one without figures for the year, which is the rule
+// computeFieldTotals uses for the average. The udledning and the count are of
+// the marker with figures for the year.
 export const summarizeCatchmentYearTotals = (
   fields: FieldRecord[],
   yearsByFieldId: FieldYearValues | undefined,
   history: boolean,
 ): CatchmentTotalsByYear => {
+  const quotaByCatchment = new Map<number | null, number>()
+  for (const field of fields) {
+    if (!field.quotaEligible) continue
+    quotaByCatchment.set(
+      field.catchmentId,
+      (quotaByCatchment.get(field.catchmentId) ?? 0) + field.nLoadQuotaKgN,
+    )
+  }
   const byCatchment: CatchmentTotalsByYear = new Map()
   for (const field of fields) {
     const years = yearsByFieldId?.[field.id]
@@ -1031,10 +1047,14 @@ export const summarizeCatchmentYearTotals = (
       if (!yearResultHasValues(yearResult)) return
       const year = calendarYearOf(index, history)
       const totals =
-        byYear[year] ?? (byYear[year] = { nLoadKg: 0, quotaKgN: 0, fieldCount: 0 })
+        byYear[year] ??
+        (byYear[year] = {
+          nLoadKg: 0,
+          quotaKgN: quotaByCatchment.get(field.catchmentId) ?? 0,
+          fieldCount: 0,
+        })
       if (field.quotaEligible) {
         totals.nLoadKg += yearResultNLoadKg(field, yearResult)
-        totals.quotaKgN += field.nLoadQuotaKgN
       }
       totals.fieldCount += 1
     })
