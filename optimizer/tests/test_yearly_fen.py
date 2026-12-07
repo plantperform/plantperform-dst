@@ -7,7 +7,7 @@ from unittest.mock import patch
 from ortools.sat.python import cp_model
 
 from app.data.optimizer_inputs import optimizer_input, parse_optimizer_input
-from app.domain.optimization import NUM_YEARS, QuotaTradeSetting
+from app.domain.optimization import NUM_YEARS, OptimizationInfeasibleError, QuotaTradeSetting
 from app.domain.rotation_candidate import (
     RotationCandidateEvaluation,
     RotationCandidateRef,
@@ -17,7 +17,6 @@ from app.domain.rotation_candidate import (
 )
 from app.domain.simulation import CropAreaLimit, GodningSettings
 from optimizer.feed_allocation import fractional_feed_hint
-from optimizer.infeasibility import OptimizationInfeasibleError
 from optimizer.models import (
     FixedYearlyFieldContribution,
     YearlyConstraintsInput,

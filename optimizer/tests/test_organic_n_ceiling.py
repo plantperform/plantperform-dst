@@ -11,7 +11,7 @@ os.environ.setdefault(
 )
 
 from app.domain.field import FieldRecord
-from app.domain.optimization import NUM_YEARS
+from app.domain.optimization import NUM_YEARS, OptimizationSettings
 from app.domain.rotation_candidate import (
     RotationCandidateEvaluation,
     RotationCandidateRef,
@@ -537,6 +537,7 @@ class RunOptimizationTest(HarmoniStubTest):
     def snapshot(names, **godning):
         simulation = SimpleNamespace(
             godning=GodningSettings(**godning),
+            optimization_settings=OptimizationSettings(),
             # The rotation scope takes the groups from here instead of the database.
             rotation_groups={},
             constraints=OptimizationConstraints(),

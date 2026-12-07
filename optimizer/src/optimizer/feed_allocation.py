@@ -8,8 +8,8 @@ from itertools import chain
 
 from ortools.linear_solver import pywraplp
 
-from app.domain.optimization import NUM_YEARS
-from optimizer.infeasibility import OptimizationInfeasibleError, number
+from app.domain.optimization import NUM_YEARS, OptimizationInfeasibleError
+from optimizer.infeasibility import number
 from optimizer.models import (
     SCALE,
     YearlyFieldInput,

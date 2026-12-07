@@ -1,6 +1,7 @@
 """Transient candidates. Only selected evaluations cross the persistence boundary."""
 
 from dataclasses import dataclass
+from functools import cache
 
 from app.data import repository, simulation_store
 from app.data.optimizer_inputs import optimizer_input, parse_optimizer_input, with_udnyttet_n
@@ -80,16 +81,33 @@ def prepare(simulation, fields, setup_fields, contexts):
         request.tidlig_saaning,
         request.mellemafgrode,
     )
+    excluded = frozenset(simulation.optimization_settings.excluded_afgrodekoder)
+    if excluded:
+        prepared = tuple(
+            item for item in prepared
+            if excluded.isdisjoint(position[0] for position in item.rotation[:item.active_len])
+        )
+
+    @cache
+    def eligible_rotations(rule):
+        if rule is None:
+            return prepared
+        return tuple(
+            item for item in prepared
+            if rule.allows(position[0] for position in item.rotation[:item.active_len])
+        )
+
     rows, computed_fields, computed_setups = [], [], {}
     conflicts = []
     for field in fields:
         check_deadline()
         registry = repository.saved_registry_context(contexts.get(field.id))
+        rule = simulation.optimization_settings.field_crop_rules.get(field.id)
         setup, full = repository.prepare_simulation_field(
             field,
             registry,
             request,
-            prepared=prepared,
+            prepared=eligible_rotations(rule),
             economics_key=simulation.economics_snapshot.overrides.cache_key(),
         )
         previous = setup_fields.get(field.id, {})
@@ -114,6 +132,7 @@ def prepare(simulation, fields, setup_fields, contexts):
                     source,
                     old.overrides,
                     start_year=old.start_year,
+                    crop_rule=rule,
                     **args,
                 )
             except RotationDefinitionError:
@@ -123,6 +142,9 @@ def prepare(simulation, fields, setup_fields, contexts):
             if updated is not None:
                 setup[key] = updated.model_dump(mode="json")
                 full = simulation_store.merge_candidates(full, setup[key])
+            elif rule and key == "manual_candidate":
+                # Keep the edit for a later run if the restriction is removed.
+                setup[key] = value
         if field.allowed_rotation_ids:
             selected = next(
                 (c for c in full.candidates if c.ref.to_id() == field.rotation_id), None
@@ -142,6 +164,10 @@ def prepare(simulation, fields, setup_fields, contexts):
                     "rotation_id": selected.ref.to_id(),
                     **repository._candidate_figures(field, selected),
                 }
+        elif rule and not full.candidates:
+            raise OptimizationInfeasibleError(
+                f"Marken {field.name} har ingen sædskifter, som markens afgrøderegel tillader."
+            )
         # Old valuations and winners are historical outputs, never new alternatives.
         setup.pop("economics_candidate", None)
         setup.pop("economics_pick", None)
