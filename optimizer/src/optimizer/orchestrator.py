@@ -12,6 +12,8 @@ from app.data.optimizer_inputs import OptimizerCandidate, OptimizerYear
 from app.domain.field import FieldRecord
 from app.domain.optimization import (
     NUM_YEARS,
+    FieldCropRule,
+    OptimizationInfeasibleError,
     QuotaTradeSetting,
     SimulationQuotaTrade,
     untradable_quota_reason,
@@ -45,10 +47,6 @@ from optimizer.yearly_engine import solve_yearly
 
 class OptimizationNotFoundError(Exception):
     pass
-
-
-class OptimizationInfeasibleError(Exception):
-    code = "INFEASIBLE"
 
 
 @dataclass(frozen=True)
@@ -619,6 +617,7 @@ def _expand_yearly_options(
     s_soil: float | None = None,
     economics_key: str = "",
     irrigated_crops: frozenset[int] = frozenset(),
+    crop_rule: FieldCropRule | None = None,
 ) -> tuple[YearlyRotationOption, ...]:
     """Expand each stored candidate to one variant per distinct start year.
 
@@ -632,8 +631,8 @@ def _expand_yearly_options(
     not shifted or re-evaluated at all; see _locked_yearly_field_contribution
     and run_yearly_optimization.
 
-    Every candidate can be shifted. The run-level afgrøde exclusion filter
-    alone determines which candidates are removed entirely.
+    Reapplying manual overrides to a shifted rotation can change its crops;
+    check the resulting sequence against the crop restrictions before scoring it.
     """
     retention_factor = 1 - (field.retention or 0) / 100
     candidates = _exclude_afgrodekoder(candidates, excluded_afgrodekoder)
@@ -686,6 +685,8 @@ def _expand_yearly_options(
                     economics_key=economics_key,
                     autumn_plan=godning.autumn_plan(),
                     irrigated_crops=irrigated_crops,
+                    crop_rule=crop_rule,
+                    excluded_crop_codes=excluded_afgrodekoder,
                 )
             )
             if variant is None:
@@ -905,6 +906,7 @@ def build_yearly_input(
             tidlig_saaning=simulation.tidlig_saaning,
             mellemafgrode=simulation.mellemafgrode,
             excluded_afgrodekoder=excluded_afgrodekoder,
+            crop_rule=simulation.optimization_settings.field_crop_rules.get(field.id),
             real_history=real_history,
             percolation_by_kategori=percolation,
             org_n_topsoil=org_n_topsoil,

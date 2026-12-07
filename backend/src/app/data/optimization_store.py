@@ -277,6 +277,26 @@ def load_snapshot(simulation_id, run_id, token, revision):
                 FieldRecord.model_validate(value).model_copy(update={"id": str(uuid4())})
                 for value in original
             ]
+            rules = simulation.optimization_settings.field_crop_rules
+            if rules:
+                # Bind the farm-field selection to this snapshot, including retries and
+                # quota-value calculations which reload the run's captured parameters.
+                simulation.optimization_settings.field_crop_rules = {
+                    field.id: rules[value["id"]]
+                    for field, value in zip(fields, original, strict=True)
+                    if value["id"] in rules
+                }
+                settings = simulation.optimization_settings.model_dump(mode="json")
+                data["optimization_settings"] = settings
+                parameters = {
+                    **state.parameters,
+                    "simulation_settings": {**captured, "optimization_settings": settings},
+                }
+                session.execute(
+                    update(results)
+                    .where(results.c.simulation_id == simulation_id)
+                    .values(parameters=parameters)
+                )
             setup_fields = {
                 field.id: split_field(field.model_dump(mode="json")) for field in fields
             }

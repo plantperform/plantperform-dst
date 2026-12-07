@@ -101,8 +101,9 @@ def contributions(simulation, fields, setup_fields):
                         "codes": codes,
                     }
                 )
-        output[field.id] = read_models.field_contribution(
-            field,
-            read_models.overlay_metadata(base, overlays),
-        )
+        candidates = read_models.overlay_metadata(base, overlays)
+        rule = simulation.optimization_settings.field_crop_rules.get(field.id)
+        if rule:
+            candidates = [candidate for candidate in candidates if rule.allows(candidate["codes"])]
+        output[field.id] = read_models.field_contribution(field, candidates)
     return output
