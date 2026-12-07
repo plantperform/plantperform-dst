@@ -1,0 +1,123 @@
+import unittest
+from unittest.mock import patch
+
+from test_optimizer_lifecycle import candidate, field
+
+from app.data import repository
+from app.domain.optimization import OptimizationInfeasibleError, OptimizationSettings
+from app.domain.rotation_candidate import RotationCandidateRef, RotationPositionOverride
+from app.domain.simulation import Simulation
+from app.services.rotations import saedskifte_library
+from app.services.scenario import candidate_evaluator
+from optimizer import orchestrator, preparation
+
+
+class FieldCropRuleTests(unittest.TestCase):
+    def setUp(self):
+        self.simulation = Simulation(
+            id="sim",
+            farm_id="farm",
+            name="Rules",
+            created_at="2026-01-01",
+            rotation_groups={},
+            rotation_saedskiftevarianter=["1"],
+            rotation_n_norm_procenter=["100"],
+            optimization_settings={
+                "fieldCropRules": {
+                    "small": {"mode": "blacklist", "afgrodeKoder": [2]},
+                    "narrow": {"mode": "whitelist", "afgrodeKoder": [1]},
+                }
+            },
+        )
+        self.fields = [field(name) for name in ("small", "narrow", "free")]
+        self.enterContext(
+            patch.object(saedskifte_library, "list_variants", return_value=["1", "2"])
+        )
+        self.enterContext(
+            patch.object(
+                saedskifte_library,
+                "get_raw_rotation",
+                # The more profitable rotation contains crop 2 once. Udlæg 2 is fine in either.
+                side_effect=lambda group, variant: [(int(variant), 2, None)] + [(1, 2, None)] * 7,
+            )
+        )
+        self.evaluate = self.enterContext(
+            patch.object(candidate_evaluator, "evaluate_sequence_for_mark", side_effect=self.score)
+        )
+
+    @staticmethod
+    def score(ref, codes, *args, **kwargs):
+        result = candidate(200 if 2 in codes else 100)
+        result.ref = ref
+        result.active_len = len(codes)
+        result.start_year = kwargs.get("start_year", 1)
+        result.base_ref = kwargs.get("base_ref")
+        result.overrides = kwargs.get("overrides", [])
+        for year, code in zip(result.years, codes, strict=True):
+            year.year.afgrode_kode = code
+        return result
+
+    def test_prunes_before_scoring_and_both_solvers_choose_only_eligible_rotations(self):
+        snapshot = preparation.prepare(self.simulation, self.fields, {}, {})
+        self.assertEqual(self.evaluate.call_count, 4)  # 1 + 1 + 2, rather than 2 per field
+        for solved in (
+            orchestrator.run_optimization("farm", "sim", 5, frozenset(), "", snapshot),
+            orchestrator.run_yearly_optimization(
+                "farm", "sim", 5, {}, None, frozenset(), "", snapshot
+            ),
+        ):
+            for f in solved.fields:
+                self.assertEqual(any(y.afgrode_kode == 2 for y in f.crop_rotation), f.id == "free")
+
+    def test_shifted_manual_edit_cannot_reintroduce_a_forbidden_crop(self):
+        # Replacing position zero removes the only forbidden crop, but only for start year 1.
+        ref = RotationCandidateRef(saedskiftevariant="1", variant="2", n_norm_pct="100")
+        edited = candidate_evaluator.evaluate_with_overrides(
+            ref,
+            [RotationPositionOverride(position=0, afgrode_kode=1)],
+            jbnr=4,
+            driftsform="Konventionel",
+            org_mineral_n=0,
+            mineralsk_andel_pct=100,
+            only_organic=False,
+        )
+        snapshot = preparation.prepare(
+            self.simulation,
+            self.fields[:1],
+            {"small": {"manual_candidate": edited.model_dump(mode="json")}},
+            {},
+        )
+        self.evaluate.reset_mock()
+        built = orchestrator.build_yearly_input(
+            "farm", "sim", 5, {}, None, frozenset(), "", snapshot=snapshot
+        )
+        options = built.options_by_field_id["small"]
+        shifts = [o.candidate.start_year for o in options if o.candidate.overrides]
+        self.assertEqual(shifts, [1])
+        self.assertTrue(all(2 not in call.args[1] for call in self.evaluate.call_args_list))
+
+    def test_permanent_crop_cannot_bypass_a_field_rule_on_first_run(self):
+        context = {"jbnr": 4, "crop_history": {"2026": 2}}
+        with (
+            patch.object(repository, "_soil_data_for_context", return_value=None),
+            patch.object(repository, "_real_history_for_context", return_value={}),
+            patch.object(repository, "is_permanent_afgrode", return_value=True),
+            self.assertRaisesRegex(OptimizationInfeasibleError, "small"),
+        ):
+            preparation.prepare(self.simulation, self.fields[:1], {}, {"small": context})
+        self.evaluate.assert_not_called()
+
+    def test_empty_whitelist_and_incompatible_lock_name_the_field(self):
+        self.simulation.optimization_settings = OptimizationSettings.model_validate(
+            {"fieldCropRules": {"small": {"mode": "whitelist", "afgrodeKoder": []}}}
+        )
+        for locks in ([], ["1:2:100"]):
+            f = self.fields[0].model_copy(
+                update={"allowed_rotation_ids": locks, "rotation_id": "1:2:100"}
+            )
+            with (
+                self.subTest(locks=locks),
+                self.assertRaisesRegex(OptimizationInfeasibleError, "small"),
+            ):
+                preparation.prepare(self.simulation, [f], {}, {})
+        self.evaluate.assert_not_called()

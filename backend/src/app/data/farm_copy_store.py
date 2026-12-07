@@ -37,7 +37,7 @@ _REFERENCE_KEYS = {
     "base_run_id",
     "field_order",
 }
-_FIELD_MAPS = {"fields", "field_years", "selected_candidates", "contributions"}
+_FIELD_MAPS = {"fields", "field_years", "selected_candidates", "contributions", "field_crop_rules"}
 _HISTORY_ERROR = {
     "code": "COPIED_HISTORY_INCOMPLETE",
     "message": "Historikken var ikke færdig ved kopiering. Prøv at beregne historikken igen.",
@@ -246,7 +246,9 @@ def _load_state(session, source):
     return state
 
 
-def copy_simulation_contents(session, source_id, copy_id, farm_id, *, outdated=False):
+def copy_simulation_contents(
+    session, source_id, copy_id, farm_id, *, outdated=False, field_ids=None
+):
     """Give a new simulation of the same farm the source's fields and saved result.
 
     Everything keeps its content under the copy's own ids, and completed quota
@@ -256,7 +258,7 @@ def copy_simulation_contents(session, source_id, copy_id, farm_id, *, outdated=F
     """
     ids = defaultdict(
         lambda: str(uuid4()),
-        {farm_id: farm_id, source_id: copy_id, STANDARD_ID: STANDARD_ID},
+        {**(field_ids or {}), farm_id: farm_id, source_id: copy_id, STANDARD_ID: STANDARD_ID},
     )
     [source] = _rows(session, simulation_table, simulation_table.c.id == source_id)
     session.execute(

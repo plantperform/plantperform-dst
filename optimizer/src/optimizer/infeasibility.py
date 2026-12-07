@@ -13,10 +13,6 @@ UNIDENTIFIED_CONFLICT = (
 )
 
 
-class OptimizationInfeasibleError(Exception):
-    code = "INFEASIBLE"
-
-
 def catchment_label(catchment_id: int | None) -> str:
     if catchment_id is None:
         return "marker uden kystvandopland"

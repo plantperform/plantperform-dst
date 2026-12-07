@@ -83,6 +83,15 @@ measured against the solver objective including yearly quota payments. Earlier
 results can omit this field. Legacy client-supplied or saved durations
 are ignored; neither optimization endpoint accepts a duration setting.
 
+On simulation creation or settings PATCH, `optimizationSettings.fieldCropRules`
+maps field IDs to rules, for example `{"field-a": {"mode": "whitelist",
+"afgrodeKoder": [1, 11]}, "field-b": {"mode": "blacklist", "afgrodeKoder": [5]}}`.
+A whitelist must cover every main crop in the rotation; a single blacklisted
+main crop rules out the whole rotation. Omitted fields have no field-specific
+restriction. Supplying the map replaces it; `{}` clears all rules. Use farm
+field IDs before the first run and simulation field IDs after capture. Both
+optimizers apply the rules alongside the simulation-wide crop exclusions.
+
 The first execution captures farm fields and registry/soil context. Subsequent
 runs retain field IDs, constraints, manual choices and captured context.
 Alternative candidates exist only in worker memory. Only winning reports,

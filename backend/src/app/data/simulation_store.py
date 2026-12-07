@@ -579,6 +579,10 @@ def _fit_settings(data, before, after):
         if untradable_quota_reason(trade["kystvand_id"] in kvotegivende) is None
     ]
     fitted_settings = {**settings, "max_n_load_by_kystvandopland": yearly_caps}
+    if rules := settings.get("field_crop_rules"):
+        fitted_settings["field_crop_rules"] = {
+            field.id: rules[field.id] for field in after if field.id in rules
+        }
     if "quota_trades" in settings:
         fitted_settings["quota_trades"] = quota_trades
     vanding = data.get("vanding")

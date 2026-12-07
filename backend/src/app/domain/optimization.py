@@ -1,11 +1,12 @@
 import math
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from typing import Literal
 from uuid import UUID
 
-from pydantic import Field, model_validator
+from pydantic import Field, PositiveInt, field_serializer, model_validator
 
 from app.domain.base import CamelModel
 from app.domain.economics import EconomicsSnapshot
@@ -56,6 +57,10 @@ class OptimizationLeaseActiveError(RuntimeError):
 
 class OptimizationAttemptsExhaustedError(OptimizationTerminalError):
     """An exhausted run must be dead-lettered without executing again."""
+
+
+class OptimizationInfeasibleError(Exception):
+    code = "INFEASIBLE"
 
 
 class OptimizeSimulationRequest(CamelModel):
@@ -125,9 +130,30 @@ def untradable_quota_reason(has_kvotegivende_marker: bool) -> str | None:
     return None
 
 
+class FieldCropRule(CamelModel, frozen=True):
+    """Eligibility of a whole rotation, based on the main crops in its active years."""
+
+    mode: Literal["blacklist", "whitelist"]
+    afgrode_koder: frozenset[PositiveInt]
+
+    @field_serializer("afgrode_koder", when_used="json")
+    def sorted_codes(self, codes: frozenset[int]) -> list[int]:
+        return sorted(codes)
+
+    def allows(self, codes: Iterable[int | None]) -> bool:
+        if self.mode == "whitelist":
+            return self.afgrode_koder.issuperset(codes)
+        return self.afgrode_koder.isdisjoint(codes)
+
+
 class OptimizationSettings(CamelModel):
     kind: OptimizationKind = "optimize"
     excluded_afgrodekoder: list[int] = Field(default_factory=list)
+    field_crop_rules: dict[str, FieldCropRule] = Field(
+        default_factory=dict,
+        description="Rules keyed by farm field ID before field capture, simulation field ID after. "
+        "PATCH replaces this map when supplied; omit a field from it to clear its rule.",
+    )
     max_n_load_by_kystvandopland: list[KystvandoplandYearlyNLoadCaps] = Field(default_factory=list)
     db2_swing_pct: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     # Used by Års-optimering only.
