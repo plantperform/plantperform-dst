@@ -4,6 +4,7 @@ import {
   optimizeSimulationInput,
   yearlyOptimizeSimulationInput,
 } from '@/api/optimization-input'
+import { withForbiddenCrops } from '@/lib/field-crop-rules'
 import { optimizationSettingsInput } from '@/lib/simulation-settings'
 import type {
   CreateFarmInput,
@@ -12,6 +13,7 @@ import type {
   EvaluateRotationCandidatesInput,
   Farm,
   FarmView,
+  FieldCropRules,
   FieldRecord,
   FieldRotationCandidates,
   OptimizeSimulationInput,
@@ -155,6 +157,36 @@ export const updateSimulation = (
         : {}),
     },
   )
+
+export const updateFieldCropRules = async (
+  farmId: string,
+  simulationId: string,
+  fieldId: string,
+  cropCodes: number[],
+  fieldIds: string[],
+) => {
+  const path = `/farms/${farmId}/simulations/${simulationId}`
+  const current = await fetcher<Simulation>(path)
+  const simulation = await patchJson<
+    Simulation,
+    {
+      expectedRevision: number
+      optimizationSettings: { fieldCropRules: FieldCropRules }
+    }
+  >(path, {
+    expectedRevision: current.revision,
+    optimizationSettings: {
+      fieldCropRules: withForbiddenCrops(
+        current.optimizationSettings?.fieldCropRules ?? {},
+        fieldId,
+        cropCodes,
+        fieldIds,
+      ),
+    },
+  })
+  notifySimulationChanged(farmId, simulationId)
+  return simulation
+}
 
 export const retrySimulationCreation = (
   farmId: string,

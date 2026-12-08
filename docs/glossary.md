@@ -80,6 +80,7 @@ field" column is the name on the wire.
 | helsæd | `wholeCropSilage` | | Crop group for cereals and peas harvested whole for silage, and all grønkorn, blends and single species alike (afgrødekode 701–711, whatever the cereal). Majshelsæd counts as Majs |
 | afgrødefordeling | `CropShare`, `CropShareLevel`, `summarizeCropDistribution` | | Area and N load per crop group or per crop for a year, or the average per year |
 | afgrødearealkrav | `CropAreaLimit`, `cropAreaLimits`, `minAreaHa`, `maxAreaHa`, `CropAreaViolation`, `CropAreaRange` | `cropAreaLimits`, `minAreaHa`, `maxAreaHa`, `cropAreaViolations`, `crop-area-ranges` | Min. and/or max. hectares of one afgrødekode under Regler; percent is of the simulation's total area |
+| afgrøderegel, afgrøder der ikke må dyrkes på en mark | `FieldCropRule`, `fieldCropRules`, `FieldCropRules`, `useFieldCropRules`, `FieldCropRuleDialog`, `forbiddenCropCodes`, `withForbiddenCrops`, `fieldRotationCount` | `fieldCropRules`, `mode`, `afgrodeKoder` | Set under Regler > Marker with Udeluk afgrøder… on a field: a crop without a check mark must not be grown there, so the optimization only gives the field sædskifter without it in their active years. Keyed by field id. The frontend saves a blacklist; the backend also accepts a whitelist |
 | udlæg | `undersownCropCode`, `undersownCropName`, `undersownCropSet` | `udlaegKode`, `udlaegNavn`, `udlaegSet` | |
 | efterafgrøde | catch crop | | EEA in formula names |
 | pligtig, målrettet efterafgrøde | mandatory, targeted catch crop | | |

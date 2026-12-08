@@ -660,6 +660,7 @@ export const useCropsInRotations = (
   )
   return {
     crops: (crops.data ?? []).filter((crop) => names.has(crop.name)),
+    options: options.data ?? [],
     error: crops.error ?? options.error,
     isLoading: crops.isLoading || options.isLoading,
     retry: () => {
