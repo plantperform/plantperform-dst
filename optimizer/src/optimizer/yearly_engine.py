@@ -15,6 +15,7 @@ from ortools.sat.python import cp_model
 
 from app.domain.optimization import NUM_YEARS
 from app.services.scenario.candidate_evaluator import START_CALENDAR_YEAR
+from optimizer.crop_area import add_crop_area_limits
 from optimizer.deadline import OptimizationDeadlineError, solver_time_limit
 from optimizer.feed_allocation import fractional_feed_hint
 from optimizer.infeasibility import catchment_label, number
@@ -116,7 +117,14 @@ def solve_yearly(
             allocation is not None,
             time.monotonic() - started,
         )
+    started = time.monotonic()
     yearly = YearlyModel(input, model=model)
+    if require_solution:
+        logger.info(
+            "optimizer_model_built mode=yearly crop_limits=%d duration_seconds=%.3f",
+            len(input.constraints.crop_area_limits),
+            time.monotonic() - started,
+        )
     if deadline is not None:
         seconds = max(0, deadline - time.monotonic())
     return yearly.solve(
@@ -224,30 +232,7 @@ class YearlyModel:
 
         constraints = input.constraints
 
-        for limit in constraints.crop_area_limits:
-            for year in range(NUM_YEARS):
-                chosen_area = sum(
-                    _scale(field.area_ha) * choice_vars[(field.id, option.key)]
-                    for field in input.fields
-                    for option in field.options
-                    if option.candidate.years[year].year.afgrode_kode == limit.afgrode_kode
-                )
-                fixed_area = sum(
-                    _scale(fixed.area_ha)
-                    for fixed in input.fixed_fields
-                    if fixed.crop_codes_by_year[year] == limit.afgrode_kode
-                )
-                total_area = chosen_area + fixed_area
-                if limit.min_area_ha is not None:
-                    model.Add(total_area >= _scale(limit.min_area_ha)).with_name(
-                        f"mindst {number(limit.min_area_ha)} "
-                        f"ha med afgrødekode {limit.afgrode_kode} i {START_CALENDAR_YEAR + year}"
-                    )
-                if limit.max_area_ha is not None:
-                    model.Add(total_area <= _scale(limit.max_area_ha)).with_name(
-                        f"højst {number(limit.max_area_ha)} "
-                        f"ha med afgrødekode {limit.afgrode_kode} i {START_CALENDAR_YEAR + year}"
-                    )
+        add_crop_area_limits(model, input, choice_vars)
 
         kvote_by_kystvand = constraints.kvote_by_kystvandopland
         self.trades = trades = {trade.kystvand_id: trade for trade in constraints.quota_trades}

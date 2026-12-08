@@ -213,6 +213,15 @@ class CropAreaSolverTests(unittest.TestCase):
                 with self.subTest(yearly=yearly, bounds=limit):
                     self.assertEqual(_run(yearly, fields, (limit,)).status, "INFEASIBLE")
 
+    def test_absent_crop_still_has_a_named_minimum(self):
+        fields = [("a", 4, [("barley", (1,), 10)])]
+        for yearly in (False, True):
+            with self.subTest(yearly=yearly):
+                model = cp_model.CpModel()
+                limit = CropAreaLimit(afgrode_kode=2, min_area_ha=1)
+                self.assertEqual(_run(yearly, fields, (limit,), model=model).status, "INFEASIBLE")
+                self.assertIn("1 ha med afgrødekode 2", explain_conflict(model))
+
     def test_conflict_names_the_two_incompatible_crop_limits(self):
         fields = [("a", 4, [("barley", (1,), 10), ("wheat", (2,), 10)])]
         limits = tuple(CropAreaLimit(afgrode_kode=code, min_area_ha=4) for code in (1, 2))

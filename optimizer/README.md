@@ -123,7 +123,11 @@ docker buildx build --platform linux/arm64 --load --provenance=false \
 The image runs `python -m optimizer`. Running it locally requires an ARM64 host
 or ARM64 emulation. Deployment CI builds on a native ARM64 runner.
 Inspect phase logs for `load_snapshot`, `prepare_candidates`, `solve`,
-`hydrate_winners` and `persist_result`.
+`hydrate_winners` and `persist_result`. Within `solve`, `optimizer_model_built`
+times CP-SAT model construction after rotation options are ready. `optimizer_search`
+reports search duration and seconds from search start to its first feasible plan
+(`none` if no plan was found). A yearly feed hint can produce a verified plan
+earlier; its timing is logged separately as `yearly_feed_start`.
 
 In dev first, pause submissions and drain the old workers to zero.
 Deploy the backend and worker from the same revision

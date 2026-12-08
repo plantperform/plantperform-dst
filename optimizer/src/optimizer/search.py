@@ -18,8 +18,11 @@ class _SearchProgress(cp_model.CpSolverSolutionCallback):
         super().__init__()
         self.units_per_dkk_year = units_per_dkk_year
         self.best = -math.inf
+        self.first_solution_seconds: float | None = None
 
     def on_solution_callback(self):
+        if self.first_solution_seconds is None:
+            self.first_solution_seconds = self.wall_time
         objective = self.objective_value
         if objective <= self.best:
             return
@@ -61,6 +64,14 @@ def search(
             progress = _SearchProgress(objective_units_per_dkk_year)
     solver.parameters.max_time_in_seconds = seconds
     status = solver.solve(model, progress)
+    if progress is not None:
+        first = progress.first_solution_seconds
+        logger.info(
+            "optimizer_search status=%s first_solution_seconds=%s duration_seconds=%.3f",
+            solver.status_name(status),
+            "none" if first is None else f"{first:.3f}",
+            solver.wall_time,
+        )
     if status == cp_model.MODEL_INVALID:
         raise RuntimeError(f"Invalid optimization model: {solver.solution_info()}")
     if status == cp_model.UNKNOWN and require_solution:

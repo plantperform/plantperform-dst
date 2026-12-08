@@ -24,6 +24,12 @@ class SearchProgressTests(unittest.TestCase):
         with self.assertNoLogs(search.logger, level="INFO"):
             self.solution(599.99, 1000)
 
+    def test_first_solution_time_is_retained_across_improvements(self):
+        self.assertIsNone(self.progress.first_solution_seconds)
+        self.solution(0.1, 1000)
+        self.solution(0.5, 2000)
+        self.assertEqual(self.progress.first_solution_seconds, 0.1)
+
     def test_logs_each_improvement_from_ten_minutes_onward(self):
         self.solution(590, 500)
 

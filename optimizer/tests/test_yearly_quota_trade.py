@@ -117,7 +117,8 @@ class YearlyQuotaTradeTests(unittest.TestCase):
         ):
             _solve(fields, {1: CAP_100}, (_trade(1, 8),), require_solution=True)
 
-        self.assertIn("net_db2_dkk_per_year=1600.0 ", logs.output[-1])
+        improvements = [line for line in logs.output if "net_db2_dkk_per_year=" in line]
+        self.assertIn("net_db2_dkk_per_year=1600.0 ", improvements[-1])
 
     def test_gap_is_relative_to_db2_after_quota_payments(self) -> None:
         # The best plan earns 1,600 kr/year after buying quota. Give the solver

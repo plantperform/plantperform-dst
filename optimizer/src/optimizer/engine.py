@@ -1,9 +1,11 @@
+import logging
 import math
+import time
 from collections import defaultdict
 
 from ortools.sat.python import cp_model
 
-from app.domain.optimization import NUM_YEARS
+from optimizer.crop_area import add_crop_area_limits
 from optimizer.infeasibility import catchment_label, number
 from optimizer.models import (
     RELATIVE_GAP_LIMIT,
@@ -14,6 +16,7 @@ from optimizer.models import (
 from optimizer.search import optimality_gap_pct, search
 
 SCALE = 1000
+logger = logging.getLogger(__name__)
 
 
 def _scale(value: float) -> int:
@@ -25,18 +28,13 @@ def _ceil_scale(value: float) -> int:
     return math.ceil(round(value * SCALE, 6))
 
 
-def _years_with_crop(crop_codes: tuple[int, ...], afgrode_kode: int) -> int:
-    if not crop_codes:
-        return 0
-    return sum(crop_codes[year % len(crop_codes)] == afgrode_kode for year in range(NUM_YEARS))
-
-
 def solve(
     input: OptimizationInput,
     *,
     model: cp_model.CpModel | None = None,
     require_solution: bool = False,
 ) -> OptimizationOutput:
+    started = time.monotonic()
     if model is None:
         model = cp_model.CpModel()
     choice_vars: dict[tuple[str, str], cp_model.IntVar] = {}
@@ -85,32 +83,7 @@ def solve(
     total_fen = sum(fen_terms) + fixed_fen_total
     constraints = input.constraints
 
-    for limit in constraints.crop_area_limits:
-        chosen_area = sum(
-            _scale(field.area_ha)
-            * _years_with_crop(
-                tuple(year.afgrode_kode for year in option.years),
-                limit.afgrode_kode,
-            )
-            * choice_vars[(field.id, option.key)]
-            for field in input.fields
-            for option in field.options
-        )
-        fixed_area = sum(
-            _scale(fixed.area_ha) * _years_with_crop(fixed.crop_codes_by_year, limit.afgrode_kode)
-            for fixed in input.fixed_fields
-        )
-        area_over_years = chosen_area + fixed_area
-        if limit.min_area_ha is not None:
-            model.Add(area_over_years >= _scale(limit.min_area_ha) * NUM_YEARS).with_name(
-                f"mindst {number(limit.min_area_ha)} "
-                f"ha med afgrødekode {limit.afgrode_kode} i gennemsnit"
-            )
-        if limit.max_area_ha is not None:
-            model.Add(area_over_years <= _scale(limit.max_area_ha) * NUM_YEARS).with_name(
-                f"højst {number(limit.max_area_ha)} "
-                f"ha med afgrødekode {limit.afgrode_kode} i gennemsnit"
-            )
+    add_crop_area_limits(model, input, choice_vars)
 
     for kystvand_id, cap in constraints.max_n_load_by_kystvandopland.items():
         n_load_for_kystvand = kvotegivende_n_load_by_kystvand.get(kystvand_id)
@@ -150,6 +123,12 @@ def solve(
         )
 
     model.Maximize(total_db2)
+    if require_solution:
+        logger.info(
+            "optimizer_model_built mode=standard crop_limits=%d duration_seconds=%.3f",
+            len(constraints.crop_area_limits),
+            time.monotonic() - started,
+        )
 
     solver, status = search(
         model,
