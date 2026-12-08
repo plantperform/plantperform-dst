@@ -20,7 +20,7 @@ from app.domain.rotation_candidate import SimulationFieldCandidates
 from app.domain.simulation import CreateSimulationRequest, UpdateSimulationRequest
 from app.services.economics import runner as economics_worker
 from app.services.optimization import jobs
-from optimizer import preparation, worker
+from optimizer import orchestrator, preparation, worker
 
 
 class SimulationSettingsTests(DatabaseTests):
@@ -269,7 +269,12 @@ class SimulationSettingsTests(DatabaseTests):
             ),
             EMAIL,
         )
-        second = self.optimize(changed)
+        with patch.object(orchestrator, "solve", wraps=orchestrator.solve) as solve:
+            second = self.optimize(changed)
+        self.assertEqual(
+            solve.call_args.kwargs["hint"],
+            {a.field_id: a.rotation_id for a in first.response.assignments},
+        )
         self.assertEqual([f.id for f in second.response.fields], ids)
         self.assertEqual(second.response.fields[0].name, "Edited")
         self.assertGreater(second.response.objective_db2, first.response.objective_db2)

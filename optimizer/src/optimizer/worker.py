@@ -132,6 +132,10 @@ def execute(
             request = request_type.model_validate(row["parameters"])
             args = (farm_id, simulation_id, SOLVER_TIME_LIMIT_SECONDS)
             excluded = frozenset(request.excluded_afgrodekoder)
+            hint = {
+                choice["field_id"]: choice["rotation_id"]
+                for choice in row.get("previous_assignments") or ()
+            }
             with _timed_phase("solve", simulation_id, run_id):
                 if row["kind"] == "yearly":
                     solved = run_yearly_optimization(
@@ -142,10 +146,11 @@ def execute(
                         row["requested_by"],
                         snapshot=snapshot,
                         quota_trades=tuple(request.quota_trades),
+                        hint=hint,
                     )
                 else:
                     solved = run_optimization(
-                        *args, excluded, row["requested_by"], snapshot=snapshot
+                        *args, excluded, row["requested_by"], snapshot=snapshot, hint=hint
                     )
             check_deadline()
             with _timed_phase(

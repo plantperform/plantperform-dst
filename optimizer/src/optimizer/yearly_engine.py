@@ -29,7 +29,7 @@ from optimizer.models import (
 from optimizer.models import (
     scale as _scale,
 )
-from optimizer.search import OptimizationUnknownError, optimality_gap_pct, search
+from optimizer.search import OptimizationUnknownError, optimality_gap_pct, search, set_rotation_hint
 
 logger = logging.getLogger(__name__)
 # A cap variable's domain when its opland has no cap in a solve. Far above any
@@ -91,6 +91,17 @@ def _infeasible_output(
     )
 
 
+def _feed_allocation(input: YearlyOptimizationInput, seconds: float) -> dict[str, str] | None:
+    started = time.monotonic()
+    allocation = fractional_feed_hint(input, started + min(5, seconds * 0.1))
+    logger.info(
+        "yearly_feed_allocation hint_found=%s duration_seconds=%.3f",
+        allocation is not None,
+        time.monotonic() - started,
+    )
+    return allocation
+
+
 def solve_yearly(
     input: YearlyOptimizationInput,
     hint: Mapping[str, str] | None = None,
@@ -111,12 +122,8 @@ def solve_yearly(
         started = time.monotonic()
         budget = solver_time_limit(seconds)
         deadline = started + budget
-        allocation = fractional_feed_hint(input, started + min(5, budget * 0.1))
-        logger.info(
-            "yearly_feed_allocation hint_found=%s duration_seconds=%.3f",
-            allocation is not None,
-            time.monotonic() - started,
-        )
+        if not hint:
+            allocation = _feed_allocation(input, budget)
     started = time.monotonic()
     yearly = YearlyModel(input, model=model)
     if require_solution:
@@ -385,24 +392,12 @@ class YearlyModel:
                         f"Opland {kystvand_id} year {y} had no cap when the model was built"
                     )
 
-    def _set_hint(self, hint: Mapping[str, str] | None) -> None:
-        self.model.ClearHints()
-        if not hint:
-            return
-        for field in self.input.fields:
-            hinted_key = hint.get(field.id)
-            if hinted_key is None or (field.id, hinted_key) not in self.choice_vars:
-                continue
-            for option in field.options:
-                self.model.AddHint(
-                    self.choice_vars[(field.id, option.key)], option.key == hinted_key
-                )
-
     def _verify_feed_hint(
         self, hint: Mapping[str, str], deadline: float
     ) -> tuple[cp_model.CpSolver | None, cp_model.CpSolverStatus]:
         """Find one whole-field assignment under every rule, without optimizing DB2 yet."""
-        self._set_hint(hint)
+        if not set_rotation_hint(self.model, self.choice_vars, hint):
+            return None, cp_model.UNKNOWN
         self.model.clear_objective()
         try:
             seconds = deadline - time.monotonic()
@@ -427,11 +422,21 @@ class YearlyModel:
         input = self.input
         self._set_caps(caps)
         verified = None
-        if feed_hint:
+        if feed_hint or (hint and require_solution and input.constraints.min_fen and input.fields):
             started = time.monotonic()
-            verified, status = self._verify_feed_hint(
-                feed_hint, started + min(20, time_limit_seconds * 0.2)
-            )
+            deadline = started + min(20, time_limit_seconds * 0.2)
+            status = cp_model.UNKNOWN
+            if hint:
+                # Try the previous rotations under today's rules. Reserve most of
+                # the startup budget for the feed allocation if they no longer fit.
+                verified, status = self._verify_feed_hint(
+                    hint, started + min(5, time_limit_seconds * 0.05)
+                )
+                if verified is None and feed_hint is None:
+                    # The allocation also diagnoses a provable feed shortfall.
+                    feed_hint = _feed_allocation(input, time_limit_seconds)
+            if verified is None and status != cp_model.INFEASIBLE and feed_hint:
+                verified, status = self._verify_feed_hint(feed_hint, deadline)
             elapsed = time.monotonic() - started
             logger.info(
                 "yearly_feed_start verified=%s duration_seconds=%.3f", verified is not None, elapsed
@@ -440,7 +445,7 @@ class YearlyModel:
                 return _infeasible_output("INFEASIBLE")
             time_limit_seconds = max(0, time_limit_seconds - elapsed)
         if verified is None:
-            self._set_hint(hint)
+            set_rotation_hint(self.model, self.choice_vars, hint)
         else:
             # Include trade amounts and caps: this is a complete feasible hint.
             self.model.clear_hints()

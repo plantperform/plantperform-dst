@@ -367,6 +367,28 @@ class WholeFarmFeedTests(unittest.TestCase):
         self.assertIsNone(result.optimality_gap_pct)
         self.assertIsNone(result.db2_upper_bound)
 
+    def test_previous_rotations_are_verified_before_computing_a_feed_allocation(self):
+        with patch("optimizer.yearly_engine.fractional_feed_hint") as lp:
+            result = solve_yearly(self.farm, {"a": "grass", "b": "barley"}, require_solution=True)
+        lp.assert_not_called()
+        self.assertEqual(result.total_db2, 105)
+
+    def test_inconclusive_previous_rotations_fall_back_to_the_feed_allocation(self):
+        def verify_then_solve(model, seconds, gap, **kwargs):
+            if searches.call_count == 1:
+                self.assertFalse(model.has_objective())
+                return None, cp_model.UNKNOWN
+            return search(model, seconds, gap, **kwargs)
+
+        with (
+            patch("optimizer.yearly_engine.fractional_feed_hint", wraps=fractional_feed_hint) as lp,
+            patch("optimizer.yearly_engine.search", side_effect=verify_then_solve) as searches,
+        ):
+            result = solve_yearly(self.farm, {"a": "barley", "b": "barley"}, require_solution=True)
+        lp.assert_called_once()
+        self.assertEqual(searches.call_count, 3)
+        self.assertEqual(result.total_db2, 105)
+
     def test_no_lp_hint_continues_normal_profitability_search(self):
         self.assertIsNone(fractional_feed_hint(self.farm, time.monotonic() - 1))
         with (

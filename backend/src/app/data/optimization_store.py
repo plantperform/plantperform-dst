@@ -153,7 +153,10 @@ def claim(simulation_id, run_id, *, sqs_delivery=False, farm_id=None):
         if farm_id is not None and setup.farm_id != farm_id:
             raise ValueError("Optimization message farm does not match the simulation")
         row = session.execute(
-            select(*[c for c in results.c if c.name != "output"])
+            select(
+                *[c for c in results.c if c.name != "output"],
+                results.c.output["response"]["assignments"].label("previous_assignments"),
+            )
             .where(results.c.simulation_id == simulation_id)
             .with_for_update()
         ).one()

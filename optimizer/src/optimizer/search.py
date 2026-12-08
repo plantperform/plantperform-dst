@@ -3,6 +3,7 @@
 import logging
 import math
 import os
+from collections.abc import Mapping
 
 from ortools.sat.python import cp_model
 
@@ -40,6 +41,23 @@ class _SearchProgress(cp_model.CpSolverSolutionCallback):
 
 class OptimizationUnknownError(Exception):
     code = NO_SOLUTION_WITHIN_TIME_LIMIT
+
+
+def set_rotation_hint(
+    model: cp_model.CpModel,
+    choice_vars: dict[tuple[str, str], cp_model.IntVar],
+    hint: Mapping[str, str] | None,
+) -> bool:
+    """Suggest one current option per matched field; leave unmatched fields free."""
+    model.clear_hints()
+    if not hint:
+        return False
+    matched = {field_id: key for field_id, key in hint.items() if (field_id, key) in choice_vars}
+    if matched:
+        for (field_id, key), variable in choice_vars.items():
+            if field_id in matched:
+                model.add_hint(variable, key == matched[field_id])
+    return bool(matched)
 
 
 def search(

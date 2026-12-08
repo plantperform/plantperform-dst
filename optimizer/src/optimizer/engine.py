@@ -2,6 +2,7 @@ import logging
 import math
 import time
 from collections import defaultdict
+from collections.abc import Mapping
 
 from ortools.sat.python import cp_model
 
@@ -13,7 +14,7 @@ from optimizer.models import (
     OptimizationInput,
     OptimizationOutput,
 )
-from optimizer.search import optimality_gap_pct, search
+from optimizer.search import optimality_gap_pct, search, set_rotation_hint
 
 SCALE = 1000
 logger = logging.getLogger(__name__)
@@ -33,6 +34,7 @@ def solve(
     *,
     model: cp_model.CpModel | None = None,
     require_solution: bool = False,
+    hint: Mapping[str, str] | None = None,
 ) -> OptimizationOutput:
     started = time.monotonic()
     if model is None:
@@ -123,6 +125,8 @@ def solve(
         )
 
     model.Maximize(total_db2)
+    if hint:
+        set_rotation_hint(model, choice_vars, hint)
     if require_solution:
         logger.info(
             "optimizer_model_built mode=standard crop_limits=%d duration_seconds=%.3f",

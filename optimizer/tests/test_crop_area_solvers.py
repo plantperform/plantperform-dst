@@ -66,6 +66,7 @@ def _run(
     fixed: tuple[tuple[float, tuple[int, ...], bool], ...] = (),
     *,
     model: cp_model.CpModel | None = None,
+    hint: dict[str, str] | None = None,
 ):
     if yearly:
         field_inputs = tuple(
@@ -118,6 +119,7 @@ def _run(
                 time_limit_seconds=5,
             ),
             model=model,
+            hint=hint,
         )
 
     field_inputs = tuple(
@@ -166,10 +168,33 @@ def _run(
             time_limit_seconds=5,
         ),
         model=model,
+        hint=hint,
     )
 
 
 class CropAreaSolverTests(unittest.TestCase):
+    def test_rerun_hints_only_available_choices_and_can_replace_them(self):
+        fields = [
+            ("a", 5, [("start-1", (1,), 20), ("start-2", (2,), 10)]),
+            ("b", 3, [("old", (1,), 20), ("other", (2,), 10)]),
+        ]
+        changed = [fields[0], ("b", 3, [("other", (2,), 10)])]
+        limit = CropAreaLimit(afgrode_kode=1, max_area_ha=0)
+        for yearly in (False, True):
+            with self.subTest(yearly=yearly):
+                first = _run(yearly, fields)
+                hint = {a.field_id: a.rotation_id for a in first.assignments}
+                self.assertEqual(_run(yearly, fields, hint=hint).assignments, first.assignments)
+                model = cp_model.CpModel()
+                rerun = _run(yearly, changed, (limit,), hint=hint, model=model)
+                saved = model.proto.solution_hint
+                values = zip(saved.vars, saved.values, strict=True)
+                self.assertEqual(
+                    {model.proto.variables[i].name: v for i, v in values},
+                    {"field_a_option_start-1": 1, "field_a_option_start-2": 0},
+                )
+                self.assertEqual([a.rotation_id for a in rerun.assignments], ["start-2", "other"])
+
     def test_minimum_maximum_and_multiple_codes(self) -> None:
         fields = [
             ("a", 5, [("a1", (1,), 10), ("a2", (2,), 20)]),

@@ -456,6 +456,8 @@ def run_optimization(
     excluded_afgrodekoder: frozenset[int],
     email: str,
     snapshot,
+    *,
+    hint: dict[str, str] | None = None,
 ) -> OptimizationRunResult:
     simulation, fields, field_candidates = snapshot
 
@@ -520,6 +522,7 @@ def run_optimization(
     output = solve(
         model=model,
         require_solution=True,
+        hint=hint,
         input=OptimizationInput(
             fields=tuple(field_inputs),
             fixed_fields=tuple(fixed_fields),
@@ -962,6 +965,8 @@ def run_yearly_optimization(
     email: str,
     snapshot,
     quota_trades: tuple[QuotaTradeSetting, ...] = (),
+    *,
+    hint: dict[str, str] | None = None,
 ) -> YearlyOptimizationRunResult:
     """Run Phase 11 "Års-optimering" with annual rotation shifting.
 
@@ -994,7 +999,7 @@ def run_yearly_optimization(
     names = _kystvand_names(farm_id, email) if quota_trades else {}
     _validate_quota_trades(fields, quota_trades, names)
     model = cp_model.CpModel()
-    output = solve_yearly(built.input, model=model, require_solution=True)
+    output = solve_yearly(built.input, hint, model=model, require_solution=True)
 
     if output.status == "INFEASIBLE":
         traded = {trade.kystvand_id for trade in quota_trades}
