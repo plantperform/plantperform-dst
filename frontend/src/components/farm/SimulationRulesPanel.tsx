@@ -9,6 +9,8 @@ import {
 
 import type { FieldRecord, Simulation } from '@/api/types'
 import { useEconomicsProfiles } from '@/components/farm/economics-profiles-state'
+import { useFieldCropRules } from '@/components/farm/field-crop-rules-state'
+import { FieldCropRuleDialog } from '@/components/farm/FieldCropRuleDialog'
 import { FieldRulesCard } from '@/components/farm/FieldRulesCard'
 import { useRulesLimits } from '@/components/farm/rules-limits-state'
 import { UnsavedDot } from '@/components/farm/rules-ui'
@@ -121,6 +123,14 @@ export const SimulationRulesPanel = ({
   const economics = useEconomicsProfiles()
   const [tab, setTab] = useState<RulesTab>('limits')
   const [leaveRequest, setLeaveRequest] = useState<LeaveRequest | null>(null)
+  const cropRules = useFieldCropRules(
+    farmId,
+    simulation,
+    fields,
+    tab === 'fields',
+  )
+  const [cropRuleFieldId, setCropRuleFieldId] = useState<string | null>(null)
+  const cropRuleField = fields.find((field) => field.id === cropRuleFieldId)
   const [seenFocusNonce, setSeenFocusNonce] = useState(
     focusRequest?.nonce ?? null,
   )
@@ -267,12 +277,14 @@ export const SimulationRulesPanel = ({
           <FieldRulesCard
             active={tab === 'fields'}
             fields={fields}
+            forbiddenCropsByField={cropRules.forbiddenCropsByField}
             lockingFieldId={lockingFieldId}
             hoveredFieldId={hoveredFieldId}
             focusRequest={focusRequest}
             onHoveredFieldChange={onHoveredFieldChange}
             onToggleLock={onToggleLock}
             onBindRotation={onBindRotation}
+            onEditCropRule={(field) => setCropRuleFieldId(field.id)}
           />
         </div>
         <div {...panelProps('economics')}>
@@ -291,6 +303,14 @@ export const SimulationRulesPanel = ({
         onDiscard={discardAndLeave}
         onSave={() => void saveAndLeave()}
       />
+      {cropRuleField ? (
+        <FieldCropRuleDialog
+          key={cropRuleField.id}
+          field={cropRuleField}
+          cropRules={cropRules}
+          onClose={() => setCropRuleFieldId(null)}
+        />
+      ) : null}
     </div>
   )
 }
