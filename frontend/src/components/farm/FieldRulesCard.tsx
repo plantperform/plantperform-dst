@@ -1,5 +1,5 @@
 import { AlertTriangle, Lock, LockOpen, Search } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { Fragment, useEffect, useId, useRef, useState } from 'react'
 
 import type { CropCodeOption, FieldRecord } from '@/api/types'
 import { useFarmReadOnly } from '@/components/farm/farm-access-context'
@@ -17,6 +17,7 @@ import { AppTooltip } from '@/components/ui/app-tooltip'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
+  compactCropSequenceLabel,
   fieldDisplayName,
   fieldMatchesQuery,
   formatNumber,
@@ -28,7 +29,7 @@ import { cropLabel } from '@/lib/crop-label'
 import { cn } from '@/lib/utils'
 
 const ROW_GRID_CLASS =
-  'grid grid-cols-[120px_84px_minmax(240px,1fr)_136px_336px] items-center gap-3 px-5'
+  'grid grid-cols-[112px_64px_112px_minmax(200px,240px)_336px] items-center justify-between gap-3 px-5'
 
 const NO_ROTATION_TITLE =
   'Kør Optimér for denne mark, før du kan binde et sædskifte.'
@@ -41,7 +42,7 @@ const rotationByYear = (field: FieldRecord) =>
     : ROTATION_CALENDAR_YEARS.map((year, index) => {
         const { cropCode, cropName } =
           field.cropRotation[index % field.cropRotation.length]
-        return { year, label: cropLabel(cropCode, cropName) }
+        return { year, name: cropName, label: cropLabel(cropCode, cropName) }
       })
 
 type FieldRuleRowProps = {
@@ -110,15 +111,28 @@ const FieldRuleRow = ({
           Fri
         </span>
       )}
+      {field.allowedRotationIds.length === 0 ? (
+        <span className="text-muted-foreground">Alle i simuleringen</span>
+      ) : (
+        <span>{field.allowedRotationIds.length} valgt</span>
+      )}
       <span className="min-w-0">
         {locked && years.length > 0 ? (
           <AppTooltip
-            content={years
-              .map(({ year, label }) => `${year}: ${label}`)
-              .join(', ')}
+            className="max-w-80"
+            content={
+              <span className="grid grid-cols-[auto_1fr] gap-x-2.5 gap-y-0.5">
+                {years.map(({ year, label }) => (
+                  <Fragment key={year}>
+                    <span className="tabular-nums opacity-70">{year}</span>
+                    <span>{label}</span>
+                  </Fragment>
+                ))}
+              </span>
+            }
           >
-            <span className="block text-xs">
-              {years.map(({ label }) => label).join(' · ')}
+            <span className="line-clamp-2">
+              {compactCropSequenceLabel(years.map(({ name }) => name))}
             </span>
           </AppTooltip>
         ) : (
@@ -157,11 +171,6 @@ const FieldRuleRow = ({
           </AppTooltip>
         ) : null}
       </span>
-      {field.allowedRotationIds.length === 0 ? (
-        <span className="text-muted-foreground">Alle i simuleringen</span>
-      ) : (
-        <span>{field.allowedRotationIds.length} valgt</span>
-      )}
       {readOnly ? null : (
         <span className="flex justify-end gap-0.5">
           <Button
@@ -360,20 +369,20 @@ export const FieldRulesCard = ({
       </div>
 
       <div className="overflow-x-auto">
-        <div className="min-w-251">
+        <div className="min-w-228">
           <div
             className={cn(
               ROW_GRID_CLASS,
               'border-y bg-muted/30 py-2 text-xs font-semibold text-muted-foreground',
             )}
           >
-            <span className="flex gap-2.5">
+            <span className="flex flex-col items-start">
               {sortHeader('Mark', 'name')}
               {sortHeader('Areal', 'areaHa')}
             </span>
             <span>Status</span>
-            <span>Bundet sædskifte</span>
             <span>Tilladte sædskifter</span>
+            <span>Bundet sædskifte</span>
             {readOnly ? null : <span className="text-right">Handlinger</span>}
           </div>
 

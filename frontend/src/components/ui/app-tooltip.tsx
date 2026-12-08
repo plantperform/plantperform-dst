@@ -1,15 +1,18 @@
 import { isValidElement, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { cn } from '@/lib/utils'
 
 export const AppTooltip = ({
   content,
   children,
   side,
+  className,
 }: {
   content: ReactNode
   children: ReactNode
   side?: ComponentProps<typeof TooltipContent>['side']
+  className?: string
 }) => {
   if (content === null || content === undefined || content === '') return children
 
@@ -18,7 +21,7 @@ export const AppTooltip = ({
       <TooltipTrigger asChild>
         {isValidElement(children) ? children : <span className="inline-flex">{children}</span>}
       </TooltipTrigger>
-      <TooltipContent side={side} sideOffset={6} className="max-w-64">{content}</TooltipContent>
+      <TooltipContent side={side} sideOffset={6} className={cn('max-w-64', className)}>{content}</TooltipContent>
     </Tooltip>
   )
 }
