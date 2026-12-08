@@ -170,6 +170,11 @@ export const simulationsKey = (farmId?: string) => {
   return `/farms/${encodeURIComponent(farmId)}/simulations`
 }
 
+export const replaceSimulation =
+  (simulation: Simulation) =>
+  (current: Simulation[] = []) =>
+    current.map((entry) => (entry.id === simulation.id ? simulation : entry))
+
 export const isSimulationKey = (key: unknown) =>
   typeof key === 'string' &&
   /^\/farms\/[^/]+\/simulations(\/[^/]+\/view)?$/.test(key)

@@ -3,6 +3,7 @@ import { mutate } from 'swr'
 
 import { ApiError } from '@/api/client'
 import {
+  replaceSimulation,
   simulationsKey,
   useCropAreaRanges,
   useScenarioCropCodes,
@@ -183,12 +184,9 @@ export const useRulesLimits = (
         maxNLoadByCatchment,
         cropAreaLimits,
       })
-      await mutate(
-        simulationsKey(farmId),
-        (current: Simulation[] = []) =>
-          current.map((entry) => (entry.id === updated.id ? updated : entry)),
-        { revalidate: false },
-      )
+      await mutate(simulationsKey(farmId), replaceSimulation(updated), {
+        revalidate: false,
+      })
       setMinFeedUnits(updated.constraints.minFeedUnits)
       setMaxFeedUnits(updated.constraints.maxFeedUnits)
       setMaxNLoadInputs(

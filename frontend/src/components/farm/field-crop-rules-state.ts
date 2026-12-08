@@ -1,6 +1,7 @@
 import { mutate } from 'swr'
 
 import {
+  replaceSimulation,
   simulationsKey,
   useCropCodes,
   useCropsInRotations,
@@ -71,12 +72,9 @@ export const useFieldCropRules = (
       cropCodes,
       fields.map((field) => field.id),
     )
-    await mutate(
-      simulationsKey(farmId),
-      (current: Simulation[] = []) =>
-        current.map((entry) => (entry.id === updated.id ? updated : entry)),
-      { revalidate: false },
-    )
+    await mutate(simulationsKey(farmId), replaceSimulation(updated), {
+      revalidate: false,
+    })
   }
 
   return {

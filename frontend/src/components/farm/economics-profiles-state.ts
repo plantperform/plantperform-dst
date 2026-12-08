@@ -17,6 +17,7 @@ import {
   isSimulationKey,
   isSimulationResultsKey,
   isSimulationsFieldsKey,
+  replaceSimulation,
   simulationsKey,
   simulationViewKey,
   useSimulations,
@@ -187,14 +188,9 @@ export const useEconomicsProfilesStore = (
   }
 
   const refreshSimulation = async (simulation: Simulation) => {
-    await mutate(
-      simulationsKey(farmId),
-      (current: Simulation[] = []) =>
-        current.map((entry) =>
-          entry.id === simulation.id ? simulation : entry,
-        ),
-      { revalidate: false },
-    )
+    await mutate(simulationsKey(farmId), replaceSimulation(simulation), {
+      revalidate: false,
+    })
     // A comparison reads the saved result out of the simulation's view, so it is
     // read again once the view has been. A recalculation that is done within its
     // request never shows the simulation as calculating, and would otherwise
