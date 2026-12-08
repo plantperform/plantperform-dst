@@ -34,6 +34,9 @@ const ROW_GRID_CLASS =
 const NO_ROTATION_TITLE =
   'Kør Optimér for denne mark, før du kan binde et sædskifte.'
 
+const TOOLTIP_TRIGGER_CLASS =
+  'rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
+
 const NO_CROPS: CropCodeOption[] = []
 
 const rotationByYear = (field: FieldRecord) =>
@@ -131,7 +134,10 @@ const FieldRuleRow = ({
               </span>
             }
           >
-            <span className="line-clamp-2">
+            <span
+              tabIndex={0}
+              className={cn('line-clamp-2', TOOLTIP_TRIGGER_CLASS)}
+            >
               {compactCropSequenceLabel(years.map(({ name }) => name))}
             </span>
           </AppTooltip>
@@ -153,8 +159,10 @@ const FieldRuleRow = ({
             }
           >
             <span
+              tabIndex={0}
               className={cn(
                 'mt-0.5 flex min-w-0 items-center gap-1 text-xs',
+                TOOLTIP_TRIGGER_CLASS,
                 conflict ? 'text-warning-strong' : 'text-muted-foreground',
               )}
             >
