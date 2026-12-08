@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { mutate } from 'swr'
 
 import { retrySimulationEconomics } from '@/api/economics'
-import { simulationsKey } from '@/api/hooks'
+import { replaceSimulation, simulationsKey } from '@/api/hooks'
 import { retrySimulationCreation } from '@/api/mutations'
 import type { Simulation } from '@/api/types'
 import { useFarmReadOnly } from '@/components/farm/farm-access-context'
@@ -32,12 +32,9 @@ export const SimulationCreationStatus = ({
       : retrySimulationCreation
     try {
       const accepted = await request(farmId, simulation.id)
-      await mutate(
-        simulationsKey(farmId),
-        (current: Simulation[] = []) =>
-          current.map((item) => (item.id === accepted.id ? accepted : item)),
-        { revalidate: false },
-      )
+      await mutate(simulationsKey(farmId), replaceSimulation(accepted), {
+        revalidate: false,
+      })
     } catch {
       setError(
         recalculationFailed
