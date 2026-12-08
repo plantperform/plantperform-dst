@@ -25,7 +25,7 @@ from app.services.scenario import candidate_evaluator
 from app.services.scenario.rotations import selected_locked_candidate
 from optimizer.deadline import check_deadline
 from optimizer.engine import solve
-from optimizer.infeasibility import explain_conflict
+from optimizer.infeasibility import OptimizationInfeasibleError, explain_conflict
 from optimizer.models import (
     ConstraintsInput,
     FieldInput,
@@ -45,10 +45,6 @@ from optimizer.yearly_engine import solve_yearly
 
 class OptimizationNotFoundError(Exception):
     pass
-
-
-class OptimizationInfeasibleError(Exception):
-    code = "INFEASIBLE"
 
 
 @dataclass(frozen=True)

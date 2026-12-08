@@ -1,9 +1,13 @@
+import time
 import unittest
+from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from ortools.sat.python import cp_model
+
 from app.data.optimizer_inputs import optimizer_input, parse_optimizer_input
-from app.domain.optimization import NUM_YEARS
+from app.domain.optimization import NUM_YEARS, QuotaTradeSetting
 from app.domain.rotation_candidate import (
     RotationCandidateEvaluation,
     RotationCandidateRef,
@@ -11,7 +15,9 @@ from app.domain.rotation_candidate import (
     RotationYear,
     SimulationFieldCandidates,
 )
-from app.domain.simulation import GodningSettings
+from app.domain.simulation import CropAreaLimit, GodningSettings
+from optimizer.feed_allocation import fractional_feed_hint
+from optimizer.infeasibility import OptimizationInfeasibleError
 from optimizer.models import (
     FixedYearlyFieldContribution,
     YearlyConstraintsInput,
@@ -20,9 +26,12 @@ from optimizer.models import (
     YearlyRotationOption,
 )
 from optimizer.orchestrator import (
+    YearlyInputBuild,
     _expand_yearly_options,
     _locked_yearly_field_contribution,
+    run_yearly_optimization,
 )
+from optimizer.search import OptimizationUnknownError, search
 from optimizer.yearly_engine import solve_yearly
 
 GRASS, BARLEY = 252, 1
@@ -165,25 +174,27 @@ def _locked(fen_by_year: tuple[float, ...]) -> FixedYearlyFieldContribution:
     )
 
 
-def _solve(
+def _input(
     options: tuple[YearlyRotationOption, ...],
     min_fen: float | None = None,
     max_fen: float | None = None,
     fixed: tuple[FixedYearlyFieldContribution, ...] = (),
 ):
-    return solve_yearly(
-        YearlyOptimizationInput(
-            fields=(YearlyFieldInput(id="a", area_ha=10, kystvand_id=None, options=options),),
-            fixed_fields=fixed,
-            constraints=YearlyConstraintsInput(
-                max_n_load_by_kystvandopland_and_year={},
-                db2_swing_pct=None,
-                min_fen=min_fen,
-                max_fen=max_fen,
-            ),
-            time_limit_seconds=5,
-        )
+    return YearlyOptimizationInput(
+        fields=(YearlyFieldInput(id="a", area_ha=10, kystvand_id=None, options=options),),
+        fixed_fields=fixed,
+        constraints=YearlyConstraintsInput(
+            max_n_load_by_kystvandopland_and_year={},
+            db2_swing_pct=None,
+            min_fen=min_fen,
+            max_fen=max_fen,
+        ),
+        time_limit_seconds=5,
     )
+
+
+def _solve(*args, **kwargs):
+    return solve_yearly(_input(*args, **kwargs))
 
 
 class YearlyFenBoundTests(unittest.TestCase):
@@ -223,6 +234,170 @@ class YearlyFenBoundTests(unittest.TestCase):
         output = _solve(options, min_fen=30_000, fixed=(_locked(ALTERNATING),))
         self.assertEqual(output.status, "OPTIMAL")
         self.assertEqual(output.assignments[0].rotation_id, "start_2")
+
+
+class WholeFarmFeedTests(unittest.TestCase):
+    def setUp(self):
+        self.high = replace(
+            _option("grass", 25, (100_000,) * NUM_YEARS), n_load_by_year=(10,) * NUM_YEARS
+        )
+        self.low = replace(_option("barley", 80, (0,) * NUM_YEARS), candidate=_candidate((BARLEY,)))
+        self.farm = _input((self.high, self.low), min_fen=75_000)
+        a = replace(self.farm.fields[0], kystvand_id=121)
+        self.farm = replace(self.farm, fields=(a, replace(a, id="b")))
+
+    def test_whole_farm_shortfall_under_n_cap_counts_fixed_feed_and_only_eligible_n(self):
+        fixed = replace(
+            _locked((5_000,) * NUM_YEARS),
+            kystvand_id=121,
+            kvotegivende=False,
+            n_load_by_year=(100,) * NUM_YEARS,
+        )
+        caps = {121: (5,) + (None,) * (NUM_YEARS - 1)}
+        farm = replace(
+            self.farm,
+            fixed_fields=(fixed,),
+            constraints=replace(self.farm.constraints, max_n_load_by_kystvandopland_and_year=caps),
+        )
+        with (
+            patch("optimizer.yearly_engine.search") as solver,
+            self.assertRaisesRegex(OptimizationInfeasibleError, r"55\.000.*20\.000"),
+        ):
+            solve_yearly(farm, require_solution=True)
+        solver.assert_not_called()
+
+    def test_crop_area_minimum_and_maximum_limit_feed_using_actual_hectares(self):
+        # Two ten-hectare fields, plus five fixed hectares of grass. Either
+        # bound leaves at most five flexible hectares of grass in each year.
+        fixed = replace(
+            _locked((5_000,) * NUM_YEARS), area_ha=5, crop_codes_by_year=(GRASS,) * NUM_YEARS
+        )
+        for limit in (
+            CropAreaLimit(afgrode_kode=GRASS, max_area_ha=10),
+            CropAreaLimit(afgrode_kode=BARLEY, min_area_ha=15),
+        ):
+            farm = replace(
+                self.farm,
+                fixed_fields=(fixed,),
+                constraints=replace(self.farm.constraints, crop_area_limits=(limit,)),
+            )
+            with (
+                self.subTest(limit=limit),
+                self.assertRaisesRegex(OptimizationInfeasibleError, r"55\.000.*20\.000"),
+            ):
+                fractional_feed_hint(farm, time.monotonic() + 5)
+
+    def test_shortfall_bound_uses_all_selected_rotations(self):
+        # Low feed cannot meet 15 on this single field, but still contributes to
+        # the fractional upper bound: 75% low + 25% high gives 12.5 under the cap.
+        high = replace(_option("high", 1, (20,) * NUM_YEARS), n_load_by_year=(20,) * NUM_YEARS)
+        farm = _input((high, _option("low", 1, (10,) * NUM_YEARS)), min_fen=15)
+        farm = replace(
+            farm,
+            constraints=replace(
+                farm.constraints, max_n_load_by_kystvandopland_and_year={None: (5,) * NUM_YEARS}
+            ),
+        )
+        built = YearlyInputBuild(farm, (), {}, {})
+        with (
+            patch("optimizer.orchestrator.build_yearly_input", return_value=built),
+            self.assertRaisesRegex(OptimizationInfeasibleError, r"12,5.*mindst 2,5"),
+        ):
+            run_yearly_optimization("farm", "sim", 5, {}, None, frozenset(), "", snapshot=(None,))
+
+    def test_whole_field_conflict_reports_both_feed_and_nitrogen_limits(self):
+        with_feed = replace(_option("feed", 1, STEADY), n_load_by_year=(10,) * NUM_YEARS)
+        farm = _input((with_feed, _option("no-feed", 1, (0,) * NUM_YEARS)), min_fen=1)
+        farm = replace(
+            farm,
+            constraints=replace(
+                farm.constraints, max_n_load_by_kystvandopland_and_year={None: (5,) * NUM_YEARS}
+            ),
+        )
+        built = YearlyInputBuild(farm, (), {}, {})
+        with (
+            patch("optimizer.orchestrator.build_yearly_input", return_value=built),
+            self.assertRaises(OptimizationInfeasibleError) as raised,
+        ):
+            run_yearly_optimization("farm", "sim", 5, {}, None, frozenset(), "", snapshot=(None,))
+
+        self.assertIn("mindst 1 foderenheder", str(raised.exception))
+        self.assertIn("højst 5 kg N", str(raised.exception))
+
+    def test_traded_catchment_does_not_apply_its_untraded_cap(self):
+        trade = QuotaTradeSetting(kystvand_id=121, buy_price_kr_per_kg=10, sell_price_kr_per_kg=1)
+        farm = replace(
+            self.farm,
+            constraints=replace(
+                self.farm.constraints,
+                max_n_load_by_kystvandopland_and_year={121: (0,) * NUM_YEARS},
+                kvote_by_kystvandopland={121: 0},
+                quota_trades=(trade,),
+            ),
+        )
+        result = solve_yearly(farm, require_solution=True)
+        self.assertEqual(result.status, "OPTIMAL")
+        self.assertTrue(all(x > 0 for x in result.quota_trades[121]))
+
+    def test_same_rotation_share_across_years_and_no_fractional_plan_returned(self):
+        farm = _input((_option("odd", 1, ALTERNATING), _option("even", 1, SHIFTED)), min_fen=30_001)
+        with self.assertRaisesRegex(OptimizationInfeasibleError, r"30\.000.*mindst 1 foderenheder"):
+            solve_yearly(farm, require_solution=True)
+        farm = replace(farm, constraints=replace(farm.constraints, min_fen=30_000))
+        # Exactly half of each rotation would work, but the field cannot be split.
+        result = solve_yearly(farm, require_solution=True)
+        self.assertEqual(result.status, "INFEASIBLE")
+        self.assertFalse(result.assignments)
+
+    def test_verified_whole_field_plan_survives_profit_search_timeout(self):
+        def time_out_on_profit(model, seconds, gap, **kwargs):
+            if kwargs["require_solution"]:
+                self.assertTrue(model.has_objective())
+                self.assertEqual(len(model.proto.solution_hint.vars), len(model.proto.variables))
+                raise OptimizationUnknownError("timed out")
+            self.assertFalse(model.has_objective())
+            return search(model, seconds, gap, **kwargs)
+
+        with patch("optimizer.yearly_engine.search", side_effect=time_out_on_profit) as searches:
+            result = solve_yearly(self.farm, require_solution=True)
+        self.assertEqual(searches.call_count, 2)
+        self.assertEqual(result.status, "FEASIBLE")
+        self.assertEqual(len(result.assignments), 2)
+        self.assertGreaterEqual(result.total_fen, 75_000)
+        self.assertIsNone(result.optimality_gap_pct)
+        self.assertIsNone(result.db2_upper_bound)
+
+    def test_no_lp_hint_continues_normal_profitability_search(self):
+        self.assertIsNone(fractional_feed_hint(self.farm, time.monotonic() - 1))
+        with (
+            patch("optimizer.yearly_engine.fractional_feed_hint", return_value=None),
+            patch("optimizer.yearly_engine.search", wraps=search) as searches,
+        ):
+            result = solve_yearly(self.farm, require_solution=True)
+        self.assertEqual(searches.call_count, 1)
+        self.assertEqual(result.total_db2, 105)
+
+    def test_verification_timeout_leaves_the_profit_objective_and_all_options_available(self):
+        def inconclusive_verification(model, seconds, gap, **kwargs):
+            if not kwargs["require_solution"]:
+                return None, cp_model.UNKNOWN
+            self.assertTrue(model.has_objective())
+            return search(model, seconds, gap, **kwargs)
+
+        with patch("optimizer.yearly_engine.search", side_effect=inconclusive_verification):
+            result = solve_yearly(self.farm, require_solution=True)
+        self.assertEqual(result.status, "OPTIMAL")
+        self.assertEqual(result.total_db2, 105)
+
+    def test_no_positive_feed_minimum_or_quota_curve_skips_first_stage(self):
+        with patch("optimizer.yearly_engine.fractional_feed_hint") as lp:
+            for minimum in (None, 0):
+                solve_yearly(
+                    replace(self.farm, constraints=replace(self.farm.constraints, min_fen=minimum)),
+                    require_solution=True,
+                )
+            solve_yearly(self.farm)
+        lp.assert_not_called()
 
 
 if __name__ == "__main__":

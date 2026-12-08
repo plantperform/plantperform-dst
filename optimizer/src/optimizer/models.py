@@ -13,6 +13,12 @@ OptimizationStatus = Literal["OPTIMAL", "FEASIBLE", "INFEASIBLE", "UNKNOWN"]
 # a run's time on larger farms.
 RELATIVE_GAP_LIMIT = 0.003
 
+SCALE = 1000
+
+
+def scale(value: float) -> int:
+    return round(value * SCALE)
+
 
 @dataclass(frozen=True)
 class RotationOption:

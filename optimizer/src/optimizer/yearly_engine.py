@@ -5,7 +5,9 @@ YearlyRotationOption and related types in optimization/models.py for why this is
 a peer system rather than a rewrite of solve().
 """
 
+import logging
 import math
+import time
 from collections import defaultdict
 from collections.abc import Mapping
 
@@ -13,25 +15,27 @@ from ortools.sat.python import cp_model
 
 from app.domain.optimization import NUM_YEARS
 from app.services.scenario.candidate_evaluator import START_CALENDAR_YEAR
+from optimizer.deadline import OptimizationDeadlineError, solver_time_limit
+from optimizer.feed_allocation import fractional_feed_hint
 from optimizer.infeasibility import catchment_label, number
 from optimizer.models import (
     RELATIVE_GAP_LIMIT,
+    SCALE,
     AssignedRotation,
     YearlyOptimizationInput,
     YearlyOptimizationOutput,
 )
-from optimizer.search import optimality_gap_pct, search
+from optimizer.models import (
+    scale as _scale,
+)
+from optimizer.search import OptimizationUnknownError, optimality_gap_pct, search
 
-SCALE = 1000
+logger = logging.getLogger(__name__)
 # A cap variable's domain when its opland has no cap in a solve. Far above any
 # udledning a farm can reach, even scaled by SCALE.
 _NO_CAP = 10**15
 
 Caps = Mapping[int | None, tuple[float | None, ...]]
-
-
-def _scale(value: float) -> int:
-    return round(value * SCALE)
 
 
 def _ceil_scale(value: float) -> int:
@@ -99,12 +103,29 @@ def solve_yearly(
     neighbouring solution of a closely related model. It only guides CP-SAT; a
     hint that is infeasible for this model is repaired or ignored by the solver.
     """
-    return YearlyModel(input, model=model).solve(
+    seconds = input.time_limit_seconds
+    deadline = None
+    allocation = None
+    if require_solution and input.constraints.min_fen and input.fields:
+        started = time.monotonic()
+        budget = solver_time_limit(seconds)
+        deadline = started + budget
+        allocation = fractional_feed_hint(input, started + min(5, budget * 0.1))
+        logger.info(
+            "yearly_feed_allocation hint_found=%s duration_seconds=%.3f",
+            allocation is not None,
+            time.monotonic() - started,
+        )
+    yearly = YearlyModel(input, model=model)
+    if deadline is not None:
+        seconds = max(0, deadline - time.monotonic())
+    return yearly.solve(
         input.constraints.max_n_load_by_kystvandopland_and_year,
-        input.time_limit_seconds,
+        seconds,
         hint,
         input.relative_gap_limit,
         require_solution=require_solution,
+        feed_hint=allocation,
     )
 
 
@@ -334,7 +355,8 @@ class YearlyModel:
         # total_db2 adds up all NUM_YEARS years, and each year's trade is paid in
         # that year. The swing limit above stays on the crops' DB2, also when the
         # trade varies by year: the limit is about the crops' income varying.
-        model.Maximize(total_db2 - sum(quota_payments))
+        self.net_db2 = total_db2 - sum(quota_payments)
+        model.Maximize(self.net_db2)
 
     def copy(self) -> "YearlyModel":
         """An independent copy, for solving in another thread at the same time.
@@ -391,6 +413,22 @@ class YearlyModel:
                     self.choice_vars[(field.id, option.key)], option.key == hinted_key
                 )
 
+    def _verify_feed_hint(
+        self, hint: Mapping[str, str], deadline: float
+    ) -> tuple[cp_model.CpSolver | None, cp_model.CpSolverStatus]:
+        """Find one whole-field assignment under every rule, without optimizing DB2 yet."""
+        self._set_hint(hint)
+        self.model.clear_objective()
+        try:
+            seconds = deadline - time.monotonic()
+            if seconds <= 0:
+                return None, cp_model.UNKNOWN
+            solver, status = search(self.model, seconds, 0, require_solution=False)
+            return (solver if status in (cp_model.OPTIMAL, cp_model.FEASIBLE) else None), status
+        finally:
+            self.model.maximize(self.net_db2)
+            self.model.clear_hints()
+
     def solve(
         self,
         caps: Caps,
@@ -399,21 +437,54 @@ class YearlyModel:
         relative_gap_limit: float = RELATIVE_GAP_LIMIT,
         *,
         require_solution: bool = False,
+        feed_hint: Mapping[str, str] | None = None,
     ) -> YearlyOptimizationOutput:
         input = self.input
         self._set_caps(caps)
-        self._set_hint(hint)
-
-        solver, status = search(
-            self.model,
-            time_limit_seconds,
-            relative_gap_limit,
-            require_solution=require_solution,
-            objective_units_per_dkk_year=SCALE * NUM_YEARS,
-        )
+        verified = None
+        if feed_hint:
+            started = time.monotonic()
+            verified, status = self._verify_feed_hint(
+                feed_hint, started + min(20, time_limit_seconds * 0.2)
+            )
+            elapsed = time.monotonic() - started
+            logger.info(
+                "yearly_feed_start verified=%s duration_seconds=%.3f", verified is not None, elapsed
+            )
+            if status == cp_model.INFEASIBLE:
+                return _infeasible_output("INFEASIBLE")
+            time_limit_seconds = max(0, time_limit_seconds - elapsed)
+        if verified is None:
+            self._set_hint(hint)
+        else:
+            # Include trade amounts and caps: this is a complete feasible hint.
+            self.model.clear_hints()
+            values = verified.response_proto.solution
+            self.model.proto.solution_hint.vars.extend(range(len(values)))
+            self.model.proto.solution_hint.values.extend(values)
+        try:
+            solver, status = search(
+                self.model,
+                time_limit_seconds,
+                relative_gap_limit,
+                require_solution=require_solution,
+                objective_units_per_dkk_year=SCALE * NUM_YEARS,
+            )
+        except (OptimizationUnknownError, OptimizationDeadlineError):
+            if verified is None:
+                raise
+            solver, status = verified, cp_model.FEASIBLE
+        if verified is not None and (
+            status == cp_model.UNKNOWN
+            or (
+                status in (cp_model.OPTIMAL, cp_model.FEASIBLE)
+                and verified.value(self.net_db2) > solver.value(self.net_db2)
+            )
+        ):
+            solver, status = verified, cp_model.FEASIBLE
         # The objective sums the scaled DB2 of every year, less any quota
         # payments; total_db2 is the unscaled yearly average.
-        bound = solver.best_objective_bound
+        bound = solver.best_objective_bound if solver is not verified else math.nan
         db2_upper_bound = bound / (SCALE * NUM_YEARS) if math.isfinite(bound) else None
 
         if status == cp_model.OPTIMAL:
@@ -502,5 +573,5 @@ class YearlyModel:
             total_n_load_by_year=total_n_load_by_year_value,
             quota_trades=quota_trades,
             db2_upper_bound=db2_upper_bound,
-            optimality_gap_pct=optimality_gap_pct(solver),
+            optimality_gap_pct=optimality_gap_pct(solver) if solver is not verified else None,
         )
