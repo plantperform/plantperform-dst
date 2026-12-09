@@ -48,9 +48,11 @@ export const FieldCropRuleDialog = ({
   const { usable, total } = cropRules.countFor(field, forbiddenCodes)
   const ready = !cropRules.isLoading && !cropRules.error
   const blocked = ready && total > 0 && usable === 0
+  const hasRule = field.id in cropRules.rules
   const changed =
     forbiddenCodes.length !== savedCodes.length ||
-    forbiddenCodes.some((code) => !savedCodes.includes(code))
+    forbiddenCodes.some((code) => !savedCodes.includes(code)) ||
+    (hasRule && editedCodes?.length === 0)
   const lockedConflicts = isFieldLocked(field)
     ? [
         ...new Set(
@@ -162,7 +164,8 @@ export const FieldCropRuleDialog = ({
         )}
         <FieldError id="field-crop-rule-error" message={error} />
         <DialogFooter>
-          {ready && forbiddenCodes.length > 0 ? (
+          {ready &&
+          (forbiddenCodes.length > 0 || (hasRule && editedCodes === null)) ? (
             <Button
               variant="ghost"
               className="sm:mr-auto"

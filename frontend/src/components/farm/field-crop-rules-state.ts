@@ -77,6 +77,7 @@ export const useFieldCropRules = (
   }
 
   return {
+    rules,
     offeredCodes,
     cropOf,
     forbiddenCropsByField,
