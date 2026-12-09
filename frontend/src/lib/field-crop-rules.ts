@@ -74,6 +74,11 @@ export const forbiddenCropCodes = (
     ? rule.cropCodes
     : offeredCodes.filter((code) => !rule.cropCodes.includes(code))
 
+export const allowsCrop = (rule: FieldCropRule, code: number): boolean =>
+  rule.mode === 'whitelist'
+    ? rule.cropCodes.includes(code)
+    : !rule.cropCodes.includes(code)
+
 export const withForbiddenCrops = (
   rules: FieldCropRules,
   fieldId: string,
