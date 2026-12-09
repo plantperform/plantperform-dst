@@ -123,7 +123,7 @@ def execute(
         with simulation_scope(snapshot[0]):
             check_deadline()
             with _timed_phase("prepare_candidates", simulation_id, run_id):
-                snapshot = prepare(*snapshot)
+                snapshot = prepare(*snapshot, yearly=row["kind"] == "yearly")
             request_type = (
                 YearlyOptimizeSimulationRequest
                 if row["kind"] == "yearly"

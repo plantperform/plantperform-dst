@@ -273,7 +273,7 @@ class DatabaseTests(unittest.TestCase):
         # Actual generation and persistence are covered by the settings integration tests.
         from optimizer.preparation import PreparedSnapshot
 
-        def prepare_fixture(simulation, fields, setup_fields, contexts):
+        def prepare_fixture(simulation, fields, setup_fields, contexts, yearly=False):
             with self.sessions() as session:
                 candidates = fixture_candidates(session, simulation.id)
             return PreparedSnapshot(simulation, fields, candidates, contexts, setup_fields)
