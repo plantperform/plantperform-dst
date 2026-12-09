@@ -50,9 +50,9 @@ def require_idle(session, simulation_id):
         )
 
 
-def _validate_rule_fields(session, farm_id, rules, field_order):
+def _validate_rule_fields(session, farm_id, rules, field_order, stored=()):
     if not rules:
-        return
+        return rules
     if field_order is None:
         field_order = session.scalars(
             select(field_table.c.id).where(
@@ -60,8 +60,9 @@ def _validate_rule_fields(session, farm_id, rules, field_order):
             )
         )
     unknown = rules.keys() - set(field_order)
-    if unknown:
-        raise ValueError("Ukendte marker i afgrødereglerne: " + ", ".join(sorted(unknown)))
+    if new := unknown - set(stored):
+        raise ValueError("Ukendte marker i afgrødereglerne: " + ", ".join(sorted(new)))
+    return {key: rule for key, rule in rules.items() if key not in unknown}
 
 
 def create(farm_id, request, email):
@@ -92,14 +93,20 @@ def create(farm_id, request, email):
         # A source without fields of its own follows the farm, and so does its copy.
         copies_fields = captured is not None and captured.fields_initialized
         rules = request.optimization_settings.field_crop_rules
-        if captured and "field_crop_rules" not in request.optimization_settings.model_fields_set:
+        inherited = (
+            captured is not None
+            and "field_crop_rules" not in request.optimization_settings.model_fields_set
+        )
+        if inherited:
             rules = captured.optimization_settings.field_crop_rules
         source_fields = None
         if rules and copies_fields:
             source_fields = session.scalar(
                 select(setups.c.field_order).where(setups.c.id == request.copy_from)
             )
-        _validate_rule_fields(session, farm_id, rules, source_fields)
+        rules = _validate_rule_fields(
+            session, farm_id, rules, source_fields, rules if inherited else ()
+        )
         settings = request.model_dump(
             mode="json",
             exclude={
@@ -278,12 +285,14 @@ def update_settings(farm_id, simulation_id, request, email):
                 email,
             ).source_id
         current = Simulation.model_validate(row.data).model_dump(mode="json")
+        fields_initialized = row.data.get("fields_initialized", True)
         if "field_crop_rules" in patch.get("optimization_settings", {}):
-            _validate_rule_fields(
+            patch["optimization_settings"]["field_crop_rules"] = _validate_rule_fields(
                 session,
                 farm_id,
                 patch["optimization_settings"]["field_crop_rules"],
-                row.field_order if row.data.get("fields_initialized", True) else None,
+                row.field_order if fields_initialized else None,
+                current["optimization_settings"]["field_crop_rules"],
             )
         if "rotation_saedskiftevarianter" in patch:
             saedskifte_store.resolve_selected(
