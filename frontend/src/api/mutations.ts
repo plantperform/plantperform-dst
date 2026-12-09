@@ -163,7 +163,6 @@ export const updateFieldCropRules = async (
   simulationId: string,
   fieldId: string,
   cropCodes: number[],
-  fieldIds: string[],
 ) => {
   const path = `/farms/${farmId}/simulations/${simulationId}`
   const current = await fetcher<Simulation>(path)
@@ -180,7 +179,6 @@ export const updateFieldCropRules = async (
         current.optimizationSettings?.fieldCropRules ?? {},
         fieldId,
         cropCodes,
-        fieldIds,
       ),
     },
   })

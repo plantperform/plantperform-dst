@@ -123,12 +123,7 @@ export const SimulationRulesPanel = ({
   const economics = useEconomicsProfiles()
   const [tab, setTab] = useState<RulesTab>('limits')
   const [leaveRequest, setLeaveRequest] = useState<LeaveRequest | null>(null)
-  const cropRules = useFieldCropRules(
-    farmId,
-    simulation,
-    fields,
-    tab === 'fields',
-  )
+  const cropRules = useFieldCropRules(farmId, simulation, tab === 'fields')
   const [cropRuleFieldId, setCropRuleFieldId] = useState<string | null>(null)
   const cropRuleField = fields.find((field) => field.id === cropRuleFieldId)
   const [seenFocusNonce, setSeenFocusNonce] = useState(

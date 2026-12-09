@@ -98,12 +98,9 @@ export const withForbiddenCrops = (
   rules: FieldCropRules,
   fieldId: string,
   cropCodes: number[],
-  fieldIds: string[],
 ): FieldCropRules => {
   const others = Object.fromEntries(
-    Object.entries(rules).filter(
-      ([id]) => id !== fieldId && fieldIds.includes(id),
-    ),
+    Object.entries(rules).filter(([id]) => id !== fieldId),
   )
   return cropCodes.length === 0
     ? others

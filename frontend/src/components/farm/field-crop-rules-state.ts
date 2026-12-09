@@ -31,7 +31,6 @@ const NO_GROUPS: Record<string, RotationGroupSnapshot> = {}
 export const useFieldCropRules = (
   farmId: string,
   simulation: Simulation,
-  fields: FieldRecord[],
   active: boolean,
 ) => {
   const crops = useCropCodes(farmId)
@@ -71,7 +70,6 @@ export const useFieldCropRules = (
       simulation.id,
       fieldId,
       cropCodes,
-      fields.map((field) => field.id),
     )
     await mutate(simulationsKey(farmId), replaceSimulation(updated), {
       revalidate: false,

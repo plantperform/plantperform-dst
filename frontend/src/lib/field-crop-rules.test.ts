@@ -62,20 +62,20 @@ describe('field crop rules', () => {
     })
   })
 
-  it('replaces one field rule and drops the rules of fields no longer in the simulation', () => {
+  it('replaces one field rule and keeps the rules of every other field', () => {
     const rules = {
       'field-a': { mode: 'blacklist' as const, cropCodes: [151] },
       'field-b': { mode: 'whitelist' as const, cropCodes: [1, 11] },
-      'field-gone': { mode: 'blacklist' as const, cropCodes: [22] },
+      'field-not-on-screen': { mode: 'blacklist' as const, cropCodes: [22] },
     }
-    const fieldIds = ['field-a', 'field-b']
 
-    expect(withForbiddenCrops(rules, 'field-a', [1, 22], fieldIds)).toEqual({
+    expect(withForbiddenCrops(rules, 'field-a', [1, 22])).toEqual({
+      ...rules,
       'field-a': { mode: 'blacklist', cropCodes: [1, 22] },
-      'field-b': rules['field-b'],
     })
-    expect(withForbiddenCrops(rules, 'field-a', [], fieldIds)).toEqual({
+    expect(withForbiddenCrops(rules, 'field-a', [])).toEqual({
       'field-b': rules['field-b'],
+      'field-not-on-screen': rules['field-not-on-screen'],
     })
   })
 
