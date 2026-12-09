@@ -327,6 +327,11 @@ def update_settings(farm_id, simulation_id, request, email):
         session.execute(update(setups).where(setups.c.id == simulation_id).values(data=data))
         if calculations_changed:
             simulation_store.invalidate(session, simulation_id)
+        if fields_initialized and "optimization_settings" in changed and (
+            changed["optimization_settings"]["field_crop_rules"]
+            != current["optimization_settings"]["field_crop_rules"]
+        ):
+            read_model_store.refresh_simulation_view(session, simulation_id)
         return simulation_store._get_simulation(session, farm_id, simulation_id, email)
 
 

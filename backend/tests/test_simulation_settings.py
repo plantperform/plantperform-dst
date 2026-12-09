@@ -419,6 +419,29 @@ class SimulationSettingsTests(DatabaseTests):
         with self.assertRaisesRegex(ValueError, "Ukendte marker"):
             update(edited.revision, {"farm-a": other, "farm-c": rule})
 
+    def test_changing_a_crop_rule_rebuilds_the_crop_area_ranges(self):
+        from app.data import read_model_store
+
+        created = self.create()
+        self.optimize(created)
+        before = read_model_store.get_simulation_view("farm", created.id, EMAIL)
+        target = repository.list_simulation_fields("farm", created.id, EMAIL)[0]
+        codes = [value["afgrode_kode"] for value in before["data"]["crop_area_ranges"]]
+        settings.update_settings(
+            "farm", created.id, UpdateSimulationRequest(
+                expected_revision=before["simulation"].revision,
+                optimization_settings={
+                    "fieldCropRules": {target.id: {"mode": "blacklist", "afgrodeKoder": codes}}
+                },
+            ), EMAIL,
+        )
+        after = read_model_store.get_simulation_view("farm", created.id, EMAIL)
+        self.assertEqual(after["status"], "done")
+        self.assertEqual(
+            [(v["afgrode_kode"], v["max_average_ha"]) for v in after["data"]["crop_area_ranges"]],
+            [(1, 2.0)],
+        )
+
     def test_economics_reprices_only_chosen_results_atomically(self):
         created = self.create()
         original = self.optimize(created)
