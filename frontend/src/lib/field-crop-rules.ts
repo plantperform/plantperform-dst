@@ -2,6 +2,7 @@ import type {
   CropCodeOption,
   FieldCropRule,
   FieldCropRules,
+  FieldRecord,
   RotationCandidateOption,
   RotationGroupSnapshot,
 } from '@/api/types'
@@ -53,6 +54,20 @@ export const offeredCropCodes = (
   )
   return crops.map((crop) => crop.code).filter((code) => offered.has(code))
 }
+
+export const withOwnRotation = (
+  rotations: RotationCrops[],
+  field: Pick<FieldRecord, 'rotationId' | 'cropRotation'>,
+): RotationCrops[] =>
+  field.rotationId?.includes('+manuel-')
+    ? [
+        ...rotations,
+        {
+          rotationVariant: field.rotationId,
+          cropCodes: field.cropRotation.map((year) => year.cropCode),
+        },
+      ]
+    : rotations
 
 export const fieldRotationCount = (
   rotations: RotationCrops[],

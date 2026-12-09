@@ -20,6 +20,7 @@ import {
   forbiddenCropCodes,
   offeredCropCodes,
   rotationCropsOf,
+  withOwnRotation,
 } from '@/lib/field-crop-rules'
 
 const NO_RULES: FieldCropRules = {}
@@ -81,8 +82,12 @@ export const useFieldCropRules = (
     offeredCodes,
     cropOf,
     forbiddenCropsByField,
-    countFor: (forbiddenCodes: number[]) =>
-      fieldRotationCount(rotations, excludedCodes, forbiddenCodes),
+    countFor: (field: FieldRecord, forbiddenCodes: number[]) =>
+      fieldRotationCount(
+        withOwnRotation(rotations, field),
+        excludedCodes,
+        forbiddenCodes,
+      ),
     isLoading: listed.isLoading,
     error: listed.error,
     retry: listed.retry,

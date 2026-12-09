@@ -14,6 +14,7 @@ import {
   offeredCropCodes,
   rotationCropsOf,
   withForbiddenCrops,
+  withOwnRotation,
 } from '@/lib/field-crop-rules'
 
 const crops: CropCodeOption[] = [
@@ -123,6 +124,32 @@ describe('field crop rules', () => {
       total: 2,
     })
     expect(offeredCropCodes(rotations, [22], crops)).toEqual([1, 11, 151])
+  })
+
+  it('counts the manual edit a field has as one of its sædskifter', () => {
+    const rotations = rotationCropsOf(
+      [option('A', '100', ['Vinterraps', 'Vinterhvede'])],
+      crops,
+      {},
+    )
+    const year = (cropCode: number) => ({
+      cropCode,
+      cropName: '',
+      undersownCropCode: null,
+      undersownCropName: null,
+    })
+    const edited = {
+      rotationId: 'A:A+manuel-ov[0:1]:100',
+      cropRotation: [year(1), year(11)],
+    }
+    const library = { ...edited, rotationId: 'A:A:100' }
+
+    expect(
+      fieldRotationCount(withOwnRotation(rotations, edited), [], [22]),
+    ).toEqual({ usable: 1, total: 2 })
+    expect(
+      fieldRotationCount(withOwnRotation(rotations, library), [], [22]),
+    ).toEqual({ usable: 0, total: 1 })
   })
 
   it('takes own sædskifter from the simulation, also those the user cannot see', () => {
