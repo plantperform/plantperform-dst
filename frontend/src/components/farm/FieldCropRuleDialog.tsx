@@ -45,7 +45,7 @@ export const FieldCropRuleDialog = ({
     ...cropRules.offeredCodes,
     ...savedCodes.filter((code) => !cropRules.offeredCodes.includes(code)),
   ]
-  const { usable, total } = cropRules.countFor(forbiddenCodes)
+  const { usable, total } = cropRules.countFor(field, forbiddenCodes)
   const ready = !cropRules.isLoading && !cropRules.error
   const blocked = ready && total > 0 && usable === 0
   const changed =
