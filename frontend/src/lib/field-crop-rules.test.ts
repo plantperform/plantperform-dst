@@ -8,6 +8,7 @@ import type {
   RotationGroupSnapshot,
 } from '@/api/types'
 import {
+  allowsCrop,
   fieldRotationCount,
   forbiddenCropCodes,
   offeredCropCodes,
@@ -75,6 +76,13 @@ describe('field crop rules', () => {
     expect(withForbiddenCrops(rules, 'field-a', [], fieldIds)).toEqual({
       'field-b': rules['field-b'],
     })
+  })
+
+  it('tells whether a rule allows a crop', () => {
+    expect(allowsCrop({ mode: 'blacklist', cropCodes: [22] }, 22)).toBe(false)
+    expect(allowsCrop({ mode: 'blacklist', cropCodes: [22] }, 1)).toBe(true)
+    expect(allowsCrop({ mode: 'whitelist', cropCodes: [1] }, 1)).toBe(true)
+    expect(allowsCrop({ mode: 'whitelist', cropCodes: [1] }, 22)).toBe(false)
   })
 
   it('reads a whitelist as the offered crops it leaves out', () => {
