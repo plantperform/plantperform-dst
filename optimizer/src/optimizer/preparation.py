@@ -62,7 +62,7 @@ def compact_candidates(simulation, full):
 
 
 @with_simulation_rotations
-def prepare(simulation, fields, setup_fields, contexts):
+def prepare(simulation, fields, setup_fields, contexts, *, yearly=False):
     simulation.constraints = simulation_store.merge_constraints(
         OptimizationConstraints(),
         simulation.constraints,
@@ -132,7 +132,11 @@ def prepare(simulation, fields, setup_fields, contexts):
                     source,
                     old.overrides,
                     start_year=old.start_year,
-                    crop_rule=rule,
+                    crop_rule=(
+                        None
+                        if yearly and old.overrides and not field.allowed_rotation_ids
+                        else rule
+                    ),
                     **args,
                 )
             except RotationDefinitionError:

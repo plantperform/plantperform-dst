@@ -96,6 +96,29 @@ class FieldCropRuleTests(unittest.TestCase):
         self.assertEqual(shifts, [1])
         self.assertTrue(all(2 not in call.args[1] for call in self.evaluate.call_args_list))
 
+    def test_yearly_run_keeps_an_edit_that_is_allowed_at_another_start_year(self):
+        self.enterContext(patch.object(saedskifte_library, "list_variants", return_value=["2"]))
+        ref = RotationCandidateRef(saedskiftevariant="1", variant="2", n_norm_pct="100")
+        edited = candidate_evaluator.evaluate_with_overrides(
+            ref,
+            [RotationPositionOverride(position=0, afgrode_kode=1)],
+            jbnr=4,
+            driftsform="Konventionel",
+            org_mineral_n=0,
+            mineralsk_andel_pct=100,
+            only_organic=False,
+            start_year=2,
+        )
+        setup = {"small": {"manual_candidate": edited.model_dump(mode="json")}}
+        with self.assertRaisesRegex(OptimizationInfeasibleError, "small"):
+            preparation.prepare(self.simulation, self.fields[:1], setup, {})
+        snapshot = preparation.prepare(self.simulation, self.fields[:1], setup, {}, yearly=True)
+        built = orchestrator.build_yearly_input(
+            "farm", "sim", 5, {}, None, frozenset(), "", snapshot=snapshot
+        )
+        options = built.options_by_field_id["small"]
+        self.assertEqual([o.candidate.start_year for o in options], [1])
+
     def test_permanent_crop_cannot_bypass_a_field_rule_on_first_run(self):
         context = {"jbnr": 4, "crop_history": {"2026": 2}}
         with (
