@@ -393,6 +393,32 @@ class SimulationSettingsTests(DatabaseTests):
                 saved = client.get(path).json()["optimizationSettings"]
                 self.assertEqual(saved["fieldCropRules"], expected)
 
+    def test_rules_of_removed_farm_fields_are_dropped_but_new_ids_must_exist(self):
+        rule = {"mode": "blacklist", "afgrodeKoder": [2]}
+        other = {"mode": "blacklist", "afgrodeKoder": [3]}
+        both = {"farm-a": rule, "farm-b": rule}
+        sim = self.create(optimization_settings={"fieldCropRules": both})
+        repository.detach_field("farm", "farm-b", EMAIL)
+
+        copied = self.create(copy_from=sim.id)
+        self.assertEqual(set(copied.optimization_settings.field_crop_rules), {"farm-a"})
+        with self.assertRaisesRegex(ValueError, "Ukendte marker"):
+            self.create(
+                copy_from=sim.id, optimization_settings={"fieldCropRules": {"farm-b": rule}}
+            )
+
+        def update(revision, rules):
+            return settings.update_settings(
+                "farm", sim.id, UpdateSimulationRequest(
+                    expected_revision=revision, optimization_settings={"fieldCropRules": rules},
+                ), EMAIL,
+            )
+
+        edited = update(sim.revision, {"farm-a": other, "farm-b": rule})
+        self.assertEqual(set(edited.optimization_settings.field_crop_rules), {"farm-a"})
+        with self.assertRaisesRegex(ValueError, "Ukendte marker"):
+            update(edited.revision, {"farm-a": other, "farm-c": rule})
+
     def test_economics_reprices_only_chosen_results_atomically(self):
         created = self.create()
         original = self.optimize(created)
