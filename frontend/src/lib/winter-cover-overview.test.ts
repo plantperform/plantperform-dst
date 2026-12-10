@@ -223,14 +223,35 @@ describe('summarizeWinterCover', () => {
     expect(share.id).toBe('catchCrop')
   })
 
-  it('ignores years without values and marks without years', () => {
+  it('ignores years without an afgrøde and marks without years', () => {
+    const noCrop = {
+      ...yearResult(CATCH_CROP, null, 0),
+      year: {
+        cropCode: 0,
+        cropName: 'Ukendt',
+        undersownCropCode: null,
+        undersownCropName: null,
+      },
+    }
     const shares = summarizeWinterCover(
       [field({ id: 'a' }), field({ id: 'b' })],
-      { a: [yearResult(CATCH_CROP, null, 0)] },
+      { a: [noCrop] },
       null,
     )
 
     expect(shares).toEqual([])
+  })
+
+  it('counts a year where every figure is 0', () => {
+    const shares = summarizeWinterCover(
+      [field({ id: 'a', areaHa: 3 })],
+      { a: [yearResult(CATCH_CROP, null, 0)] },
+      null,
+    )
+
+    expect(shares.map(({ id, areaHa }) => ({ id, areaHa }))).toEqual([
+      { id: 'catchCrop', areaHa: 3 },
+    ])
   })
 
   it('returns nothing without year values', () => {
