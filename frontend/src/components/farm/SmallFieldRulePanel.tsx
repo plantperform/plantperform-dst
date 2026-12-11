@@ -1,4 +1,4 @@
-import { AlertTriangle, CircleCheck, Pencil } from 'lucide-react'
+import { AlertTriangle, CircleCheck, Plus } from 'lucide-react'
 import { useId, useState } from 'react'
 
 import { ApiError } from '@/api/client'
@@ -13,6 +13,7 @@ import { useFarmReadOnly } from '@/components/farm/farm-access-context'
 import {
   AllowedRotationsDialog,
   ForbiddenCropsDialog,
+  RestrictionActions,
 } from '@/components/farm/FieldRestrictionDialogs'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field-error'
@@ -32,10 +33,12 @@ import {
 } from '@/lib/field-crop-rules'
 import { fieldDisplayName, formatFieldCount } from '@/lib/field-domain'
 import { parsePrice } from '@/lib/quota-trade'
+import { cn } from '@/lib/utils'
 
 type SmallFieldRulePanelProps = {
   className?: string
   titleClassName?: string
+  stacked?: boolean
   fields: FieldRecord[]
   rule: SmallFieldRule | null | undefined
   rules: FieldCropRules
@@ -53,6 +56,7 @@ type SmallFieldRulePanelProps = {
 export const SmallFieldRulePanel = ({
   className,
   titleClassName = 'font-medium',
+  stacked = false,
   fields,
   rule,
   rules,
@@ -122,6 +126,32 @@ export const SmallFieldRulePanel = ({
     else if (limit !== rule.areaBelowHa)
       void change({ ...rule, areaBelowHa: limit })
   }
+  const openButton = (
+    kind: 'crops' | 'rotations',
+    variant: 'outline' | 'ghost' = 'outline',
+  ) => (
+    <Button
+      variant={variant}
+      size={stacked ? 'xs' : 'sm'}
+      className={
+        stacked
+          ? variant === 'ghost'
+            ? 'h-6 gap-1.5 px-2'
+            : 'h-7 px-2.5 text-xs'
+          : undefined
+      }
+      disabled={!ready || targets.length === 0}
+      onClick={() => setDialog(kind)}
+    >
+      {variant === 'ghost' ? (
+        <Plus className="size-3" aria-hidden="true" />
+      ) : null}
+      {kind === 'crops' ? 'Udeluk afgrøder' : 'Vælg tilladte sædskifter'}
+    </Button>
+  )
+  const remove = async () => {
+    if (await change(null)) setLimitText('')
+  }
   const dialogProps = {
     fields: targets,
     rules: generalRules,
@@ -134,13 +164,44 @@ export const SmallFieldRulePanel = ({
     onRetry,
     onClose: () => setDialog(null),
   }
+  const actions =
+    rule && !readOnly ? (
+      <RestrictionActions
+        target={dialogProps.target}
+        kinds={{
+          crops: rule.cropCodes.length > 0,
+          rotations: Boolean(rule.allowedRotationVariants),
+        }}
+        editDisabled={!ready || targets.length === 0}
+        removeLabel="Fjern reglen for små marker"
+        onEdit={setDialog}
+        onRemove={remove}
+      />
+    ) : null
+
+  const title = (
+    <h3 id={`${id}-title`} className={titleClassName}>
+      Regel for små marker
+    </h3>
+  )
 
   return (
     <section aria-labelledby={`${id}-title`} className={className}>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h3 id={`${id}-title`} className={titleClassName}>
-          Regel for små marker
-        </h3>
+      <div
+        className={
+          stacked
+            ? 'space-y-1.5'
+            : 'flex flex-wrap items-center gap-x-4 gap-y-2'
+        }
+      >
+        {stacked ? (
+          <div className="flex items-center justify-between gap-2">
+            {title}
+            {actions}
+          </div>
+        ) : (
+          title
+        )}
         <div className="flex items-center gap-2">
           <label htmlFor={`${id}-limit`}>Marker under</label>
           <Input
@@ -150,7 +211,7 @@ export const SmallFieldRulePanel = ({
             disabled={readOnly}
             placeholder="fx 2"
             aria-describedby={`${id}-targets`}
-            className="h-9 w-16 tabular-nums"
+            className={cn('tabular-nums', stacked ? 'h-7 w-14' : 'h-9 w-16')}
             onChange={(event) => setLimitText(event.target.value)}
             onBlur={saveLimit}
           />
@@ -158,7 +219,11 @@ export const SmallFieldRulePanel = ({
         </div>
         <span
           id={`${id}-targets`}
-          className="min-w-48 flex-1 text-muted-foreground"
+          className={
+            stacked
+              ? 'block text-xs text-muted-foreground'
+              : 'min-w-48 flex-1 text-muted-foreground'
+          }
         >
           {limit === null
             ? limitText.trim()
@@ -168,77 +233,42 @@ export const SmallFieldRulePanel = ({
               ? 'Ingen frie marker er under grænsen.'
               : `${formatFieldCount(targets.length)}: ${describeNames(targets.map(fieldDisplayName), '', 6)}`}
         </span>
-        {readOnly ? null : (
-          <div className="ml-auto flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!ready || targets.length === 0}
-              onClick={() => setDialog('crops')}
-            >
-              Udeluk afgrøder
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!ready || targets.length === 0}
-              onClick={() => setDialog('rotations')}
-            >
-              Vælg tilladte sædskifter
-            </Button>
+        {readOnly || (stacked && rule) ? null : (
+          <div
+            className={stacked ? 'flex flex-wrap gap-2' : 'ml-auto flex gap-2'}
+          >
+            {openButton('crops')}
+            {openButton('rotations')}
           </div>
         )}
       </div>
       {rule ? (
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <p className="flex items-start gap-1.5">
+        stacked ? (
+          <p>
             <CircleCheck
-              className="mt-0.5 size-3.5 shrink-0 text-success"
+              className="mr-1.5 inline size-3.5 align-[-2px] text-success"
               aria-hidden="true"
             />
-            {describeSmallFieldRule(rule, options, crops)}
+            {describeSmallFieldRule(rule, options, crops)}{' '}
+            {readOnly || rule.allowedRotationVariants
+              ? null
+              : openButton('rotations', 'ghost')}
+            {readOnly || rule.cropCodes.length > 0
+              ? null
+              : openButton('crops', 'ghost')}
           </p>
-          {readOnly ? null : (
-            <>
-              {rule.allowedRotationVariants ? (
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  className="gap-1.5 px-2"
-                  disabled={!ready || targets.length === 0}
-                  onClick={() => setDialog('rotations')}
-                >
-                  <Pencil className="size-3" aria-hidden="true" />
-                  {rule.cropCodes.length > 0 ? 'Rediger sædskifter' : 'Rediger'}
-                </Button>
-              ) : null}
-              {rule.cropCodes.length > 0 ? (
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  className="gap-1.5 px-2"
-                  disabled={!ready || targets.length === 0}
-                  onClick={() => setDialog('crops')}
-                >
-                  <Pencil className="size-3" aria-hidden="true" />
-                  {rule.allowedRotationVariants
-                    ? 'Rediger afgrøder'
-                    : 'Rediger'}
-                </Button>
-              ) : null}
-              <Button
-                variant="ghost"
-                size="xs"
-                className="text-muted-foreground"
-                onClick={async () => {
-                  if (await change(null)) setLimitText('')
-                }}
-              >
-                Fjern reglen
-              </Button>
-            </>
-          )}
-        </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <p className="flex items-start gap-1.5">
+              <CircleCheck
+                className="mt-0.5 size-3.5 shrink-0 text-success"
+                aria-hidden="true"
+              />
+              {describeSmallFieldRule(rule, options, crops)}
+            </p>
+            {actions}
+          </div>
+        )
       ) : null}
       {blocked.length > 0 ? (
         <p className="flex items-start gap-1.5 text-warning-strong">

@@ -10,6 +10,7 @@ import { FieldRestrictionsStep } from '@/components/farm/FieldRestrictionsStep'
 vi.mock('@/components/farm/FieldRestrictionsMap', () => ({
   FieldRestrictionsMap: () => null,
   FieldRestrictionsLegend: () => null,
+  RestrictionSwatch: () => null,
 }))
 
 const field = (name: string) =>
@@ -153,5 +154,39 @@ describe('FieldRestrictionsStep', () => {
         areaBelowHa: 6,
       }),
     )
+  })
+
+  it('asks which part to edit when a restriction has both kinds', async () => {
+    await renderStep({
+      rules: {
+        '3-0': {
+          mode: 'blacklist',
+          cropCodes: [151],
+          allowedRotationVariants: ['12'],
+        },
+      },
+    })
+
+    const menu = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Rediger begrænsningerne på 3-0"]',
+    )!
+    await act(async () =>
+      menu.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+      ),
+    )
+    const items = [
+      ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+    ]
+    expect(items.map((item) => item.textContent)).toEqual([
+      'Udelukkede afgrøder',
+      'Tilladte sædskifter',
+    ])
+    await act(async () => items[1].click())
+
+    const boxes = document.querySelectorAll<HTMLInputElement>(
+      '[role="dialog"] ul[aria-label="Sædskifter"] input',
+    )
+    expect(boxes[0].checked).toBe(true)
   })
 })
