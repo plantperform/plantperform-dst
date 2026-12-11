@@ -605,7 +605,7 @@ def evaluate_with_overrides(
 
     if excluded_crop_codes and not excluded_crop_codes.isdisjoint(afgrode_seq[:active_len]):
         return None
-    if crop_rule and not crop_rule.allows(afgrode_seq[:active_len]):
+    if crop_rule and not crop_rule.allows(afgrode_seq[:active_len], base_ref.saedskiftevariant):
         return None
 
     if overrides or start_year != 1:

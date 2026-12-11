@@ -75,26 +75,40 @@ def prepare(simulation, fields, setup_fields, contexts, *, yearly=False):
             "n_norm_procenter": simulation.rotation_n_norm_procenter,
         }
     )
-    prepared = candidate_evaluator.prepare_candidates(
-        request.saedskiftevarianter,
-        request.n_norm_procenter,
-        request.tidlig_saaning,
-        request.mellemafgrode,
-    )
     excluded = frozenset(simulation.optimization_settings.excluded_afgrodekoder)
-    if excluded:
-        prepared = tuple(
-            item for item in prepared
+
+    @cache
+    def candidates_for(saedskiftevarianter):
+        return tuple(
+            item
+            for item in candidate_evaluator.prepare_candidates(
+                saedskiftevarianter,
+                request.n_norm_procenter,
+                request.tidlig_saaning,
+                request.mellemafgrode,
+            )
             if excluded.isdisjoint(position[0] for position in item.rotation[:item.active_len])
         )
+
+    prepared = candidates_for(tuple(request.saedskiftevarianter))
 
     @cache
     def eligible_rotations(rule):
         if rule is None:
             return prepared
+        listed = (
+            prepared
+            if rule.saedskiftevarianter is None
+            else candidates_for(
+                tuple(v for v in request.saedskiftevarianter if v in rule.saedskiftevarianter)
+            )
+        )
         return tuple(
-            item for item in prepared
-            if rule.allows(position[0] for position in item.rotation[:item.active_len])
+            item for item in listed
+            if rule.allows(
+                (position[0] for position in item.rotation[:item.active_len]),
+                item.ref.saedskiftevariant,
+            )
         )
 
     rows, computed_fields, computed_setups = [], [], {}
@@ -170,7 +184,7 @@ def prepare(simulation, fields, setup_fields, contexts, *, yearly=False):
                 }
         elif rule and not full.candidates:
             raise OptimizationInfeasibleError(
-                f"Marken {field.name} har ingen sædskifter, som markens afgrøderegel tillader."
+                f"Marken {field.name} har ingen sædskifter, som markens begrænsninger tillader."
             )
         # Old valuations and winners are historical outputs, never new alternatives.
         setup.pop("economics_candidate", None)

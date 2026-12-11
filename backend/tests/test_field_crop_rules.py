@@ -7,8 +7,8 @@ from app.data import repository
 from app.domain.optimization import OptimizationInfeasibleError, OptimizationSettings
 from app.domain.rotation_candidate import RotationCandidateRef, RotationPositionOverride
 from app.domain.simulation import Simulation
-from app.services.rotations import saedskifte_library
-from app.services.scenario import candidate_evaluator
+from app.services.rotations import afgroede_normer, saedskifte_library
+from app.services.scenario import candidate_evaluator, options
 from optimizer import orchestrator, preparation
 
 
@@ -129,6 +129,34 @@ class FieldCropRuleTests(unittest.TestCase):
         ):
             preparation.prepare(self.simulation, self.fields[:1], {}, {"small": context})
         self.evaluate.assert_not_called()
+
+    def test_listed_saedskifte_survives_deduplication_and_others_are_rejected(self):
+        self.simulation.rotation_saedskiftevarianter = ["1", "2"]
+        self.simulation.optimization_settings = OptimizationSettings.model_validate(
+            {
+                "fieldCropRules": {
+                    "small": {"mode": "blacklist", "afgrodeKoder": [], "saedskiftevarianter": ["2"]}
+                }
+            }
+        )
+        snapshot = preparation.prepare(self.simulation, self.fields, {}, {})
+        solved = orchestrator.run_optimization("farm", "sim", 5, frozenset(), "", snapshot)
+        chosen = {f.id: f.rotation_id.split(":")[0] for f in solved.fields}
+        self.assertEqual((chosen["small"], chosen["free"]), ("2", "1"))
+        self.enterContext(patch.object(afgroede_normer, "lookup_crop_params", return_value={}))
+        self.assertTrue(options.contributions(self.simulation, self.fields[:1], {})["small"])
+        self.assertIsNone(
+            candidate_evaluator.evaluate_with_overrides(
+                RotationCandidateRef(saedskiftevariant="1", variant="2", n_norm_pct="100"),
+                [],
+                jbnr=4,
+                driftsform="Konventionel",
+                org_mineral_n=0,
+                mineralsk_andel_pct=100,
+                only_organic=False,
+                crop_rule=self.simulation.optimization_settings.field_crop_rules["small"],
+            )
+        )
 
     def test_empty_whitelist_and_incompatible_lock_name_the_field(self):
         self.simulation.optimization_settings = OptimizationSettings.model_validate(
