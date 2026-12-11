@@ -23,6 +23,12 @@ export const cropLabelByCode = (
     : `Afgrøde ${cropCode}`
 }
 
+export const cropNameByCode = (
+  cropCode: number,
+  cropCodes: readonly CropCodeOption[],
+): string =>
+  cropCodes.find(({ code }) => code === cropCode)?.name ?? `Afgrøde ${cropCode}`
+
 // The chosen crops of a simulation are stored as crop
 // names, so the afgrødekode is looked up by name. Names in the rotation
 // categories and in the crop codes both come from the NUAR table, so a name

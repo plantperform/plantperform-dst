@@ -360,6 +360,7 @@ export type OptimizationSettings = {
 export type FieldCropRule = {
   mode: 'blacklist' | 'whitelist'
   cropCodes: number[]
+  allowedRotationVariants?: string[] | null
 }
 
 export type FieldCropRules = Record<string, FieldCropRule>

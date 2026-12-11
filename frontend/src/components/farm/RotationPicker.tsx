@@ -1,7 +1,11 @@
 import { AlertTriangle } from 'lucide-react'
 import { useState } from 'react'
 
-import type { FarmingSystem, RotationCategoryOption } from '@/api/types'
+import type {
+  FarmingSystem,
+  RotationCategoryOption,
+  RotationOption,
+} from '@/api/types'
 import {
   CHOICE_TAB_ACTIVE_CLASS,
   CHOICE_TAB_CLASS,
@@ -24,6 +28,58 @@ import {
 } from '@/lib/simulation-form'
 import { MAX_OWN_ROTATIONS_IN_SIMULATION } from '@/lib/own-rotations'
 import { cn } from '@/lib/utils'
+
+export const RotationCheckboxRow = ({
+  rotation,
+  checked,
+  disabled = false,
+  onChange,
+}: {
+  rotation: RotationOption
+  checked: boolean
+  disabled?: boolean
+  onChange: () => void
+}) => (
+  <li>
+    <label
+      className={cn(
+        'flex items-start gap-2.5 px-3 py-2 text-xs',
+        disabled
+          ? 'cursor-not-allowed opacity-50'
+          : 'cursor-pointer hover:bg-muted/50',
+      )}
+    >
+      <input
+        type="checkbox"
+        className="mt-0.5"
+        checked={checked}
+        disabled={disabled}
+        onChange={onChange}
+      />
+      {/* Several rotations can share a crop sequence, so the
+          saedskiftevariant number is what tells them apart. */}
+      <span className="w-8 shrink-0 text-right text-muted-foreground tabular-nums">
+        {libraryRotationNumber(rotation.rotationVariant)}
+      </span>
+      <span className="min-w-0 flex-1 break-words">
+        {rotation.name ? (
+          <span className="block font-medium">{rotation.name}</span>
+        ) : null}
+        {rotation.cropSequence.map((crop, index) => (
+          <span key={index}>
+            {index > 0 ? (
+              <span className="text-muted-foreground"> · </span>
+            ) : null}
+            {crop}
+          </span>
+        ))}
+      </span>
+      <span className="shrink-0 text-muted-foreground tabular-nums">
+        {rotation.activeLen} år
+      </span>
+    </label>
+  </li>
+)
 
 type RotationPickerProps = {
   categories: RotationCategoryOption[]
@@ -207,46 +263,21 @@ export const RotationPicker = ({
       ) : (
         <ul className="divide-y rounded-md border">
           {shown.map((rotation) => (
-            <li key={rotation.rotationVariant}>
-              <label className="flex cursor-pointer items-start gap-2.5 px-3 py-2 text-xs hover:bg-muted/50">
-                <input
-                  type="checkbox"
-                  className="mt-0.5"
-                  checked={rotationVariants.includes(rotation.rotationVariant)}
-                  disabled={
-                    ownFull &&
-                    ownVariants.has(rotation.rotationVariant) &&
-                    !rotationVariants.includes(rotation.rotationVariant)
-                  }
-                  onChange={() =>
-                    onRotationVariantsChange(
-                      toggleValue(rotationVariants, rotation.rotationVariant),
-                    )
-                  }
-                />
-                {/* Several rotations can share a crop sequence, so the
-                    saedskiftevariant number is what tells them apart. */}
-                <span className="w-8 shrink-0 text-right text-muted-foreground tabular-nums">
-                  {libraryRotationNumber(rotation.rotationVariant)}
-                </span>
-                <span className="min-w-0 flex-1 break-words">
-                  {rotation.name ? (
-                    <span className="block font-medium">{rotation.name}</span>
-                  ) : null}
-                  {rotation.cropSequence.map((crop, index) => (
-                    <span key={index}>
-                      {index > 0 ? (
-                        <span className="text-muted-foreground"> · </span>
-                      ) : null}
-                      {crop}
-                    </span>
-                  ))}
-                </span>
-                <span className="shrink-0 text-muted-foreground tabular-nums">
-                  {rotation.activeLen} år
-                </span>
-              </label>
-            </li>
+            <RotationCheckboxRow
+              key={rotation.rotationVariant}
+              rotation={rotation}
+              checked={rotationVariants.includes(rotation.rotationVariant)}
+              disabled={
+                ownFull &&
+                ownVariants.has(rotation.rotationVariant) &&
+                !rotationVariants.includes(rotation.rotationVariant)
+              }
+              onChange={() =>
+                onRotationVariantsChange(
+                  toggleValue(rotationVariants, rotation.rotationVariant),
+                )
+              }
+            />
           ))}
         </ul>
       )}

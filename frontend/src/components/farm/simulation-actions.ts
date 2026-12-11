@@ -36,7 +36,12 @@ const buildCopyInput = (
   copyFrom: simulation.id,
   name: copiedSimulationName(simulation.name),
   constraints: simulation.constraints,
-  optimizationSettings: optimizationSettingsInput(simulation.optimizationSettings ?? DEFAULT_OPTIMIZATION_SETTINGS),
+  optimizationSettings: {
+    ...optimizationSettingsInput(
+      simulation.optimizationSettings ?? DEFAULT_OPTIMIZATION_SETTINGS,
+    ),
+    fieldCropRules: undefined,
+  },
   precisionFarming: simulation.precisionFarming,
   earlySowing: simulation.earlySowing,
   intermediateCrop: simulation.intermediateCrop,

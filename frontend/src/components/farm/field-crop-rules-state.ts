@@ -16,21 +16,26 @@ import type {
   Simulation,
 } from '@/api/types'
 import {
-  fieldRotationCount,
+  describeRotation,
+  fieldsWithoutRotations,
   forbiddenCropCodes,
   offeredCropCodes,
+  rotationChoicesOf,
   rotationCropsOf,
-  withOwnRotation,
+  withAllowedRotations,
+  withForbiddenCrops,
 } from '@/lib/field-crop-rules'
 
 const NO_RULES: FieldCropRules = {}
 const NO_CODES: number[] = []
 const NO_CROPS: CropCodeOption[] = []
 const NO_GROUPS: Record<string, RotationGroupSnapshot> = {}
+const NO_IDS: string[] = []
 
 export const useFieldCropRules = (
   farmId: string,
   simulation: Simulation,
+  fields: FieldRecord[],
   active: boolean,
 ) => {
   const crops = useCropCodes(farmId)
@@ -44,11 +49,8 @@ export const useFieldCropRules = (
   const excludedCodes =
     simulation.optimizationSettings?.excludedCropCodes ?? NO_CODES
   const cropList = crops.data ?? NO_CROPS
-  const rotations = rotationCropsOf(
-    listed.options,
-    cropList,
-    view.data?.simulation.rotationGroups ?? NO_GROUPS,
-  )
+  const ownGroups = view.data?.simulation.rotationGroups ?? NO_GROUPS
+  const rotations = rotationCropsOf(listed.options, cropList, ownGroups)
   const offeredCodes = offeredCropCodes(rotations, excludedCodes, cropList)
   const cropOf = (code: number): CropCodeOption =>
     cropList.find((crop) => crop.code === code) ?? {
@@ -63,35 +65,58 @@ export const useFieldCropRules = (
         forbiddenCropCodes(rule, offeredCodes).map(cropOf),
       ]),
     )
+  const rotationChoices = rotationChoicesOf(rotations, cropList, ownGroups)
+  const allowedRotationsByField: Record<string, string[]> = Object.fromEntries(
+    Object.entries(rules).flatMap(([fieldId, rule]) =>
+      rule.allowedRotationVariants
+        ? [
+            [
+              fieldId,
+              rule.allowedRotationVariants.map((variant) =>
+                describeRotation(rotationChoices, variant),
+              ),
+            ],
+          ]
+        : [],
+    ),
+  )
 
-  const save = async (fieldId: string, cropCodes: number[]) => {
-    const updated = await updateFieldCropRules(
-      farmId,
-      simulation.id,
-      fieldId,
-      cropCodes,
-    )
-    await mutate(simulationsKey(farmId), replaceSimulation(updated), {
+  const isLoading = listed.isLoading || view.isLoading
+  const blockedFieldIds =
+    isLoading || listed.error
+      ? NO_IDS
+      : fieldsWithoutRotations(fields, rules, rotations, excludedCodes).map(
+          (field) => field.id,
+        )
+
+  const store = (updated: Simulation) =>
+    mutate(simulationsKey(farmId), replaceSimulation(updated), {
       revalidate: false,
     })
+  const saveRules = async (
+    update: (current: FieldCropRules) => FieldCropRules,
+  ) => {
+    await store(await updateFieldCropRules(farmId, simulation.id, update))
   }
 
   return {
     rules,
+    rotations,
+    rotationChoices,
+    excludedCodes,
     offeredCodes,
-    cropOf,
+    crops: cropList,
     forbiddenCropsByField,
-    countFor: (field: FieldRecord, forbiddenCodes: number[]) =>
-      fieldRotationCount(
-        withOwnRotation(rotations, field),
-        excludedCodes,
-        forbiddenCodes,
-      ),
-    isLoading: listed.isLoading,
+    allowedRotationsByField,
+    blockedFieldIds,
+    isLoading,
     error: listed.error,
     retry: listed.retry,
-    save,
+    save: (fieldId: string, cropCodes: number[]) =>
+      saveRules((current) => withForbiddenCrops(current, [fieldId], cropCodes)),
+    saveAllowedRotations: (fieldId: string, rotationVariants: string[]) =>
+      saveRules((current) =>
+        withAllowedRotations(current, [fieldId], rotationVariants),
+      ),
   }
 }
-
-export type FieldCropRulesState = ReturnType<typeof useFieldCropRules>

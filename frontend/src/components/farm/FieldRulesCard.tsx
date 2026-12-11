@@ -1,7 +1,7 @@
-import { AlertTriangle, Lock, LockOpen, Search } from 'lucide-react'
+import { AlertTriangle, Lock, LockOpen, Pencil, Search } from 'lucide-react'
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
 
-import type { CropCodeOption, FieldRecord } from '@/api/types'
+import type { CropCodeOption, FieldCropRules, FieldRecord } from '@/api/types'
 import { useFarmReadOnly } from '@/components/farm/farm-access-context'
 import {
   DEFAULT_FIELDS_SORT,
@@ -26,6 +26,7 @@ import {
 } from '@/lib/field-domain'
 import { compareFields } from '@/lib/field-sort'
 import { cropLabel } from '@/lib/crop-label'
+import { permanentCropOf } from '@/lib/simulation-form'
 import { cn } from '@/lib/utils'
 
 const ROW_GRID_CLASS =
@@ -38,6 +39,7 @@ const TOOLTIP_TRIGGER_CLASS =
   'rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
 
 const NO_CROPS: CropCodeOption[] = []
+const NO_ROTATIONS: string[] = []
 
 const rotationByYear = (field: FieldRecord) =>
   field.cropRotation.length === 0
@@ -51,6 +53,10 @@ const rotationByYear = (field: FieldRecord) =>
 type FieldRuleRowProps = {
   field: FieldRecord
   forbiddenCrops: CropCodeOption[]
+  allowedRotationCount: number | null
+  allowedRotations: string[]
+  blocked: boolean
+  permanent: boolean
   hovered: boolean
   locking: boolean
   actionsDisabled: boolean
@@ -59,11 +65,16 @@ type FieldRuleRowProps = {
   onToggleLock: (field: FieldRecord) => void
   onBindRotation: (field: FieldRecord) => void
   onEditCropRule: (field: FieldRecord) => void
+  onEditAllowedRotations: (field: FieldRecord) => void
 }
 
 const FieldRuleRow = ({
   field,
   forbiddenCrops,
+  allowedRotationCount,
+  allowedRotations,
+  blocked,
+  permanent,
   hovered,
   locking,
   actionsDisabled,
@@ -72,6 +83,7 @@ const FieldRuleRow = ({
   onToggleLock,
   onBindRotation,
   onEditCropRule,
+  onEditAllowedRotations,
 }: FieldRuleRowProps) => {
   const readOnly = useFarmReadOnly()
   const locked = isFieldLocked(field)
@@ -83,6 +95,22 @@ const FieldRuleRow = ({
       forbiddenCrops.some((crop) => crop.code === year.cropCode),
     )
   const actionClass = 'h-7.5 px-2 text-xs font-semibold text-muted-foreground'
+  const allowedLabel = (
+    <span
+      className={cn(
+        allowedRotationCount === null && 'text-muted-foreground',
+        allowedRotationCount === 0 && 'text-warning-strong',
+      )}
+    >
+      {allowedRotationCount === null
+        ? permanent
+          ? 'Permanent afgrøde'
+          : 'Alle i simuleringen'
+        : allowedRotationCount === 0
+          ? 'Ingen'
+          : `${allowedRotationCount} valgt`}
+    </span>
+  )
   return (
     <div
       ref={(element) => registerRow(field.id, element)}
@@ -114,11 +142,44 @@ const FieldRuleRow = ({
           Fri
         </span>
       )}
-      {field.allowedRotationIds.length === 0 ? (
-        <span className="text-muted-foreground">Alle i simuleringen</span>
-      ) : (
-        <span>{field.allowedRotationIds.length} valgt</span>
-      )}
+      <AppTooltip
+        className="max-w-80"
+        content={
+          allowedRotations.length > 0 ? (
+            <span className="grid gap-0.5">
+              {allowedRotations.map((rotation) => (
+                <span key={rotation}>{rotation}</span>
+              ))}
+            </span>
+          ) : null
+        }
+      >
+        {locked || readOnly || permanent ? (
+          allowedRotations.length > 0 ? (
+            <span tabIndex={0} className={cn('w-fit', TOOLTIP_TRIGGER_CLASS)}>
+              {allowedLabel}
+            </span>
+          ) : (
+            allowedLabel
+          )
+        ) : (
+          <Button
+            type="button"
+            variant="ghost"
+            className="-ml-2 h-auto justify-start gap-1.5 px-2 py-1 text-left text-[13px] font-normal whitespace-normal"
+            onClick={() => onEditAllowedRotations(field)}
+          >
+            <span className="sr-only">
+              Vælg tilladte sædskifter på {fieldDisplayName(field)}:
+            </span>
+            {allowedLabel}
+            <Pencil
+              className="size-3 shrink-0 text-muted-foreground"
+              aria-hidden="true"
+            />
+          </Button>
+        )}
+      </AppTooltip>
       <span className="min-w-0">
         {locked && years.length > 0 ? (
           <AppTooltip
@@ -141,6 +202,13 @@ const FieldRuleRow = ({
               {compactCropSequenceLabel(years.map(({ name }) => name))}
             </span>
           </AppTooltip>
+        ) : blocked ? (
+          <span className="flex items-center gap-1.5 text-warning-strong">
+            <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
+            Kan ikke få noget sædskifte
+          </span>
+        ) : allowedRotations.length === 1 ? (
+          <span className="line-clamp-2">Kun {allowedRotations[0]}</span>
         ) : (
           <span className="block text-muted-foreground">
             Optimeringen vælger
@@ -181,15 +249,17 @@ const FieldRuleRow = ({
       </span>
       {readOnly ? null : (
         <span className="flex justify-end gap-0.5">
-          <Button
-            type="button"
-            variant="ghost"
-            className={actionClass}
-            aria-label={`Udeluk afgrøder på ${fieldDisplayName(field)}`}
-            onClick={() => onEditCropRule(field)}
-          >
-            Udeluk afgrøder…
-          </Button>
+          {locked ? null : (
+            <Button
+              type="button"
+              variant="ghost"
+              className={actionClass}
+              aria-label={`Udeluk afgrøder på ${fieldDisplayName(field)}`}
+              onClick={() => onEditCropRule(field)}
+            >
+              Udeluk afgrøder…
+            </Button>
+          )}
           <span
             className={cn(
               'flex gap-0.5',
@@ -241,7 +311,11 @@ const FieldRuleRow = ({
 type FieldRulesCardProps = {
   active: boolean
   fields: FieldRecord[]
+  rules: FieldCropRules
+  crops: CropCodeOption[]
   forbiddenCropsByField: Record<string, CropCodeOption[]>
+  allowedRotationsByField: Record<string, string[]>
+  blockedFieldIds: string[]
   lockingFieldId: string | null
   hoveredFieldId: string | null
   focusRequest?: { fieldId: string; nonce: number }
@@ -249,12 +323,17 @@ type FieldRulesCardProps = {
   onToggleLock: (field: FieldRecord) => void
   onBindRotation: (field: FieldRecord) => void
   onEditCropRule: (field: FieldRecord) => void
+  onEditAllowedRotations: (field: FieldRecord) => void
 }
 
 export const FieldRulesCard = ({
   active,
   fields,
+  rules,
+  crops,
   forbiddenCropsByField,
+  allowedRotationsByField,
+  blockedFieldIds,
   lockingFieldId,
   hoveredFieldId,
   focusRequest,
@@ -262,6 +341,7 @@ export const FieldRulesCard = ({
   onToggleLock,
   onBindRotation,
   onEditCropRule,
+  onEditAllowedRotations,
 }: FieldRulesCardProps) => {
   const id = useId()
   const readOnly = useFarmReadOnly()
@@ -318,6 +398,13 @@ export const FieldRulesCard = ({
       key={field.id}
       field={field}
       forbiddenCrops={forbiddenCropsByField[field.id] ?? NO_CROPS}
+      allowedRotationCount={
+        field.allowedRotationIds.length ||
+        (rules[field.id]?.allowedRotationVariants?.length ?? null)
+      }
+      allowedRotations={allowedRotationsByField[field.id] ?? NO_ROTATIONS}
+      blocked={blockedFieldIds.includes(field.id)}
+      permanent={Boolean(permanentCropOf(field, crops))}
       hovered={hoveredFieldId === field.id}
       locking={lockingFieldId === field.id}
       actionsDisabled={!hasRun}
@@ -326,6 +413,7 @@ export const FieldRulesCard = ({
       onToggleLock={onToggleLock}
       onBindRotation={onBindRotation}
       onEditCropRule={onEditCropRule}
+      onEditAllowedRotations={onEditAllowedRotations}
     />
   )
 
@@ -345,15 +433,16 @@ export const FieldRulesCard = ({
           {hasRun ? (
             <p className="mt-1 text-[13px] text-muted-foreground">
               Låste marker beholder deres sædskifte; frie marker må optimeringen
-              ændre. Med Udeluk afgrøder vælger du, hvad der ikke må dyrkes på
-              en mark. Begge dele gemmes med det samme.
+              ændre. På en fri mark kan du vælge de tilladte sædskifter og
+              udelukke afgrøder. Det gemmes med det samme.
             </p>
           ) : (
             <p className="mt-1 text-[13px] text-muted-foreground">
               <span className="text-warning-strong">
                 Marker kan låses, når Optimér har kørt for simuleringen.
               </span>{' '}
-              Afgrøder, der ikke må dyrkes på en mark, kan du vælge allerede nu.
+              Tilladte sædskifter og afgrøder, der ikke må dyrkes på en mark,
+              kan du vælge allerede nu.
             </p>
           )}
         </div>

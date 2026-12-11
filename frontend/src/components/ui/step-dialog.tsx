@@ -149,6 +149,7 @@ type StepDialogProps = {
   footerMessage?: React.ReactNode
   // Blocks every way of closing and of changing step, while a request runs.
   locked?: boolean
+  wide?: boolean
   children: React.ReactNode
 }
 
@@ -164,6 +165,7 @@ export const StepDialog = ({
   secondaryAction,
   footerMessage,
   locked = false,
+  wide = false,
   children,
 }: StepDialogProps) => {
   const bodyRef = React.useRef<HTMLDivElement>(null)
@@ -219,7 +221,10 @@ export const StepDialog = ({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         showCloseButton={!locked}
-        className="top-8 flex max-h-[calc(100dvh-4rem)] max-w-2xl translate-y-0 flex-col gap-0 overflow-hidden p-0 max-sm:top-4 max-sm:max-h-[calc(100dvh-2rem)]"
+        className={cn(
+          'top-8 flex max-h-[calc(100dvh-4rem)] max-w-3xl translate-y-0 flex-col gap-0 overflow-hidden p-0 transition-[max-width] duration-200 ease-out motion-reduce:transition-none max-sm:top-4 max-sm:max-h-[calc(100dvh-2rem)]',
+          wide && 'max-w-6xl',
+        )}
       >
         <DialogHeader className="space-y-4 border-b px-6 pt-6 pb-4">
           <div className="space-y-1.5 pr-6">

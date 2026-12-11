@@ -689,10 +689,14 @@ export const nameListFormat = new Intl.ListFormat('da-DK', {
 export const formatNameList = (names: string[]): string =>
   nameListFormat.format(names)
 
-export const describeNames = (names: string[], none: string): string => {
+export const describeNames = (
+  names: string[],
+  none: string,
+  shown = 1,
+): string => {
   if (names.length === 0) return none
-  if (names.length <= 2) return formatNameList(names)
-  return `${names[0]} og ${names.length - 1} mere`
+  if (names.length <= shown + 1) return formatNameList(names)
+  return `${names.slice(0, shown).join(', ')} og ${names.length - shown} mere`
 }
 
 export const FARMING_SYSTEMS: { value: FarmingSystem; label: string }[] = [
