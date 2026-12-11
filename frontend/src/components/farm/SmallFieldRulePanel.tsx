@@ -176,7 +176,7 @@ export const SmallFieldRulePanel = ({
               disabled={!ready || targets.length === 0}
               onClick={() => setDialog('crops')}
             >
-              Udeluk afgrøder…
+              Udeluk afgrøder
             </Button>
             <Button
               variant="outline"
@@ -184,7 +184,7 @@ export const SmallFieldRulePanel = ({
               disabled={!ready || targets.length === 0}
               onClick={() => setDialog('rotations')}
             >
-              Vælg tilladte sædskifter…
+              Vælg tilladte sædskifter
             </Button>
           </div>
         )}
