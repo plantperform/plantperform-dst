@@ -158,6 +158,75 @@ class FieldCropRuleTests(unittest.TestCase):
             )
         )
 
+    def test_small_field_rule_joins_the_fields_own_rule_below_the_limit_only(self):
+        settings = OptimizationSettings.model_validate(
+            {
+                "fieldCropRules": {
+                    "small": {
+                        "mode": "blacklist",
+                        "afgrodeKoder": [3],
+                        "saedskiftevarianter": ["1", "2"],
+                    },
+                    "narrow": {"mode": "whitelist", "afgrodeKoder": [1, 2]},
+                },
+                "smallFieldRule": {
+                    "areaBelowHa": 2.5,
+                    "afgrodeKoder": [2],
+                    "saedskiftevarianter": ["2", "3"],
+                },
+            }
+        )
+
+        def rule_for(name, area=2.0, locks=(), permanent=False, rotation=None):
+            f = field(name).model_copy(
+                update={
+                    "area_ha": area,
+                    "allowed_rotation_ids": list(locks),
+                    "rotation_id": rotation,
+                }
+            )
+            rule = settings.crop_rule_for(f, permanent=permanent)
+            return rule and (rule.mode, rule.afgrode_koder, rule.saedskiftevarianter)
+
+        self.assertEqual(rule_for("free"), ("blacklist", {2}, {"2", "3"}))
+        self.assertEqual(rule_for("small"), ("blacklist", {2, 3}, {"2"}))
+        self.assertEqual(rule_for("narrow"), ("whitelist", {1}, {"2", "3"}))
+        self.assertEqual(rule_for("small", area=2.5), ("blacklist", {3}, {"1", "2"}))
+        self.assertIsNone(rule_for("free", locks=["1:2:100"]))
+        self.assertIsNone(rule_for("free", permanent=True))
+        self.assertIsNone(rule_for("free", rotation="permanent:252:100"))
+
+    def test_small_field_rule_reaches_both_solvers_and_spares_larger_fields(self):
+        self.simulation.optimization_settings = OptimizationSettings.model_validate(
+            {"smallFieldRule": {"areaBelowHa": 3, "afgrodeKoder": [2]}}
+        )
+        fields = [field("small"), field("large").model_copy(update={"area_ha": 3})]
+        snapshot = preparation.prepare(self.simulation, fields, {}, {})
+        for solved in (
+            orchestrator.run_optimization("farm", "sim", 5, frozenset(), "", snapshot),
+            orchestrator.run_yearly_optimization(
+                "farm", "sim", 5, {}, None, frozenset(), "", snapshot
+            ),
+        ):
+            for f in solved.fields:
+                self.assertEqual(any(y.afgrode_kode == 2 for y in f.crop_rotation), f.id == "large")
+
+    def test_small_field_rule_leaves_a_permanent_crop_to_its_automatic_lock(self):
+        self.simulation.optimization_settings = OptimizationSettings.model_validate(
+            {"smallFieldRule": {"areaBelowHa": 3, "afgrodeKoder": [2]}}
+        )
+        context = {"jbnr": 4, "crop_history": {"2026": 2}}
+        with (
+            patch.object(repository, "_soil_data_for_context", return_value=None),
+            patch.object(repository, "_real_history_for_context", return_value={}),
+            patch.object(repository, "is_permanent_afgrode", return_value=True),
+            patch.object(
+                repository, "generate_permanent_crop_candidate", side_effect=LookupError("locked")
+            ),
+            self.assertRaisesRegex(LookupError, "locked"),
+        ):
+            preparation.prepare(self.simulation, [field("free")], {}, {"free": context})
+
     def test_empty_whitelist_and_incompatible_lock_name_the_field(self):
         self.simulation.optimization_settings = OptimizationSettings.model_validate(
             {"fieldCropRules": {"small": {"mode": "whitelist", "afgrodeKoder": []}}}

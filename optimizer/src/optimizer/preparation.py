@@ -116,7 +116,7 @@ def prepare(simulation, fields, setup_fields, contexts, *, yearly=False):
     for field in fields:
         check_deadline()
         registry = repository.saved_registry_context(contexts.get(field.id))
-        rule = simulation.optimization_settings.field_crop_rules.get(field.id)
+        rule = simulation.optimization_settings.crop_rule_for(field)
         setup, full = repository.prepare_simulation_field(
             field,
             registry,

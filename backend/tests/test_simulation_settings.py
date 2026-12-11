@@ -445,6 +445,52 @@ class SimulationSettingsTests(DatabaseTests):
             [(1, 2.0)],
         )
 
+    def test_changing_the_small_field_rule_rebuilds_the_crop_area_ranges(self):
+        from app.data import read_model_store
+
+        created = self.create()
+        self.optimize(created)
+        before = read_model_store.get_simulation_view("farm", created.id, EMAIL)
+        codes = [value["afgrode_kode"] for value in before["data"]["crop_area_ranges"]]
+        revision = before["simulation"].revision
+        for limit, expected in ((2, before["data"]["crop_area_ranges"]), (2.5, [])):
+            with self.subTest(limit=limit):
+                revision = settings.update_settings(
+                    "farm", created.id, UpdateSimulationRequest(
+                        expected_revision=revision,
+                        optimization_settings={
+                            "smallFieldRule": {"areaBelowHa": limit, "afgrodeKoder": codes}
+                        },
+                    ), EMAIL,
+                ).revision
+                after = read_model_store.get_simulation_view("farm", created.id, EMAIL)
+                self.assertEqual(after["status"], "done")
+                self.assertEqual(after["data"]["crop_area_ranges"], expected)
+
+    def test_copied_fields_keep_the_field_rules_and_the_small_field_rule(self):
+        source = self.create()
+        self.optimize(source)
+        [first, *_] = repository.list_simulation_fields("farm", source.id, EMAIL)
+        settings.update_settings(
+            "farm",
+            source.id,
+            UpdateSimulationRequest(
+                expected_revision=repository.get_simulation("farm", source.id, EMAIL).revision,
+                optimization_settings={
+                    "fieldCropRules": {first.id: {"mode": "blacklist", "afgrodeKoder": [2]}},
+                    "smallFieldRule": {"areaBelowHa": 2, "afgrodeKoder": [3]},
+                },
+            ),
+            EMAIL,
+        )
+        target = self.create()
+
+        ids = settings.copy_fields("farm", target.id, source.id, EMAIL)
+
+        copied = repository.get_simulation("farm", target.id, EMAIL).optimization_settings
+        self.assertEqual(list(copied.field_crop_rules), [ids[first.id]])
+        self.assertEqual(copied.small_field_rule.area_below_ha, 2)
+
     def test_economics_reprices_only_chosen_results_atomically(self):
         created = self.create()
         original = self.optimize(created)

@@ -909,7 +909,7 @@ def build_yearly_input(
             tidlig_saaning=simulation.tidlig_saaning,
             mellemafgrode=simulation.mellemafgrode,
             excluded_afgrodekoder=excluded_afgrodekoder,
-            crop_rule=simulation.optimization_settings.field_crop_rules.get(field.id),
+            crop_rule=simulation.optimization_settings.crop_rule_for(field),
             real_history=real_history,
             percolation_by_kategori=percolation,
             org_n_topsoil=org_n_topsoil,
