@@ -1,5 +1,5 @@
 import type { FeatureCollection } from 'geojson'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import MapView, {
   Layer,
   NavigationControl,
@@ -12,6 +12,7 @@ import { loadMaplibre, MAP_STYLE_URL } from '@/components/farm/maplibre'
 import { BRAND_COLORS, UI_COLORS } from '@/lib/brand-colors'
 import { fieldDisplayName, formatNumber } from '@/lib/field-domain'
 import { getFieldsBounds } from '@/lib/geo'
+import { cn } from '@/lib/utils'
 
 export type FieldRestrictionState = 'selected' | 'restricted' | 'free' | 'fixed'
 
@@ -29,20 +30,41 @@ const LEGEND: { state: FieldRestrictionState; label: string }[] = [
   { state: 'fixed', label: 'Kan ikke vælges' },
 ]
 
+const WIDE_LAYOUT = '(min-width: 64rem)'
+const PANEL_PADDING = { top: 24, right: 376, bottom: 88, left: 320 }
+
+const fitPadding = () =>
+  window.matchMedia(WIDE_LAYOUT).matches ? PANEL_PADDING : 24
+
+export const RestrictionSwatch = ({
+  state,
+}: {
+  state: FieldRestrictionState
+}) => (
+  <span
+    aria-hidden="true"
+    className="size-3 shrink-0 rounded-sm border border-black/10"
+    style={{ backgroundColor: FIELD_RESTRICTION_COLORS[state] }}
+  />
+)
+
 export const FieldRestrictionsLegend = ({
   showFixed,
+  className,
 }: {
   showFixed: boolean
+  className?: string
 }) => (
-  <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+  <ul
+    className={cn(
+      'flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground',
+      className,
+    )}
+  >
     {LEGEND.filter(({ state }) => showFixed || state !== 'fixed').map(
       ({ state, label }) => (
         <li key={state} className="flex items-center gap-1.5">
-          <span
-            aria-hidden="true"
-            className="size-3 rounded-sm border border-black/10"
-            style={{ backgroundColor: FIELD_RESTRICTION_COLORS[state] }}
-          />
+          <RestrictionSwatch state={state} />
           {label}
         </li>
       ),
@@ -69,6 +91,7 @@ export const FieldRestrictionsMap = ({
   const [mapLib] = useState(loadMaplibre)
   const [hoveredId, setHoveredId] = useState<string | null>(null)
   const [bounds] = useState(() => getFieldsBounds(fields))
+  const userMoved = useRef(false)
   const hovered = fields.find((field) => field.id === hoveredId)
   const data: FeatureCollection = {
     type: 'FeatureCollection',
@@ -86,7 +109,7 @@ export const FieldRestrictionsMap = ({
   }
   if (bounds === null) {
     return (
-      <p className="p-4 text-sm text-muted-foreground">
+      <p className="flex size-full items-center justify-center p-4 text-center text-sm text-muted-foreground">
         Markerne har ingen omrids, der kan vises på kortet. Vælg dem i listen.
       </p>
     )
@@ -97,20 +120,33 @@ export const FieldRestrictionsMap = ({
       <MapView
         mapLib={mapLib}
         mapStyle={MAP_STYLE_URL}
-        initialViewState={{ bounds, fitBoundsOptions: { padding: 24 } }}
+        initialViewState={{
+          bounds,
+          fitBoundsOptions: { padding: fitPadding() },
+        }}
         interactiveLayerIds={['field-restrictions-fill']}
         cursor={hoveredId ? 'pointer' : 'grab'}
         dragRotate={false}
         doubleClickZoom={false}
         onMouseMove={(event) => setHoveredId(fieldIdOf(event))}
         onMouseLeave={() => setHoveredId(null)}
+        onMoveStart={(event) => {
+          if (event.originalEvent) userMoved.current = true
+        }}
+        onResize={(event) => {
+          if (!userMoved.current)
+            event.target.fitBounds(bounds, {
+              padding: fitPadding(),
+              duration: 0,
+            })
+        }}
         onClick={(event) => {
           const id = fieldIdOf(event)
           if (id) onToggle(id)
         }}
         style={{ width: '100%', height: '100%' }}
       >
-        <NavigationControl position="top-right" showCompass={false} />
+        <NavigationControl position="bottom-right" showCompass={false} />
         <Source id="field-restrictions" type="geojson" data={data}>
           <Layer
             id="field-restrictions-fill"
@@ -163,7 +199,7 @@ export const FieldRestrictionsMap = ({
         </Source>
       </MapView>
       {hovered ? (
-        <p className="pointer-events-none absolute top-2 left-2 rounded-md border bg-card/95 px-2 py-1 text-xs shadow-sm">
+        <p className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-md border bg-card/95 px-2 py-1 text-xs shadow-sm">
           <span className="font-semibold">{fieldDisplayName(hovered)}</span>{' '}
           <span className="text-muted-foreground">
             {formatNumber(hovered.areaHa)} ha

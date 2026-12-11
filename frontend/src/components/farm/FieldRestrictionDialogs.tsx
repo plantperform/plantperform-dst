@@ -1,4 +1,4 @@
-import { AlertTriangle, Undo2 } from 'lucide-react'
+import { AlertTriangle, ChevronDown, Pencil, Trash2, Undo2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 
 import { ApiError } from '@/api/client'
@@ -21,6 +21,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { FieldError } from '@/components/ui/field-error'
 import { LoadError } from '@/components/ui/load-error'
 import { cropNameByCode } from '@/lib/crop-label'
@@ -388,5 +394,77 @@ export const AllowedRotationsDialog = ({
         </ul>
       </div>
     </RestrictionDialog>
+  )
+}
+
+type RestrictionKind = 'crops' | 'rotations'
+
+const RESTRICTION_KINDS: RestrictionKind[] = ['crops', 'rotations']
+const RESTRICTION_KIND_LABELS: Record<RestrictionKind, string> = {
+  crops: 'Udelukkede afgrøder',
+  rotations: 'Tilladte sædskifter',
+}
+const ACTION_CLASS = 'h-6 gap-1 px-1.5 text-xs'
+
+export const RestrictionActions = ({
+  target,
+  kinds,
+  editDisabled,
+  removeLabel,
+  onEdit,
+  onRemove,
+}: {
+  target: string
+  kinds: Record<RestrictionKind, boolean>
+  editDisabled: boolean
+  removeLabel: string
+  onEdit: (kind: RestrictionKind) => void
+  onRemove: () => void
+}) => {
+  const editable = RESTRICTION_KINDS.filter((kind) => kinds[kind])
+  const editButton = (kind?: RestrictionKind) => (
+    <Button
+      key={kind}
+      variant="ghost"
+      size="xs"
+      className={ACTION_CLASS}
+      disabled={editDisabled}
+      aria-label={`Rediger ${kind ? RESTRICTION_KIND_LABELS[kind].toLowerCase() : 'begrænsningerne'} på ${target}`}
+      onClick={kind ? () => onEdit(kind) : undefined}
+    >
+      <Pencil className="size-3" aria-hidden="true" />
+      Rediger
+      {kind ? null : <ChevronDown className="size-3" aria-hidden="true" />}
+    </Button>
+  )
+  return (
+    <div className="-mr-1.5 flex shrink-0 items-center">
+      {editable.length > 1 ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild disabled={editDisabled}>
+            {editButton()}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {editable.map((kind) => (
+              <DropdownMenuItem key={kind} onSelect={() => onEdit(kind)}>
+                {RESTRICTION_KIND_LABELS[kind]}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : (
+        editable.map((kind) => editButton(kind))
+      )}
+      <Button
+        variant="ghost"
+        size="xs"
+        className={`${ACTION_CLASS} text-muted-foreground hover:text-destructive`}
+        aria-label={removeLabel}
+        onClick={onRemove}
+      >
+        <Trash2 className="size-3" aria-hidden="true" />
+        Fjern
+      </Button>
+    </div>
   )
 }
