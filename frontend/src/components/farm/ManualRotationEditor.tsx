@@ -52,7 +52,11 @@ import {
 } from '@/lib/field-domain'
 import { cropGroupColor, cropGroupFor } from '@/lib/crop-groups'
 import { cropLabel, rotationYearLabel } from '@/lib/crop-label'
-import { allowsCrop, allowsRotationVariant } from '@/lib/field-crop-rules'
+import {
+  allowsCrop,
+  allowsRotationVariant,
+  effectiveRules,
+} from '@/lib/field-crop-rules'
 import { nNormLevelNote, nNormLevelOf } from '@/lib/n-norm-level'
 import {
   allowedUndersownAt,
@@ -432,7 +436,12 @@ export const ManualRotationEditor = ({
   }
 
   const years = preview ? preview.years.slice(0, preview.activeLen) : []
-  const cropRule = simulation.optimizationSettings?.fieldCropRules?.[field.id]
+  const cropRule = effectiveRules(
+    [field],
+    simulation.optimizationSettings?.fieldCropRules ?? {},
+    simulation.optimizationSettings?.smallFieldRule,
+    cropCodes,
+  )[field.id]
   const isExcluded = (code: number) =>
     cropRule !== undefined && !allowsCrop(cropRule, code)
   const excludedCrops = [

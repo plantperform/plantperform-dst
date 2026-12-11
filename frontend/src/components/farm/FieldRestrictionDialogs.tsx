@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { ApiError } from '@/api/client'
 import type {
   CropCodeOption,
+  FieldCropRule,
   FieldCropRules,
   FieldRecord,
   RotationOption,
@@ -50,6 +51,10 @@ type RestrictionDialogBaseProps = {
   loadError?: boolean
   onRetry?: () => void
   onClose: () => void
+  target?: string
+  note?: string | null
+  general?: FieldCropRule | null
+  resolve: (rules: FieldCropRules) => FieldCropRules
 }
 
 type RestrictionDialogProps<Choice> = RestrictionDialogBaseProps & {
@@ -73,7 +78,10 @@ const RestrictionDialog = ({
   loadError = false,
   onRetry,
   onClose,
+  note = null,
+  resolve,
   next,
+  nothingAllowed = false,
   title,
   description,
   mixedNote,
@@ -84,6 +92,7 @@ const RestrictionDialog = ({
   children,
 }: RestrictionDialogBaseProps & {
   next: FieldCropRules
+  nothingAllowed?: boolean
   title: string
   description: string
   mixedNote: string | null
@@ -96,7 +105,9 @@ const RestrictionDialog = ({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const ready = !loading && !loadError
-  const blocked = fieldsWithoutRotations(fields, next, rotations, excludedCodes)
+  const blocked = nothingAllowed
+    ? fields
+    : fieldsWithoutRotations(fields, resolve(next), rotations, excludedCodes)
   const changed = fields.some(
     (field) => ruleKey(next[field.id]) !== ruleKey(rules[field.id]),
   )
@@ -138,11 +149,16 @@ const RestrictionDialog = ({
           <p className="text-sm text-muted-foreground">Henter sædskifter...</p>
         ) : (
           <>
-            {mixedNote ? (
-              <p className="rounded-md border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
-                {mixedNote}
-              </p>
-            ) : null}
+            {[mixedNote, note].map((text) =>
+              text ? (
+                <p
+                  key={text}
+                  className="rounded-md border bg-muted/40 px-3 py-2 text-sm text-muted-foreground"
+                >
+                  {text}
+                </p>
+              ) : null,
+            )}
             {children}
             <p
               role="status"
@@ -208,6 +224,7 @@ export const ForbiddenCropsDialog = ({
   const { fields, rules } = base
   const fieldIds = fields.map((field) => field.id)
   const stored = sharedForbiddenCrops(fieldIds, rules, offeredCodes)
+  const ruledOut = base.general?.cropCodes ?? []
   const [edited, setEdited] = useState<number[] | null>(null)
   const forbidden = edited ?? stored.cropCodes
   const listedCodes = [
@@ -217,18 +234,22 @@ export const ForbiddenCropsDialog = ({
   const next = withForbiddenCrops(rules, fieldIds, forbidden)
   const { usable, total } = fieldsRotationCount(
     fields,
-    next,
+    base.resolve(next),
     base.rotations,
     base.excludedCodes,
   )
-  const name = targetName(fields)
+  const name = base.target ?? targetName(fields)
 
   return (
     <RestrictionDialog
       {...base}
       next={next}
       title={`Udeluk afgrøder på ${name}`}
-      description={`Fjern fluebenet ved de afgrøder, der ikke må dyrkes. Optimeringen giver så kun ${fieldsWord(fields)} sædskifter uden dem.`}
+      description={`Fjern fluebenet ved de afgrøder, der ikke må dyrkes. Optimeringen giver så kun ${fieldsWord(fields)} sædskifter uden dem.${
+        ruledOut.length > 0
+          ? ' Afgrøder, som reglen for små marker udelukker, er grå.'
+          : ''
+      }`}
       mixedNote={
         stored.mixed
           ? 'Markerne har ikke de samme afgrøder udelukket. Alle er taget med her, og Gem giver markerne de samme.'
@@ -255,11 +276,18 @@ export const ForbiddenCropsDialog = ({
             name: cropNameByCode(code, crops),
           }))}
           selected={listedCodes
-            .filter((code) => !forbidden.includes(code))
+            .filter(
+              (code) => !forbidden.includes(code) && !ruledOut.includes(code),
+            )
             .map(String)}
+          disabled={ruledOut.map(String)}
           onChange={(selected) =>
             setEdited(
-              listedCodes.filter((code) => !selected.includes(String(code))),
+              listedCodes.filter(
+                (code) =>
+                  !selected.includes(String(code)) &&
+                  (!ruledOut.includes(code) || forbidden.includes(code)),
+              ),
             )
           }
         />
@@ -276,13 +304,21 @@ export const AllowedRotationsDialog = ({
   const { fields, rules } = base
   const fieldIds = fields.map((field) => field.id)
   const stored = sharedAllowedRotations(fieldIds, rules)
+  const limit = base.general?.allowedRotationVariants ?? null
+  const permitted = options
+    .map((option) => option.rotationVariant)
+    .filter((variant) => !limit || limit.includes(variant))
   const [edited, setEdited] = useState<string[] | null>(null)
   const [query, setQuery] = useState('')
-  const offered = options.map((option) => option.rotationVariant)
   const allowed =
     edited ??
-    stored.rotationVariants.filter((variant) => offered.includes(variant))
-  const name = targetName(fields)
+    (limit && stored.rotationVariants.length === 0
+      ? permitted
+      : stored.rotationVariants.filter((variant) =>
+          permitted.includes(variant),
+        ))
+  const own = limit && allowed.length === permitted.length ? [] : allowed
+  const name = base.target ?? targetName(fields)
   const needle = query.trim().toLocaleLowerCase('da')
   const shown = options.filter((option) =>
     [
@@ -294,9 +330,14 @@ export const AllowedRotationsDialog = ({
   return (
     <RestrictionDialog
       {...base}
-      next={withAllowedRotations(rules, fieldIds, allowed)}
+      next={withAllowedRotations(rules, fieldIds, own)}
+      nothingAllowed={limit !== null && allowed.length === 0}
       title={`Tilladte sædskifter på ${name}`}
-      description={`Sæt flueben ved de sædskifter, ${fieldsWord(fields)} må få. Optimeringen vælger så kun mellem dem. Uden flueben må ${fieldsWord(fields)} få alle simuleringens sædskifter.`}
+      description={`Sæt flueben ved de sædskifter, ${fieldsWord(fields)} må få. Optimeringen vælger så kun mellem dem. ${
+        limit
+          ? 'Sædskifter, som reglen for små marker ikke tillader, er grå.'
+          : `Uden flueben må ${fieldsWord(fields)} få alle simuleringens sædskifter.`
+      }`}
       mixedNote={
         stored.mixed
           ? 'Markerne har ikke de samme tilladte sædskifter. Alle er taget med her, og Gem giver markerne de samme.'
@@ -305,7 +346,7 @@ export const AllowedRotationsDialog = ({
       status={
         <span>
           <span className="font-semibold text-foreground tabular-nums">
-            {allowed.length > 0
+            {limit || own.length > 0
               ? `${allowed.length} af ${options.length}`
               : `Alle ${options.length}`}
           </span>{' '}
@@ -313,8 +354,8 @@ export const AllowedRotationsDialog = ({
         </span>
       }
       clearLabel="Tillad alle sædskifter"
-      onClear={allowed.length > 0 ? () => setEdited([]) : null}
-      onSave={() => onApply(allowed)}
+      onClear={own.length > 0 ? () => setEdited(limit ? permitted : []) : null}
+      onSave={() => onApply(own)}
     >
       <div className="space-y-2">
         <FarmSearchInput
@@ -337,6 +378,7 @@ export const AllowedRotationsDialog = ({
                 key={option.rotationVariant}
                 rotation={option}
                 checked={allowed.includes(option.rotationVariant)}
+                disabled={!permitted.includes(option.rotationVariant)}
                 onChange={() =>
                   setEdited(toggleValue(allowed, option.rotationVariant))
                 }

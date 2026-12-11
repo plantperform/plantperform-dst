@@ -8,7 +8,7 @@ import {
 } from 'react'
 
 import { useFarmFields } from '@/api/hooks'
-import type { FieldRecord, Simulation } from '@/api/types'
+import type { FieldCropRules, FieldRecord, Simulation } from '@/api/types'
 import { useEconomicsProfiles } from '@/components/farm/economics-profiles-state'
 import { useFieldCropRules } from '@/components/farm/field-crop-rules-state'
 import {
@@ -17,10 +17,11 @@ import {
 } from '@/components/farm/FieldRestrictionDialogs'
 import { FieldRulesCard } from '@/components/farm/FieldRulesCard'
 import { useRulesLimits } from '@/components/farm/rules-limits-state'
-import { UnsavedDot } from '@/components/farm/rules-ui'
+import { RULES_CARD_CLASS, UnsavedDot } from '@/components/farm/rules-ui'
 import { RulesLimitsCard } from '@/components/farm/RulesLimitsCard'
 import { SimulationBasisCard } from '@/components/farm/SimulationBasisCard'
 import { SimulationEconomicsCard } from '@/components/farm/SimulationEconomicsCard'
+import { SmallFieldRulePanel } from '@/components/farm/SmallFieldRulePanel'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -30,6 +31,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import {
+  coveringSmallFieldRule,
+  effectiveRules,
+  smallFieldRuleNote,
+} from '@/lib/field-crop-rules'
 import { isFieldLocked } from '@/lib/field-domain'
 import { cn } from '@/lib/utils'
 
@@ -159,6 +165,8 @@ export const SimulationRulesPanel = ({
     loading: cropRules.isLoading,
     loadError: Boolean(cropRules.error),
     onRetry: cropRules.retry,
+    resolve: (next: FieldCropRules) =>
+      effectiveRules(fields, next, cropRules.smallFieldRule, cropRules.crops),
   }
   const [seenFocusNonce, setSeenFocusNonce] = useState(
     focusRequest?.nonce ?? null,
@@ -303,10 +311,27 @@ export const SimulationRulesPanel = ({
           />
         </div>
         <div {...panelProps('fields')}>
+          <SmallFieldRulePanel
+            key={`${simulation.id}:${cropRules.smallFieldRule?.areaBelowHa}`}
+            className={cn(RULES_CARD_CLASS, 'mb-4 space-y-2 px-5 py-4 text-sm')}
+            titleClassName="basis-full font-semibold"
+            fields={fields}
+            rule={cropRules.smallFieldRule}
+            rules={cropRules.rules}
+            options={cropRules.rotationChoices}
+            rotations={cropRules.rotations}
+            crops={cropRules.crops}
+            offeredCodes={cropRules.offeredCodes}
+            excludedCodes={cropRules.excludedCodes}
+            loading={cropRules.isLoading}
+            loadError={Boolean(cropRules.error)}
+            onRetry={cropRules.retry}
+            onChange={cropRules.saveSmallFieldRule}
+          />
           <FieldRulesCard
             active={tab === 'fields'}
             fields={fields}
-            rules={cropRules.rules}
+            rules={cropRules.fieldRules}
             crops={cropRules.crops}
             forbiddenCropsByField={cropRules.forbiddenCropsByField}
             allowedRotationsByField={cropRules.allowedRotationsByField}
@@ -344,6 +369,16 @@ export const SimulationRulesPanel = ({
           key={cropRuleField.id}
           {...restrictionProps}
           fields={[cropRuleField]}
+          note={smallFieldRuleNote(
+            [cropRuleField],
+            cropRules.smallFieldRule,
+            cropRules.crops,
+          )}
+          general={coveringSmallFieldRule(
+            [cropRuleField],
+            cropRules.smallFieldRule,
+            cropRules.crops,
+          )}
           crops={cropRules.crops}
           offeredCodes={cropRules.offeredCodes}
           onApply={async (forbidden) => {
@@ -358,7 +393,17 @@ export const SimulationRulesPanel = ({
           key={allowedRotationsField.id}
           {...restrictionProps}
           fields={[allowedRotationsField]}
+          note={smallFieldRuleNote(
+            [allowedRotationsField],
+            cropRules.smallFieldRule,
+            cropRules.crops,
+          )}
           options={cropRules.rotationChoices}
+          general={coveringSmallFieldRule(
+            [allowedRotationsField],
+            cropRules.smallFieldRule,
+            cropRules.crops,
+          )}
           onApply={async (allowed) => {
             await cropRules.saveAllowedRotations(
               allowedRotationsField.id,

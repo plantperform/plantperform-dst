@@ -9,10 +9,16 @@ import type {
   RotationGroupSnapshot,
 } from '@/api/types'
 import {
+  allowRotations,
   allowsCrop,
+  combinedRule,
+  coveringSmallFieldRule,
   describeRotation,
+  describeSmallFieldRule,
+  effectiveRules,
   fieldsByRule,
   fieldsRotationCount,
+  forbidCrops,
   forbiddenCropCodes,
   offeredCropCodes,
   restrictionsError,
@@ -20,8 +26,11 @@ import {
   rotationCropsOf,
   sharedAllowedRotations,
   sharedForbiddenCrops,
+  smallFieldRuleNote,
+  smallFields,
   withAllowedRotations,
   withForbiddenCrops,
+  withSmallFieldRule,
   type RotationCrops,
 } from '@/lib/field-crop-rules'
 
@@ -47,6 +56,22 @@ const countFor = (
     rotations,
     excludedCodes,
   )
+
+const record = (
+  id: string,
+  areaHa: number,
+  changes: Partial<FieldRecord> = {},
+) =>
+  ({
+    id,
+    name: id,
+    alias: null,
+    areaHa,
+    rotationId: null,
+    allowedRotationIds: [],
+    cropRotation: [],
+    ...changes,
+  }) as unknown as FieldRecord
 
 const option = (
   rotationVariant: string,
@@ -143,6 +168,132 @@ describe('field crop rules', () => {
     )
   })
 
+  it('gives the rule for small fields to the free fields below the limit', () => {
+    const grass = { code: 252, name: 'Permanent græs', permanent: true }
+    const year = (cropCode: number) => ({
+      cropCode,
+      cropName: '',
+      undersownCropCode: null,
+      undersownCropName: null,
+    })
+    const fields = [
+      record('free', 1.9),
+      record('own', 1.9),
+      record('edge', 2),
+      record('locked', 1, {
+        rotationId: 'A:A:100',
+        allowedRotationIds: ['A:A:100'],
+      }),
+      record('grass', 1, { cropRotation: [year(252)] }),
+    ]
+    const rule = {
+      mode: 'blacklist' as const,
+      cropCodes: [151],
+      allowedRotationVariants: ['A', 'B'],
+      areaBelowHa: 2,
+    }
+    const own = {
+      own: {
+        mode: 'blacklist' as const,
+        cropCodes: [22],
+        allowedRotationVariants: ['B', 'C'],
+      },
+    }
+
+    expect(
+      smallFields(fields, 2, [...crops, grass]).map((field) => field.id),
+    ).toEqual(['free', 'own'])
+    expect(effectiveRules(fields, own, rule, [...crops, grass])).toEqual({
+      free: {
+        mode: 'blacklist',
+        cropCodes: [151],
+        allowedRotationVariants: ['A', 'B'],
+      },
+      own: {
+        mode: 'blacklist',
+        cropCodes: [22, 151],
+        allowedRotationVariants: ['B'],
+      },
+    })
+    expect(effectiveRules(fields, own, null, crops)).toBe(own)
+    expect(
+      combinedRule({ mode: 'whitelist', cropCodes: [1, 151] }, rule),
+    ).toEqual({
+      mode: 'whitelist',
+      cropCodes: [1],
+      allowedRotationVariants: ['A', 'B'],
+    })
+  })
+
+  it('names a small field that no sædskifte fits under both rules', () => {
+    const rotations = [
+      { rotationVariant: '12', cropCodes: [1, 11] },
+      { rotationVariant: '14', cropCodes: [1, 151] },
+    ]
+    const fields = [record('1-0', 1), record('2-0', 5)]
+    const rules = effectiveRules(
+      fields,
+      withAllowedRotations({}, ['1-0', '2-0'], ['14']),
+      { mode: 'blacklist', cropCodes: [151], areaBelowHa: 2 },
+      crops,
+    )
+
+    expect(restrictionsError(fields, rules, rotations, [])).toBe(
+      '1-0 kan ikke få noget sædskifte med sine begrænsninger.',
+    )
+  })
+
+  it('keeps a rule for small fields only while it restricts something', () => {
+    const rule = withSmallFieldRule(null, 2, forbidCrops([151]))
+
+    expect(rule).toEqual({
+      mode: 'blacklist',
+      cropCodes: [151],
+      areaBelowHa: 2,
+    })
+    expect(withSmallFieldRule(rule, 2.5, allowRotations(['A']))).toEqual({
+      mode: 'blacklist',
+      cropCodes: [151],
+      allowedRotationVariants: ['A'],
+      areaBelowHa: 2.5,
+    })
+    expect(withSmallFieldRule(rule, 2, forbidCrops([]))).toBeNull()
+  })
+
+  it('tells which chosen fields the rule for small fields also covers', () => {
+    const rule = {
+      mode: 'blacklist' as const,
+      cropCodes: [151],
+      areaBelowHa: 2.5,
+    }
+
+    expect(smallFieldRuleNote([record('1-0', 1)], rule, crops)).toBe(
+      'Reglen for små marker gælder også for 1-0, fordi den er under 2,5 ha.',
+    )
+    expect(
+      smallFieldRuleNote([record('1-0', 1), record('2-0', 5)], rule, crops),
+    ).toBe(
+      'Reglen for små marker gælder også for 1 af markerne, fordi den er under 2,5 ha.',
+    )
+    expect(smallFieldRuleNote([record('2-0', 5)], rule, crops)).toBeNull()
+  })
+
+  it('gives the rule for small fields only when it covers every chosen field', () => {
+    const rule = {
+      mode: 'blacklist' as const,
+      cropCodes: [22],
+      allowedRotationVariants: ['1'],
+      areaBelowHa: 2,
+    }
+
+    expect(coveringSmallFieldRule([record('1-0', 1)], rule, crops)).toBe(rule)
+    expect(
+      coveringSmallFieldRule([record('1-0', 1), record('2-0', 5)], rule, crops),
+    ).toBeNull()
+    expect(coveringSmallFieldRule([], rule, crops)).toBeNull()
+    expect(coveringSmallFieldRule([record('1-0', 1)], null, crops)).toBeNull()
+  })
+
   it('describes a rotation by its name and its crops', () => {
     const options = [
       {
@@ -156,6 +307,57 @@ describe('field crop rules', () => {
       'Sædskifte 12 (Vårbyg · Vinterhvede ×2)',
     )
     expect(describeRotation(options, '99')).toBe('Sædskifte 99 (fravalgt)')
+  })
+
+  it('confirms the rule for small fields in one sentence', () => {
+    const options = [
+      {
+        rotationVariant: '12',
+        name: 'Korn',
+        cropSequence: ['Vårbyg', 'Vinterhvede', 'Vinterhvede'],
+        activeLen: 3,
+      },
+      {
+        rotationVariant: '14',
+        name: 'Sædskifte 1',
+        cropSequence: ['Vårbyg', 'Kartofler'],
+        activeLen: 2,
+      },
+    ]
+
+    expect(
+      describeSmallFieldRule(
+        {
+          mode: 'blacklist',
+          cropCodes: [],
+          allowedRotationVariants: ['14'],
+          areaBelowHa: 2,
+        },
+        options,
+        crops,
+      ),
+    ).toBe('Marker under 2 ha må kun få Sædskifte 1 (Vårbyg · Kartofler).')
+    expect(
+      describeSmallFieldRule(
+        { mode: 'blacklist', cropCodes: [22, 151], areaBelowHa: 2.5 },
+        options,
+        crops,
+      ),
+    ).toBe('Marker under 2,5 ha må ikke få Vinterraps og Kartofler.')
+    expect(
+      describeSmallFieldRule(
+        {
+          mode: 'blacklist',
+          cropCodes: [22],
+          allowedRotationVariants: ['12', '14'],
+          areaBelowHa: 2,
+        },
+        options,
+        crops,
+      ),
+    ).toBe(
+      'Marker under 2 ha må kun få Korn (Vårbyg · Vinterhvede ×2) og Sædskifte 1 (Vårbyg · Kartofler), men ikke Vinterraps.',
+    )
   })
 
   it('tells whether a rule allows a crop', () => {

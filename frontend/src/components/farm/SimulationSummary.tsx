@@ -24,6 +24,7 @@ import {
   ROTATION_CALENDAR_YEARS,
 } from '@/lib/field-domain'
 import { cropLabelByCode, cropLabelByName } from '@/lib/crop-label'
+import { effectiveRules, formatAreaLimit } from '@/lib/field-crop-rules'
 import { libraryRotationNumber } from '@/lib/rotation-overview'
 import { OPTIMIZATION_KIND_LABELS } from '@/lib/optimization-run'
 import { sowingDateEffectPercent } from '@/lib/nles5-detail-labels'
@@ -114,9 +115,13 @@ export const SimulationSummary = ({
   const fieldCount = fields.length
   const catchments = useCatchmentOptions(farmId, fields)
   const crops = useCropCodes(farmId)
-  const restrictedFields = fields.filter(
-    (field) => field.id in (settings.fieldCropRules ?? {}),
+  const cropRules = effectiveRules(
+    fields,
+    settings.fieldCropRules ?? {},
+    settings.smallFieldRule,
+    crops.data ?? [],
   )
+  const restrictedFields = fields.filter((field) => field.id in cropRules)
   const cropLabelFor = (code: number) => cropLabelByCode(code, crops.data ?? [])
   const irrigated = irrigatedFields(fields, values.irrigatedImkIds)
   const ownIrrigation = irrigated.filter((field) =>
@@ -363,6 +368,12 @@ export const SimulationSummary = ({
               ? 'Ingen marker har begrænsninger'
               : `${formatFieldCount(restrictedFields.length)} har begrænsninger`}
           </p>
+          {settings.smallFieldRule ? (
+            <p>
+              Regel for marker under{' '}
+              {formatAreaLimit(settings.smallFieldRule.areaBelowHa)} ha
+            </p>
+          ) : null}
         </Section>
         <Section step="quotaTrade" onEditStep={onEditStep}>
           {settings.quotaTrades.length === 0 ? (

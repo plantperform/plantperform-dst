@@ -5,8 +5,11 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from '@/api/client'
-import type { FieldCropRules, FieldRecord } from '@/api/types'
-import { AllowedRotationsDialog } from '@/components/farm/FieldRestrictionDialogs'
+import type { FieldCropRule, FieldCropRules, FieldRecord } from '@/api/types'
+import {
+  AllowedRotationsDialog,
+  ForbiddenCropsDialog,
+} from '@/components/farm/FieldRestrictionDialogs'
 
 const field = {
   id: 'field-a',
@@ -50,10 +53,16 @@ const button = (dialog: Element, text: string) =>
   )
 
 describe('AllowedRotationsDialog', () => {
+  const onlyFirst: FieldCropRule = {
+    mode: 'blacklist',
+    cropCodes: [],
+    allowedRotationVariants: ['1'],
+  }
   const open = async (
     rules: FieldCropRules,
     onApply: (allowed: string[]) => Promise<void>,
     onClose = vi.fn(),
+    general: FieldCropRule | null = null,
   ) => {
     await act(async () =>
       root.render(
@@ -63,6 +72,8 @@ describe('AllowedRotationsDialog', () => {
           rotations,
           excludedCodes: [],
           options,
+          general,
+          resolve: (next: FieldCropRules) => next,
           onApply,
           onClose,
         }),
@@ -114,6 +125,53 @@ describe('AllowedRotationsDialog', () => {
     expect(onApply).toHaveBeenCalledWith([])
   })
 
+  it('ticks what the rule for small fields allows and greys out the rest', async () => {
+    const onApply = vi.fn().mockResolvedValue(undefined)
+    const dialog = await open({}, onApply, vi.fn(), onlyFirst)
+    const boxes = dialog.querySelectorAll<HTMLInputElement>(
+      'ul[aria-label="Sædskifter"] input',
+    )
+
+    expect([...boxes].map((box) => box.checked)).toEqual([true, false])
+    expect([...boxes].map((box) => box.disabled)).toEqual([false, true])
+    expect(dialog.textContent).toContain('1 af 2 sædskifter er tilladt.')
+    expect(button(dialog, 'Gem')?.disabled).toBe(true)
+
+    await click(boxes[0])
+    expect(dialog.textContent).toContain(
+      '1-0 kan ikke få noget sædskifte med dette valg.',
+    )
+    expect(button(dialog, 'Gem')?.disabled).toBe(true)
+  })
+
+  it('drops own sædskifter that the rule for small fields rules out', async () => {
+    const onApply = vi.fn().mockResolvedValue(undefined)
+    const dialog = await open(
+      {
+        'field-a': {
+          mode: 'blacklist',
+          cropCodes: [],
+          allowedRotationVariants: ['2'],
+        },
+      },
+      onApply,
+      vi.fn(),
+      onlyFirst,
+    )
+    const boxes = dialog.querySelectorAll<HTMLInputElement>(
+      'ul[aria-label="Sædskifter"] input',
+    )
+
+    expect([...boxes].map((box) => box.checked)).toEqual([false, false])
+    expect(dialog.textContent).toContain(
+      '1-0 kan ikke få noget sædskifte med dette valg.',
+    )
+    await click(boxes[0])
+    await click(button(dialog, 'Gem'))
+
+    expect(onApply).toHaveBeenCalledWith([])
+  })
+
   it('keeps the dialog open with the reason when saving fails', async () => {
     const onClose = vi.fn()
     const dialog = await open(
@@ -127,5 +185,70 @@ describe('AllowedRotationsDialog', () => {
 
     expect(dialog.textContent).toContain('Simuleringen er ændret.')
     expect(onClose).not.toHaveBeenCalled()
+  })
+})
+
+describe('ForbiddenCropsDialog', () => {
+  const noRapeseed: FieldCropRule = { mode: 'blacklist', cropCodes: [22] }
+  const open = async (
+    rules: FieldCropRules,
+    onApply: (forbidden: number[]) => Promise<void>,
+  ) => {
+    await act(async () =>
+      root.render(
+        createElement(ForbiddenCropsDialog, {
+          fields: [field],
+          rules,
+          rotations,
+          excludedCodes: [],
+          crops: [
+            { code: 1, name: 'Vårbyg', permanent: false },
+            { code: 11, name: 'Vinterhvede', permanent: false },
+            { code: 22, name: 'Vinterraps', permanent: false },
+          ],
+          offeredCodes: [1, 11, 22],
+          general: noRapeseed,
+          resolve: (next: FieldCropRules) => next,
+          onApply,
+          onClose: vi.fn(),
+        }),
+      ),
+    )
+    return document.querySelector('[role="dialog"]')!
+  }
+  const cropBox = (dialog: Element, name: string) =>
+    [...dialog.querySelectorAll('ul ul label')]
+      .find((label) => label.textContent?.endsWith(name))!
+      .querySelector('input')!
+
+  it('greys out what the rule for small fields rules out, without adding it to the field', async () => {
+    const onApply = vi.fn().mockResolvedValue(undefined)
+    const dialog = await open({}, onApply)
+    const rapeseed = cropBox(dialog, 'Vinterraps')
+
+    expect(rapeseed.checked).toBe(false)
+    expect(rapeseed.disabled).toBe(true)
+    expect(
+      rapeseed.closest('ul')!.closest('li')!.querySelector('input')!.disabled,
+    ).toBe(true)
+    expect(cropBox(dialog, 'Vårbyg').disabled).toBe(false)
+
+    await click(cropBox(dialog, 'Vårbyg'))
+    await click(button(dialog, 'Gem'))
+
+    expect(onApply).toHaveBeenCalledWith([1])
+  })
+
+  it('keeps a crop the field itself already rules out', async () => {
+    const onApply = vi.fn().mockResolvedValue(undefined)
+    const dialog = await open(
+      { 'field-a': { mode: 'blacklist', cropCodes: [22] } },
+      onApply,
+    )
+
+    await click(cropBox(dialog, 'Vårbyg'))
+    await click(button(dialog, 'Gem'))
+
+    expect(onApply).toHaveBeenCalledWith([1, 22])
   })
 })

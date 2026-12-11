@@ -7,16 +7,18 @@ import {
   useCropsInRotations,
   useSimulationView,
 } from '@/api/hooks'
-import { updateFieldCropRules } from '@/api/mutations'
+import { updateFieldCropRules, updateSmallFieldRule } from '@/api/mutations'
 import type {
   CropCodeOption,
   FieldCropRules,
   FieldRecord,
   RotationGroupSnapshot,
   Simulation,
+  SmallFieldRule,
 } from '@/api/types'
 import {
   describeRotation,
+  effectiveRules,
   fieldsWithoutRotations,
   forbiddenCropCodes,
   offeredCropCodes,
@@ -46,6 +48,7 @@ export const useFieldCropRules = (
   )
   const view = useSimulationView(active ? farmId : undefined, simulation.id)
   const rules = simulation.optimizationSettings?.fieldCropRules ?? NO_RULES
+  const smallFieldRule = simulation.optimizationSettings?.smallFieldRule ?? null
   const excludedCodes =
     simulation.optimizationSettings?.excludedCropCodes ?? NO_CODES
   const cropList = crops.data ?? NO_CROPS
@@ -58,16 +61,17 @@ export const useFieldCropRules = (
       name: `Afgrøde ${code}`,
       permanent: false,
     }
+  const fieldRules = effectiveRules(fields, rules, smallFieldRule, cropList)
   const forbiddenCropsByField: Record<string, CropCodeOption[]> =
     Object.fromEntries(
-      Object.entries(rules).map(([fieldId, rule]) => [
+      Object.entries(fieldRules).map(([fieldId, rule]) => [
         fieldId,
         forbiddenCropCodes(rule, offeredCodes).map(cropOf),
       ]),
     )
   const rotationChoices = rotationChoicesOf(rotations, cropList, ownGroups)
   const allowedRotationsByField: Record<string, string[]> = Object.fromEntries(
-    Object.entries(rules).flatMap(([fieldId, rule]) =>
+    Object.entries(fieldRules).flatMap(([fieldId, rule]) =>
       rule.allowedRotationVariants
         ? [
             [
@@ -85,9 +89,12 @@ export const useFieldCropRules = (
   const blockedFieldIds =
     isLoading || listed.error
       ? NO_IDS
-      : fieldsWithoutRotations(fields, rules, rotations, excludedCodes).map(
-          (field) => field.id,
-        )
+      : fieldsWithoutRotations(
+          fields,
+          fieldRules,
+          rotations,
+          excludedCodes,
+        ).map((field) => field.id)
 
   const store = (updated: Simulation) =>
     mutate(simulationsKey(farmId), replaceSimulation(updated), {
@@ -101,6 +108,8 @@ export const useFieldCropRules = (
 
   return {
     rules,
+    fieldRules,
+    smallFieldRule,
     rotations,
     rotationChoices,
     excludedCodes,
@@ -118,5 +127,8 @@ export const useFieldCropRules = (
       saveRules((current) =>
         withAllowedRotations(current, [fieldId], rotationVariants),
       ),
+    saveSmallFieldRule: async (rule: SmallFieldRule | null) => {
+      await store(await updateSmallFieldRule(farmId, simulation.id, rule))
+    },
   }
 }
