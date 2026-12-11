@@ -766,7 +766,7 @@ describe('simulation wizard steps', () => {
     const fieldBox = container.querySelector('ul[aria-label="Marker"] input')
     await act(async () => (fieldBox as HTMLInputElement).click())
     expect(container.textContent).toContain('1 mark valgt')
-    await click('Vælg tilladte sædskifter…')
+    await click('Vælg tilladte sædskifter')
     const dialog = document.querySelector('[role="dialog"]')!
     const rotationBox = dialog.querySelector(
       'ul[aria-label="Sædskifter"] input',

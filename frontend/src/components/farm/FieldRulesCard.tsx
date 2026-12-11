@@ -126,7 +126,9 @@ const FieldRuleRow = ({
       onMouseLeave={() => onHoveredFieldChange(null)}
     >
       <span className="min-w-0">
-        <span className="block truncate font-semibold">{fieldDisplayName(field)}</span>
+        <span className="block truncate font-semibold">
+          {fieldDisplayName(field)}
+        </span>
         <span className="block text-xs text-muted-foreground">
           {formatNumber(field.areaHa)} ha
         </span>
@@ -257,7 +259,7 @@ const FieldRuleRow = ({
               aria-label={`Udeluk afgrøder på ${fieldDisplayName(field)}`}
               onClick={() => onEditCropRule(field)}
             >
-              Udeluk afgrøder…
+              Udeluk afgrøder
             </Button>
           )}
           <span
@@ -275,7 +277,7 @@ const FieldRuleRow = ({
                   disabled={noRotation || actionsDisabled}
                   onClick={() => onBindRotation(field)}
                 >
-                  Vælg og lås sædskifte…
+                  Vælg og lås sædskifte
                 </Button>
               </span>
             </AppTooltip>

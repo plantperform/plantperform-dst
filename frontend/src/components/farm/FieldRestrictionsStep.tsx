@@ -284,7 +284,7 @@ export const FieldRestrictionsStep = ({
           disabled={selectedFields.length === 0 || !ready}
           onClick={() => setDialog({ kind: 'crops', ids: selectedIds })}
         >
-          Udeluk afgrøder…
+          Udeluk afgrøder
         </Button>
         <Button
           variant="outline"
@@ -292,7 +292,7 @@ export const FieldRestrictionsStep = ({
           disabled={selectedFields.length === 0 || !ready}
           onClick={() => setDialog({ kind: 'rotations', ids: selectedIds })}
         >
-          Vælg tilladte sædskifter…
+          Vælg tilladte sædskifter
         </Button>
       </div>
       {loadError ? (
