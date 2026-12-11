@@ -288,7 +288,13 @@ class SimulationResultSummary(CamelModel):
         return self
 
 
+class OptimizationProgress(CamelModel):
+    net_db2_dkk_per_year: float = Field(allow_inf_nan=False)
+    optimality_gap_pct: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+
+
 class SimulationResult(SimulationResultSummary):
+    progress: OptimizationProgress | None = None
     rotation_groups: dict[str, RotationGroupSnapshot] = Field(default_factory=dict)
     economics_snapshot: EconomicsSnapshot = Field(default_factory=EconomicsSnapshot)
     parameters: dict = Field(default_factory=dict)

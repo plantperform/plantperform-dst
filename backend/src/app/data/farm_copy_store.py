@@ -196,6 +196,7 @@ def _reset_result(result, saved):
         has_saved = output.get("response") is not None
         result.update(
             status="outdated" if has_saved else "not_started",
+            progress=None,
             run_id=output.get("run_id") if has_saved else None,
             input_revision=output.get("result_revision") if has_saved else None,
             result_revision=output.get("result_revision") if has_saved else None,

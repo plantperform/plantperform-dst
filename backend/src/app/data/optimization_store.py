@@ -21,6 +21,7 @@ from app.domain.optimization import (
     ExecutionResult,
     OptimizationAttemptsExhaustedError,
     OptimizationLeaseActiveError,
+    OptimizationProgress,
     OptimizationTerminalError,
     effective_result_status,
 )
@@ -184,6 +185,7 @@ def claim(simulation_id, run_id, *, sqs_delivery=False, farm_id=None):
                 .where(results.c.simulation_id == simulation_id)
                 .values(
                     status="failed",
+                    progress=None,
                     lease_token=None,
                     lease_expires_at=None,
                     finished_at=datetime.now(UTC),
@@ -197,6 +199,7 @@ def claim(simulation_id, run_id, *, sqs_delivery=False, farm_id=None):
                 .where(results.c.simulation_id == simulation_id)
                 .values(
                     status="in_progress",
+                    progress=None,
                     started_at=now,
                     lease_token=token,
                     lease_expires_at=now + timedelta(seconds=LEASE_DURATION_SECONDS),
@@ -245,6 +248,22 @@ def _execution_setup(session, simulation_id, run_id, token, revision, *, include
     ):
         return None
     return setup
+
+
+def report_progress(simulation_id, run_id, token, revision, progress: OptimizationProgress):
+    with SessionLocal.begin() as session:
+        if _execution_setup(session, simulation_id, run_id, token, revision) is None:
+            return
+        # A verified yearly starting plan can beat the main search's first solution.
+        best_db2 = results.c.progress["net_db2_dkk_per_year"].as_float()
+        session.execute(
+            update(results)
+            .where(
+                results.c.simulation_id == simulation_id,
+                best_db2.is_(None) | (best_db2 <= progress.net_db2_dkk_per_year),
+            )
+            .values(progress=progress.model_dump(mode="json"))
+        )
 
 
 def load_snapshot(simulation_id, run_id, token, revision):
@@ -378,6 +397,7 @@ def finish(
             status = effective_result_status("failed", error.get("code"))
         values = dict(
             status="queued" if retry else status,
+            progress=None,
             lease_token=None,
             lease_expires_at=None,
             finished_at=None if retry else datetime.now(UTC),
@@ -426,6 +446,7 @@ def fail_unclaimed(simulation_id, run_id, farm_id, error):
                         .where(results.c.simulation_id == simulation_id)
                         .values(
                             status="failed",
+                            progress=None,
                             error=error,
                             finished_at=datetime.now(UTC),
                             lease_token=None,
@@ -484,6 +505,7 @@ def recover_run(simulation_id, run_id, *, dead_letter=False, interrupted=False):
                 .where(results.c.simulation_id == simulation_id)
                 .values(
                     status="failed",
+                    progress=None,
                     lease_token=None,
                     lease_expires_at=None,
                     finished_at=now,

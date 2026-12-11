@@ -392,6 +392,7 @@ simulation_result_table = Table(
     Column("lease_expires_at", DateTime(timezone=True)),
     Column("attempts", Integer, nullable=False, server_default="0"),
     Column("error", JSONB),
+    Column("progress", JSONB(none_as_null=True)),
     Column("output", JSONB),
     CheckConstraint(
         "status IN ('not_started','queued','in_progress','completed',"

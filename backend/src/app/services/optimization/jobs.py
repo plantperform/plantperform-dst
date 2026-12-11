@@ -140,6 +140,7 @@ def submit(
                 .where(results.c.simulation_id == simulation_id)
                 .values(
                     status="queued",
+                    progress=None,
                     run_id=run_id,
                     kind=kind,
                     requested_by=email,

@@ -67,7 +67,11 @@ from app.data.db import simulation_result_table as results
 from app.data.db import simulation_table as setups
 from app.data.optimizer_inputs import optimizer_input
 from app.domain.field import FieldRecord, UpdateFieldRequest
-from app.domain.optimization import OptimizeSimulationRequest, YearlyOptimizeSimulationRequest
+from app.domain.optimization import (
+    OptimizationProgress,
+    OptimizeSimulationRequest,
+    YearlyOptimizeSimulationRequest,
+)
 from app.domain.rotation_candidate import RotationCandidateEvaluation, SimulationFieldCandidates
 from app.domain.simulation import CreateSimulationRequest, OptimizationConstraints, Simulation
 from app.services import fargate_control, read_models
@@ -873,12 +877,58 @@ class LifecycleTests(DatabaseTests):
                 self.assertTrue(loading.wait(5))
                 polled = store.get_result("farm", "sim", EMAIL, include_output=False)
                 self.assertEqual(polled.status, "in_progress")
+                self.assertIsNone(polled.progress)
                 self.assertIsNotNone(polled.started_at)
                 self.assertEqual(self.row().attempts, 1)
             finally:
                 release.set()
             execution.result(timeout=10)
         self.assertEqual(self.result().status, "completed")
+
+    def test_lightweight_poll_sees_solver_progress_until_publication(self):
+        hydrate = worker.hydrate
+        polls = []
+
+        def poll_before_finish(*args):
+            polls.append(store.get_result("farm", "sim", EMAIL, include_output=False))
+            return hydrate(*args)
+
+        for kind in ("optimize", "yearly"):
+            with self.subTest(kind=kind):
+                run = self.submit(self.request(yearly=kind == "yearly"), kind)
+                self.assertIsNone(run.progress)
+                with patch.object(worker, "hydrate", side_effect=poll_before_finish):
+                    worker.execute("sim", run.run_id, CONTEXT)
+
+                completed = self.result()
+                self.assertEqual(completed.status, "completed")
+                self.assertIsNone(completed.progress)
+                active = polls.pop()
+                self.assertEqual(active.status, "in_progress")
+                self.assertIsNone(active.response)
+                self.assertEqual(
+                    active.progress.net_db2_dkk_per_year, completed.response.objective_db2
+                )
+                self.assertIsNotNone(active.progress.optimality_gap_pct)
+
+    def test_progress_resets_on_retry_and_rejects_old_attempt(self):
+        run = self.submit()
+        _, _, token = optimization_store.claim("sim", run.run_id)
+        first = OptimizationProgress(net_db2_dkk_per_year=10, optimality_gap_pct=20)
+        better = OptimizationProgress(net_db2_dkk_per_year=12, optimality_gap_pct=0)
+
+        def report(token, progress):
+            optimization_store.report_progress("sim", run.run_id, token, 0, progress)
+
+        report(token, better)
+        report(token, first)
+        self.assertEqual(self.result().progress, better)
+        optimization_store.finish("sim", run.run_id, token, 0, retry=True)
+        self.assertIsNone(self.result().progress)
+        _, _, replacement = optimization_store.claim("sim", run.run_id)
+        report(replacement, first)
+        report(token, better)
+        self.assertEqual(self.result().progress, first)
 
     def test_edit_during_preparation_skips_solver_and_preserves_replacement(self):
         run = self.submit()
@@ -1723,8 +1773,14 @@ class MigrationTests(DatabaseTests):
         spec.loader.exec_module(self.migration)
 
     def migrate(self, connection, direction="upgrade"):
+        # These fixtures read the migrated rows through today's result endpoint.
+        progress = importlib.import_module(
+            "database.migrations.versions.20261211_0001_optimization_progress"
+        )
+        migrations = (self.migration, progress)
         with Operations.context(MigrationContext.configure(connection)):
-            getattr(self.migration, direction)()
+            for migration in migrations if direction == "upgrade" else reversed(migrations):
+                getattr(migration, direction)()
 
     def insert_setup(self, connection, simulation_id="sim"):
         connection.execute(

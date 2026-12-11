@@ -16,6 +16,7 @@ import {
 import {
   formatElapsed,
   formatFieldNameList,
+  optimizationProgressLabel,
   optimizationRunName,
   infeasibleRunHeading,
   optimizationStatusLabel,
@@ -68,6 +69,9 @@ const RunningDetails = ({
         {formatElapsed(elapsed)}
       </p>
       <ProgressBar className="mx-auto w-48" />
+      {run.phase === 'in_progress' && (
+        <p className="text-sm tabular-nums">{optimizationProgressLabel(run.progress)}</p>
+      )}
       <p className="pt-1 text-xs text-muted-foreground">
         Du kan lukke vinduet. Du får besked her, når optimeringen er færdig.
       </p>

@@ -4,12 +4,16 @@ from unittest.mock import patch
 
 from ortools.sat.python import cp_model
 
+from app.domain.optimization import OptimizationProgress
 from optimizer import search
 
 
 class SearchProgressTests(unittest.TestCase):
     def setUp(self):
-        self.progress = search._SearchProgress(units_per_dkk_year=1000)
+        self.reported = []
+        self.progress = search._SearchProgress(
+            units_per_dkk_year=1000, on_progress=self.reported.append
+        )
 
     def solution(self, seconds, objective, bound=2200):
         with patch.multiple(
@@ -23,6 +27,19 @@ class SearchProgressTests(unittest.TestCase):
     def test_improvement_before_ten_minutes_is_silent(self):
         with self.assertNoLogs(search.logger, level="INFO"):
             self.solution(599.99, 1000)
+
+    def test_reports_first_solution_and_only_improvements_from_the_start(self):
+        self.solution(0.1, -1000, bound=math.inf)
+        self.solution(0.2, -1000)
+        self.solution(0.3, -1200)
+        self.solution(0.4, 2000, bound=2200)
+        self.assertEqual(
+            self.reported,
+            [
+                OptimizationProgress(net_db2_dkk_per_year=-1),
+                OptimizationProgress(net_db2_dkk_per_year=2, optimality_gap_pct=10),
+            ],
+        )
 
     def test_first_solution_time_is_retained_across_improvements(self):
         self.assertIsNone(self.progress.first_solution_seconds)

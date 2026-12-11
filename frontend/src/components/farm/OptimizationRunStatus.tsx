@@ -15,6 +15,7 @@ import { formatFieldCount, isFieldCalculated } from '@/lib/field-domain'
 import {
   formatElapsed,
   infeasibleRunHeading,
+  optimizationProgressLabel,
   optimizationRunName,
   type OptimizationKind,
 } from '@/lib/optimization-run'
@@ -83,9 +84,10 @@ export const OptimizationBanner = ({
           <span className="text-muted-foreground">
             {' '}
             {RUN_PHASE_LABELS[run.phase]}.{' '}
+            {run.phase === 'in_progress' && `${optimizationProgressLabel(run.progress)} `}
             {fields && uncalculatedCount === fields.length
-              ? 'Tallene kommer, når kørslen er færdig.'
-              : 'Tallene er fra før kørslen.'}
+              ? 'Tallene nedenfor kommer, når kørslen er færdig.'
+              : 'Tallene nedenfor er fra før kørslen.'}
           </span>
         </p>
       </div>

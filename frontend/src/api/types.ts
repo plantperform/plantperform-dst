@@ -741,7 +741,13 @@ export type SimulationResultSummary = {
   error: { code: string; message: string; detail?: unknown } | null
 }
 
+export type OptimizationProgress = {
+  netDb2DkkPerYear: number
+  optimalityGapPct: number | null
+}
+
 export type SimulationResult = SimulationResultSummary & {
+  progress?: OptimizationProgress | null
   parameters: OptimizeSimulationInput | YearlyOptimizeSimulationInput
   response: OptimizeSimulationResponse | null
   fieldsBefore: FieldRecord[]

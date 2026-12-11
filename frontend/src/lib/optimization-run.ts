@@ -1,6 +1,7 @@
-import type { FieldRecord, OptimizeSimulationResponse } from '@/api/types'
+import type { FieldRecord, OptimizationProgress, OptimizeSimulationResponse } from '@/api/types'
 import {
   computeFieldTotals,
+  formatWholeNumber,
   rotationsEqual,
   type FieldTotals,
 } from '@/lib/field-domain'
@@ -21,6 +22,16 @@ export const PERIOD_AVERAGE_OFFERED = false
 export const optimizationRunName = (kind: OptimizationKind) =>
   `Optimering (${OPTIMIZATION_KIND_LABELS[kind].toLowerCase()})`
 
+const formatGap = (gapPct: number) =>
+  `${(Math.ceil(gapPct * 10) / 10).toLocaleString('da-DK')} %`
+
+export const optimizationProgressLabel = (progress?: OptimizationProgress | null) => {
+  if (!progress) return 'Søger efter første løsning…'
+  const best = `Bedste netto-DB2 hidtil: ${formatWholeNumber(progress.netDb2DkkPerYear)} kr./år.`
+  if (progress.optimalityGapPct == null) return best
+  return `${best} Afstand til den øvre grænse: højst ${formatGap(progress.optimalityGapPct)}.`
+}
+
 export const optimizationStatusLabel = ({
   status,
   optimalityGapPct,
@@ -29,8 +40,7 @@ export const optimizationStatusLabel = ({
   if (optimalityGapPct == null) {
     return status === 'OPTIMAL' ? 'løsning inden for 0,3 % af det bedst mulige' : timedOut
   }
-  const gap = (Math.ceil(optimalityGapPct * 10) / 10).toLocaleString('da-DK')
-  const quality = `afstand til den øvre grænse for DB2 er højst ${gap} %`
+  const quality = `afstand til den øvre grænse for DB2 er højst ${formatGap(optimalityGapPct)}`
   return status === 'FEASIBLE' ? `${timedOut}, ${quality}` : `løsning fundet, ${quality}`
 }
 

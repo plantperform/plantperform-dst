@@ -171,7 +171,7 @@ def invalidate(session, simulation_id):
         .where(
             results.c.simulation_id == simulation_id,
         )
-        .values(status="outdated", lease_token=None, lease_expires_at=None)
+        .values(status="outdated", progress=None, lease_token=None, lease_expires_at=None)
     )
     read_model_store.invalidate_simulation(session, simulation_id)
 

@@ -48,7 +48,13 @@ export const shouldAcceptResult = (
   if (current.status === 'outdated') return result.status === 'outdated'
   if (current.status === 'succeeded')
     return result.status === 'completed' || result.status === 'outdated'
-  if (current.status === 'running') return current.phase !== result.status
+  if (current.status === 'running') {
+    if (current.phase !== result.status) return true
+    return result.status === 'in_progress' && (
+      current.progress?.netDb2DkkPerYear !== result.progress?.netDb2DkkPerYear ||
+      current.progress?.optimalityGapPct !== result.progress?.optimalityGapPct
+    )
+  }
   return result.status === current.status || result.status === 'outdated'
 }
 

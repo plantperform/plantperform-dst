@@ -2,6 +2,7 @@ import { createContext, useContext } from 'react'
 
 import type {
   FieldRecord,
+  OptimizationProgress,
   OptimizeSimulationInput,
   OptimizeSimulationResponse,
   Simulation,
@@ -30,7 +31,11 @@ type OptimizationRunBase = OptimizationRunRequest & {
 
 export type OptimizationRun = OptimizationRunBase &
   (
-    | { status: 'running'; phase: 'submitting' | 'queued' | 'in_progress' }
+    | {
+        status: 'running'
+        phase: 'submitting' | 'queued' | 'in_progress'
+        progress?: OptimizationProgress | null
+      }
     | { status: 'outdated' }
     | {
         status: 'failed' | 'infeasible'

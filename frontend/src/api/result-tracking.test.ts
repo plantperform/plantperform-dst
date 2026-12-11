@@ -42,6 +42,18 @@ describe('persisted result tracking', () => {
     )
   })
 
+  it('accepts new progress, a newly known bound, and a reset within the same phase', () => {
+    const first = { netDb2DkkPerYear: 100, optimalityGapPct: null }
+    const better = { netDb2DkkPerYear: 110, optimalityGapPct: 0 }
+    const poll = result('in_progress')
+    const current = { ...running, progress: first }
+    expect(shouldAcceptResult(running, { ...poll, progress: first })).toBe(true)
+    expect(shouldAcceptResult(current, { ...poll, progress: { ...first } })).toBe(false)
+    expect(shouldAcceptResult(current, { ...poll, progress: { ...first, optimalityGapPct: 10 } })).toBe(true)
+    expect(shouldAcceptResult(current, { ...poll, progress: better })).toBe(true)
+    expect(shouldAcceptResult(current, { ...poll, progress: null })).toBe(true)
+  })
+
   it('never resurrects an outdated or finished execution', () => {
     expect(
       shouldAcceptResult(

@@ -3,21 +3,23 @@
 import logging
 import math
 import os
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 
 from ortools.sat.python import cp_model
 
-from app.domain.optimization import NO_SOLUTION_WITHIN_TIME_LIMIT
+from app.domain.optimization import NO_SOLUTION_WITHIN_TIME_LIMIT, OptimizationProgress
 from optimizer.deadline import SOLVER_TIME_LIMIT_SECONDS, solver_time_limit
 
 logger = logging.getLogger(__name__)
 PROGRESS_AFTER_SECONDS = 10 * 60
+ProgressReporter = Callable[[OptimizationProgress], None]
 
 
 class _SearchProgress(cp_model.CpSolverSolutionCallback):
-    def __init__(self, units_per_dkk_year: int):
+    def __init__(self, units_per_dkk_year: int, on_progress: ProgressReporter | None = None):
         super().__init__()
         self.units_per_dkk_year = units_per_dkk_year
+        self.on_progress = on_progress
         self.best = -math.inf
         self.first_solution_seconds: float | None = None
 
@@ -29,12 +31,17 @@ class _SearchProgress(cp_model.CpSolverSolutionCallback):
             return
         self.best = objective
         elapsed = self.wall_time
+        net_db2 = objective / self.units_per_dkk_year
+        gap = optimality_gap_pct(self)
+        if self.on_progress is not None:
+            self.on_progress(
+                OptimizationProgress(net_db2_dkk_per_year=net_db2, optimality_gap_pct=gap)
+            )
         if elapsed >= PROGRESS_AFTER_SECONDS:
-            gap = optimality_gap_pct(self)
             logger.info(
                 "elapsed_seconds=%.1f net_db2_dkk_per_year=%s%s",
                 elapsed,
-                objective / self.units_per_dkk_year,
+                net_db2,
                 f" optimality_gap_pct={gap:.2f}" if gap is not None else "",
             )
 
@@ -67,6 +74,7 @@ def search(
     *,
     require_solution: bool,
     objective_units_per_dkk_year: int | None = None,
+    on_progress: ProgressReporter | None = None,
 ) -> tuple[cp_model.CpSolver, cp_model.CpSolverStatus]:
     solver = cp_model.CpSolver()
     solver.parameters.num_search_workers = int(os.getenv("OPTIMIZER_SOLVER_THREADS", "2"))
@@ -79,7 +87,7 @@ def search(
     if require_solution:
         seconds = solver_time_limit(seconds)
         if objective_units_per_dkk_year is not None:
-            progress = _SearchProgress(objective_units_per_dkk_year)
+            progress = _SearchProgress(objective_units_per_dkk_year, on_progress)
     solver.parameters.max_time_in_seconds = seconds
     status = solver.solve(model, progress)
     if progress is not None:

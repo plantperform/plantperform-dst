@@ -104,7 +104,7 @@ export const OptimizationRunsProvider = ({
               ),
       }
       if (result.status === 'queued' || result.status === 'in_progress') {
-        putRun({ ...base, status: 'running', phase: result.status })
+        putRun({ ...base, status: 'running', phase: result.status, progress: result.progress })
       } else if (result.status === 'outdated') {
         putRun({ ...base, status: 'outdated' })
       } else if (result.status === 'failed' || result.status === 'infeasible') {

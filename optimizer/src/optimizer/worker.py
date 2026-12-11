@@ -5,6 +5,8 @@ import time
 from contextlib import contextmanager
 from datetime import UTC, datetime
 
+from sqlalchemy.exc import SQLAlchemyError
+
 from app.data import optimization_store
 from app.domain.optimization import (
     EXECUTION_TIMEOUT_SECONDS,
@@ -97,6 +99,16 @@ def execute(
         logger.info("optimizer_skipped simulation_id=%s run_id=%s", simulation_id, run_id)
         return ExecutionResult(DeliveryOutcome.ACK)
     row, farm_id, token = claimed
+
+    def report_progress(progress):
+        try:
+            optimization_store.report_progress(
+                simulation_id, run_id, token, row["input_revision"], progress
+            )
+        except SQLAlchemyError:
+            # A missed progress update must not discard a feasible solution.
+            logger.exception("optimizer_progress_write_failed run_id=%s", run_id)
+
     if on_claim is not None:
         on_claim(simulation_id, run_id, token, row["input_revision"])
     deadline_token = remaining_time.set(context.get_remaining_time_in_millis)
@@ -147,10 +159,16 @@ def execute(
                         snapshot=snapshot,
                         quota_trades=tuple(request.quota_trades),
                         hint=hint,
+                        on_progress=report_progress,
                     )
                 else:
                     solved = run_optimization(
-                        *args, excluded, row["requested_by"], snapshot=snapshot, hint=hint
+                        *args,
+                        excluded,
+                        row["requested_by"],
+                        snapshot=snapshot,
+                        hint=hint,
+                        on_progress=report_progress,
                     )
             check_deadline()
             with _timed_phase(

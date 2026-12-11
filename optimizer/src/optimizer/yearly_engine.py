@@ -13,7 +13,7 @@ from collections.abc import Mapping
 
 from ortools.sat.python import cp_model
 
-from app.domain.optimization import NUM_YEARS
+from app.domain.optimization import NUM_YEARS, OptimizationProgress
 from app.services.scenario.candidate_evaluator import START_CALENDAR_YEAR
 from optimizer.crop_area import add_crop_area_limits
 from optimizer.deadline import OptimizationDeadlineError, solver_time_limit
@@ -29,7 +29,13 @@ from optimizer.models import (
 from optimizer.models import (
     scale as _scale,
 )
-from optimizer.search import OptimizationUnknownError, optimality_gap_pct, search, set_rotation_hint
+from optimizer.search import (
+    OptimizationUnknownError,
+    ProgressReporter,
+    optimality_gap_pct,
+    search,
+    set_rotation_hint,
+)
 
 logger = logging.getLogger(__name__)
 # A cap variable's domain when its opland has no cap in a solve. Far above any
@@ -108,6 +114,7 @@ def solve_yearly(
     *,
     model: cp_model.CpModel | None = None,
     require_solution: bool = False,
+    on_progress: ProgressReporter | None = None,
 ) -> YearlyOptimizationOutput:
     """Solve "Års-optimering".
 
@@ -141,6 +148,7 @@ def solve_yearly(
         input.relative_gap_limit,
         require_solution=require_solution,
         feed_hint=allocation,
+        on_progress=on_progress,
     )
 
 
@@ -418,6 +426,7 @@ class YearlyModel:
         *,
         require_solution: bool = False,
         feed_hint: Mapping[str, str] | None = None,
+        on_progress: ProgressReporter | None = None,
     ) -> YearlyOptimizationOutput:
         input = self.input
         self._set_caps(caps)
@@ -448,6 +457,12 @@ class YearlyModel:
             set_rotation_hint(self.model, self.choice_vars, hint)
         else:
             # Include trade amounts and caps: this is a complete feasible hint.
+            if on_progress is not None:
+                on_progress(
+                    OptimizationProgress(
+                        net_db2_dkk_per_year=verified.value(self.net_db2) / (SCALE * NUM_YEARS)
+                    )
+                )
             self.model.clear_hints()
             values = verified.response_proto.solution
             self.model.proto.solution_hint.vars.extend(range(len(values)))
@@ -459,6 +474,7 @@ class YearlyModel:
                 relative_gap_limit,
                 require_solution=require_solution,
                 objective_units_per_dkk_year=SCALE * NUM_YEARS,
+                on_progress=on_progress,
             )
         except (OptimizationUnknownError, OptimizationDeadlineError):
             if verified is None:

@@ -357,14 +357,18 @@ class WholeFarmFeedTests(unittest.TestCase):
             self.assertFalse(model.has_objective())
             return search(model, seconds, gap, **kwargs)
 
+        progress = []
         with patch("optimizer.yearly_engine.search", side_effect=time_out_on_profit) as searches:
-            result = solve_yearly(self.farm, require_solution=True)
+            result = solve_yearly(self.farm, require_solution=True, on_progress=progress.append)
         self.assertEqual(searches.call_count, 2)
         self.assertEqual(result.status, "FEASIBLE")
         self.assertEqual(len(result.assignments), 2)
         self.assertGreaterEqual(result.total_fen, 75_000)
         self.assertIsNone(result.optimality_gap_pct)
         self.assertIsNone(result.db2_upper_bound)
+        self.assertEqual(len(progress), 1)
+        self.assertEqual(progress[0].net_db2_dkk_per_year, result.total_db2)
+        self.assertIsNone(progress[0].optimality_gap_pct)
 
     def test_previous_rotations_are_verified_before_computing_a_feed_allocation(self):
         with patch("optimizer.yearly_engine.fractional_feed_hint") as lp:

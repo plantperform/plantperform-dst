@@ -14,7 +14,7 @@ from optimizer.models import (
     OptimizationInput,
     OptimizationOutput,
 )
-from optimizer.search import optimality_gap_pct, search, set_rotation_hint
+from optimizer.search import ProgressReporter, optimality_gap_pct, search, set_rotation_hint
 
 SCALE = 1000
 logger = logging.getLogger(__name__)
@@ -35,6 +35,7 @@ def solve(
     model: cp_model.CpModel | None = None,
     require_solution: bool = False,
     hint: Mapping[str, str] | None = None,
+    on_progress: ProgressReporter | None = None,
 ) -> OptimizationOutput:
     started = time.monotonic()
     if model is None:
@@ -140,6 +141,7 @@ def solve(
         RELATIVE_GAP_LIMIT,
         require_solution=require_solution,
         objective_units_per_dkk_year=SCALE,
+        on_progress=on_progress,
     )
 
     if status == cp_model.OPTIMAL:
