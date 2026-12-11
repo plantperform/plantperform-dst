@@ -714,7 +714,7 @@ const FarmDetail = () => {
         <>
           <NewScenarioPanel
             farmId={loadedFarm.id}
-            fields={fields}
+            fields={newSimulationSource ? activeFields : fields}
             source={newSimulationSource}
             initialRotations={newSimulationRotations}
             open={newSimulationOpen}
