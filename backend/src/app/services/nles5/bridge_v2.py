@@ -73,42 +73,41 @@ _LANGVARIG_FORFRUGT_KODER: frozenset[int] = frozenset({
 })
 
 # This afgrødekode's own M -> the M to use instead when the forfrugt is one of
-# _LANGVARIG_FORFRUGT_KODER (same source ark as above). MP has no per-afgrøde
-# variant: every afgrøde with an MP override always overrides to MP4 (see
-# _resolve_mp), so no equivalent dict is needed for MP. Kartofler 149-156 and
-# 225 Vårrug, helsæd follow Afgrødetabel 14-10-2026 (Prod vers 2): M12 after
-# græs, as for the other spring crops. The supplerende høring of October 2026
-# had struck the potatoes' exception; the Prod vers 2 table has it again.
+# _LANGVARIG_FORFRUGT_KODER (BEK 1231 af 03/12/2026, bilag 2, tabel 4's "efter
+# græs" column). MP has no per-afgrøde variant: every afgrøde with an MP
+# override always overrides to MP4 (see _resolve_mp), so no equivalent dict is
+# needed for MP. The final bekendtgørelse gives kartofler 149-156 M7 with no
+# exception after græs (Prod vers 2 had M2/M12), adds M10 for 70-72 vårkorn,
+# efterårssået, and drops the exception for 214, 583 and 921. The vegetable
+# codes (402-544) keep their M11 although tabel 4 no longer lists them
+# (agreed with Anders, October 2026: no codes are removed).
 _FORFRUGT_M_OVERRIDE: dict[int, int] = {
     1: 12, 2: 12, 3: 12, 4: 12, 5: 11, 6: 12, 8: 12, 9: 10, 10: 10, 11: 10,
     13: 10, 14: 10, 15: 10, 16: 10, 17: 10, 19: 11, 24: 11, 40: 12, 41: 12,
-    52: 12, 53: 12, 55: 12, 56: 12, 57: 10, 58: 11, 122: 12, 123: 12, 124: 12,
-    149: 12, 150: 12, 151: 12, 152: 12, 154: 12, 155: 12, 156: 12,
-    157: 11, 210: 12, 211: 12, 212: 12, 213: 12, 214: 12, 216: 11, 218: 11, 220: 10,
-    221: 10, 222: 10, 223: 10, 224: 10, 225: 12, 230: 12, 235: 10, 402: 11, 403: 11,
-    404: 11, 409: 11, 410: 11, 420: 11, 422: 11, 423: 11, 425: 11, 428: 11,
-    430: 11, 431: 11, 432: 11, 434: 11, 450: 11, 497: 11, 502: 11, 540: 11,
-    541: 11, 542: 11, 543: 11, 544: 11, 579: 12, 583: 12, 650: 12, 651: 12,
-    652: 12, 653: 12, 654: 12, 655: 12, 661: 12, 668: 12, 701: 12, 702: 12,
-    703: 12, 704: 12, 705: 12, 706: 10, 707: 10, 708: 10, 709: 10, 710: 10,
-    711: 10, 921: 12,
+    52: 12, 53: 12, 55: 12, 56: 12, 57: 10, 58: 11, 70: 10, 71: 10, 72: 10,
+    122: 12, 123: 12, 124: 12, 157: 11, 210: 12, 211: 12, 212: 12, 213: 12,
+    216: 11, 218: 11, 220: 10, 221: 10, 222: 10, 223: 10, 224: 10, 225: 12,
+    230: 12, 235: 10, 402: 11, 403: 11, 404: 11, 409: 11, 410: 11, 420: 11,
+    422: 11, 423: 11, 425: 11, 428: 11, 430: 11, 431: 11, 432: 11, 434: 11,
+    450: 11, 497: 11, 502: 11, 540: 11, 541: 11, 542: 11, 543: 11, 544: 11,
+    579: 12, 650: 12, 651: 12, 652: 12, 653: 12, 654: 12, 655: 12, 661: 12,
+    668: 12, 701: 12, 702: 12, 703: 12, 704: 12, 705: 12, 706: 10, 707: 10,
+    708: 10, 709: 10, 710: 10, 711: 10,
 }
 
 # Afgrødekoder where the MP4 override (see _resolve_mp) actually applies.
 # Unlike M, MP4 is NOT universal across every afgrøde whenever the forfrugt is
-# in _LANGVARIG_FORFRUGT_KODER - only these codes are eligible (source:
-# Afgrødetabel2027_14_10_2026_Prod_vers_2.xlsx, column "Udv.kat. Forfrugt Undt.
-# (MP)" - codes with a value there, always MP4 in practice). 127 Lucernefrø is
-# eligible: Prod vers 2 has it, the supplerende høring of October 2026 did not.
-# 328 is no longer in the table but stays so a crop history that reports it
-# keeps resolving as before.
+# in _LANGVARIG_FORFRUGT_KODER - only these codes are eligible (source: BEK
+# 1231 af 03/12/2026, bilag 2, tabel 11's "efter græs" column - codes with a
+# value there, always MP4 in practice). The final bekendtgørelse has no MP4 for
+# 127 Lucernefrø or for brak (324, 328, 342), which Prod vers 2 still had.
 _MP4_BERETTIGET_KODER: frozenset[int] = frozenset({
     1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15, 16, 17, 18, 19, 21, 22,
     23, 24, 25, 26, 27, 30, 31, 32, 35, 36, 40, 41, 42, 51, 52, 53, 54, 55,
-    56, 57, 58, 70, 71, 72, 120, 121, 122, 123, 124, 125, 127, 149, 150,
-    151, 152, 154, 155, 156, 157, 160, 161, 162, 182, 210, 211, 212, 213,
-    214, 215, 216, 217, 218, 220, 221, 222, 223, 224, 225, 230, 234, 235,
-    280, 281, 282, 283, 310, 324, 328, 342, 400, 401, 402, 403, 404, 405,
+    56, 57, 58, 70, 71, 72, 120, 121, 122, 123, 124, 125, 149, 150, 151,
+    152, 154, 155, 156, 157, 160, 161, 162, 182, 210, 211, 212, 213, 214,
+    215, 216, 217, 218, 220, 221, 222, 223, 224, 225, 230, 234, 235, 280,
+    281, 282, 283, 310, 400, 401, 402, 403, 404, 405,
     406, 407, 408, 409, 410, 411, 412, 413, 415, 416, 417, 418, 420, 421,
     422, 423, 424, 425, 426, 427, 428, 429, 430, 431, 432, 434, 435, 440,
     448, 449, 450, 497, 501, 502, 510, 512, 513, 540, 541, 542, 543, 544,
@@ -144,7 +143,7 @@ _UDL_W_MAPPING: dict[int, int | None] = {
     9682: None, # Mellemafgrøde
     9683: None, # "Tidlig såning"
     9684: None, # "Mellemafgrøde e. frøgræs"
-    970: 5,     # "Øvrige udlæg og efterafgrøder"
+    970: 4,     # "Øvrige udlæg og efterafgrøder" (BEK 1231, tabel 6: W4)
     2000: 4,    # "Udlæg til frø"
     # 921 "Bar jord" is the real afgrødekode the source data now uses for what
     # used to be the pseudo-code 3000 "Jordbearbejdning efterår" (converted in
@@ -174,11 +173,10 @@ _UDL_WP_MAPPING: dict[int, int | None] = {
     970: 4,     # "Øvrige udlæg og efterafgrøder" -> WP4
     2000: 5,    # "Udlæg til frø" -> WP5 (Frøgræs og brak)
     # 921 "Bar jord" replaces the old pseudo-code 3000 in the source data (see
-    # _UDL_W_MAPPING above); WP has no separate "autumn cultivation" category
-    # distinct from plain bare soil (DCA rapport nr. 163's WP2 definition
-    # already covers "no information on soil cultivation"), so this maps to
-    # WP2 either way.
-    921: 2,
+    # _UDL_W_MAPPING above). BEK 1231 af 03/12/2026, bilag 2, tabel 9 lists
+    # 921 under WP5 (Frøgræs og brak) although tabel 8 defines WP2 as bar jord;
+    # the table is followed (decided 2026-12-11) and the master sheet agrees.
+    921: 5,
     0: None,    # Explicitly no udlæg
 }
 
@@ -253,8 +251,8 @@ def _resolve_w(
        the græs is assumed to stand through the winter (agreed with Anders
        2026-10-09), so it keeps its fixed W uden ompløjning in step 3.
     3. The afgrøde's fixed W (table 6). It beats any vinterplantedække after
-       the afgrøde, so e.g. kartofler and majs keep W3 before vintersæd and
-       with an efterafgrøde.
+       the afgrøde, so e.g. majs keeps W3 and kartofler W6 before vintersæd
+       and with an efterafgrøde.
     4. A sekundær afgrøde (udlæg or efterafgrøde) on this position: its table 7
        W, or _UDL_W_MAPPING for the lookup's own markers. Mellemafgrøde and
        frøgræs continuing after harvest give none.
