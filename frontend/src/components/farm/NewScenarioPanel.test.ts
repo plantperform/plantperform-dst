@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type {
   FieldRecord,
+  RotationCandidateOption,
   RotationCategoryOption,
   Simulation,
 } from '@/api/types'
@@ -29,6 +30,7 @@ const queries = vi.hoisted(() => ({
   },
   create: vi.fn(),
   update: vi.fn(),
+  rotationOptions: [] as RotationCandidateOption[],
   startRun: vi.fn<StartOptimizationRun>(() => 'new-run'),
   farm: {
     data: [] as FieldRecord[],
@@ -74,6 +76,7 @@ vi.mock('@/api/hooks', () => ({
   useRotationCandidateOptions: () => queries.reference,
   useCropsInRotations: () => ({
     crops: [],
+    options: queries.rotationOptions,
     error: undefined,
     isLoading: false,
     retry: vi.fn(),
@@ -174,7 +177,14 @@ vi.mock('@/components/ui/step-dialog', () => ({
     ),
 }))
 
-const savedField = { id: 'saved-field', areaHa: 2 } as FieldRecord
+const savedField = {
+  id: 'saved-field',
+  name: '1-0',
+  areaHa: 2,
+  rotationId: null,
+  allowedRotationIds: [],
+  cropRotation: [],
+} as unknown as FieldRecord
 const source: Simulation = {
   id: 'sim',
   farmId: 'farm',
@@ -322,6 +332,7 @@ describe('simulation wizard steps', () => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
     vi.clearAllMocks()
     queries.categories.data = WHEAT_CATEGORIES
+    queries.rotationOptions = []
     queries.farm.isLoading = false
     queries.farm.data = [field]
     queries.farm.error = undefined
@@ -418,7 +429,7 @@ describe('simulation wizard steps', () => {
       (input) => (input as HTMLInputElement).checked,
     )
 
-  it('renders nine steps and the explanatory quota choice in Grundlag', async () => {
+  it('renders ten steps and the explanatory quota choice in Grundlag', async () => {
     await mount()
     expect(SIMULATION_FORM_STEPS.map((step) => step.label)).toEqual([
       'Grundlag',
@@ -428,6 +439,7 @@ describe('simulation wizard steps', () => {
       'Dyrkningspraksis',
       'Vanding',
       'Grænser',
+      'Markbegrænsninger',
       'Kvotehandel',
       'Bekræft',
     ])
@@ -499,6 +511,8 @@ describe('simulation wizard steps', () => {
     expect(container.textContent).not.toContain(
       'Min. foderenheder er større end maks.',
     )
+    await click('Næste')
+    expect(currentStep()).toBe('Markbegrænsninger')
     await click('Næste')
     expect(currentStep()).toBe('Kvotehandel')
     await click('Næste')
@@ -694,7 +708,7 @@ describe('simulation wizard steps', () => {
     expect(currentStep()).toBe('Vanding')
   })
 
-  it('creates a new simulation through all nine steps', async () => {
+  it('creates a new simulation through all ten steps', async () => {
     await mount(null)
     await change('Simuleringens navn', 'Ny simulering')
     await click('Næste')
@@ -715,6 +729,8 @@ describe('simulation wizard steps', () => {
     await click('Næste')
     expect(currentStep()).toBe('Grænser')
     await click('Næste')
+    expect(currentStep()).toBe('Markbegrænsninger')
+    await click('Næste')
     expect(currentStep()).toBe('Kvotehandel')
     await click('Næste')
     expect(currentStep()).toBe('Bekræft')
@@ -734,6 +750,47 @@ describe('simulation wizard steps', () => {
     ).toEqual([])
   })
 
+  it('saves the sædskifter a field may get, chosen under Markbegrænsninger', async () => {
+    queries.rotationOptions = [
+      {
+        ref: { rotationVariant: '1', variant: '1', nNormPct: '100' },
+        activeLen: 1,
+        cropSequence: ['Hvede'],
+      },
+    ]
+    await mount()
+    await click('Markbegrænsninger')
+    expect(container.textContent).toContain(
+      'Ingen marker har begrænsninger endnu.',
+    )
+    const fieldBox = container.querySelector('ul[aria-label="Marker"] input')
+    await act(async () => (fieldBox as HTMLInputElement).click())
+    expect(container.textContent).toContain('1 mark valgt')
+    await click('Vælg tilladte sædskifter')
+    const dialog = document.querySelector('[role="dialog"]')!
+    const rotationBox = dialog.querySelector(
+      'ul[aria-label="Sædskifter"] input',
+    )
+    await act(async () => (rotationBox as HTMLInputElement).click())
+    const save = [...dialog.querySelectorAll('button')].find(
+      (button) => button.textContent === 'Gem',
+    )
+    await act(async () => save!.click())
+    expect(container.textContent).toContain('Tilladte sædskifter:')
+    await click('Bekræft')
+    expect(container.textContent).toContain('1 mark har begrænsninger')
+    await click('Gem')
+    expect(
+      queries.update.mock.calls[0][2].optimizationSettings.fieldCropRules,
+    ).toEqual({
+      'saved-field': {
+        mode: 'blacklist',
+        cropCodes: [],
+        allowedRotationVariants: ['1'],
+      },
+    })
+  })
+
   it('starts a new draft once a simulation is created', async () => {
     queries.create.mockResolvedValueOnce({
       ...source,
@@ -747,7 +804,7 @@ describe('simulation wizard steps', () => {
     await check('Afgrøder', 'Hvede')
     await click('Næste')
     await click('Vælg alle')
-    for (let step = 0; step < 6; step += 1) await click('Næste')
+    for (let step = 0; step < 7; step += 1) await click('Næste')
     await click('Gem')
     expect(onOpenChange).toHaveBeenCalledWith(false)
 

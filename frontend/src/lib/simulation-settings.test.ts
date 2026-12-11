@@ -56,6 +56,18 @@ describe('saved optimization settings', () => {
     expect(optimizationSettingsError(legacy)).toBeNull()
   })
 
+  it('sends a removed rule for small fields, so saving clears it', () => {
+    expect(
+      optimizationSettingsInput({
+        ...DEFAULT_OPTIMIZATION_SETTINGS,
+        smallFieldRule: null,
+      }),
+    ).toHaveProperty('smallFieldRule', null)
+    expect(
+      optimizationSettingsInput(DEFAULT_OPTIMIZATION_SETTINGS),
+    ).not.toHaveProperty('smallFieldRule')
+  })
+
   it('checks feed, emissions and crop bounds before advancing from limits', () => {
     for (const minFeedUnits of [NaN, Infinity, -1]) {
       expect(

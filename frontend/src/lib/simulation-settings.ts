@@ -52,6 +52,12 @@ export const optimizationSettingsInput = (
   db2SwingPct: settings.db2SwingPct,
   // Settings saved before kvotehandel have none.
   quotaTrades: settings.quotaTrades ?? [],
+  ...(settings.fieldCropRules
+    ? { fieldCropRules: settings.fieldCropRules }
+    : {}),
+  ...(settings.smallFieldRule !== undefined
+    ? { smallFieldRule: settings.smallFieldRule }
+    : {}),
 })
 
 export function simulationLimitsError(

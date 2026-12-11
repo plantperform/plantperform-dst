@@ -15,6 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import lru_cache
 
+from app.domain.optimization import FieldCropRule
 from app.domain.rotation_candidate import (
     RotationCandidateEvaluation,
     RotationCandidateRef,
@@ -566,6 +567,8 @@ def evaluate_with_overrides(
     economics_key: str = "",
     autumn_plan: AutumnPlan = (),
     oeko_n_loft: int = OEKO_N_LOFT_BASIS,
+    crop_rule: FieldCropRule | None = None,
+    excluded_crop_codes: frozenset[int] = frozenset(),
 ) -> RotationCandidateEvaluation | None:
     """Evaluate a candidate after applying manual changes to the library result.
 
@@ -599,6 +602,11 @@ def evaluate_with_overrides(
         if override.udlaeg_set:
             udlaeg_seq[override.position] = override.udlaeg_kode
             udlaeg_navn_seq[override.position] = override.udlaeg_navn
+
+    if excluded_crop_codes and not excluded_crop_codes.isdisjoint(afgrode_seq[:active_len]):
+        return None
+    if crop_rule and not crop_rule.allows(afgrode_seq[:active_len], base_ref.saedskiftevariant):
+        return None
 
     if overrides or start_year != 1:
         suffix_parts = []

@@ -1,6 +1,7 @@
 """Transient candidates. Only selected evaluations cross the persistence boundary."""
 
 from dataclasses import dataclass
+from functools import cache
 
 from app.data import repository, simulation_store
 from app.data.optimizer_inputs import optimizer_input, parse_optimizer_input, with_udnyttet_n
@@ -61,7 +62,7 @@ def compact_candidates(simulation, full):
 
 
 @with_simulation_rotations
-def prepare(simulation, fields, setup_fields, contexts):
+def prepare(simulation, fields, setup_fields, contexts, *, yearly=False):
     simulation.constraints = simulation_store.merge_constraints(
         OptimizationConstraints(),
         simulation.constraints,
@@ -74,22 +75,53 @@ def prepare(simulation, fields, setup_fields, contexts):
             "n_norm_procenter": simulation.rotation_n_norm_procenter,
         }
     )
-    prepared = candidate_evaluator.prepare_candidates(
-        request.saedskiftevarianter,
-        request.n_norm_procenter,
-        request.tidlig_saaning,
-        request.mellemafgrode,
-    )
+    excluded = frozenset(simulation.optimization_settings.excluded_afgrodekoder)
+
+    @cache
+    def candidates_for(saedskiftevarianter):
+        return tuple(
+            item
+            for item in candidate_evaluator.prepare_candidates(
+                saedskiftevarianter,
+                request.n_norm_procenter,
+                request.tidlig_saaning,
+                request.mellemafgrode,
+            )
+            if excluded.isdisjoint(position[0] for position in item.rotation[:item.active_len])
+        )
+
+    prepared = candidates_for(tuple(request.saedskiftevarianter))
+
+    @cache
+    def eligible_rotations(rule):
+        if rule is None:
+            return prepared
+        listed = (
+            prepared
+            if rule.saedskiftevarianter is None
+            else candidates_for(
+                tuple(v for v in request.saedskiftevarianter if v in rule.saedskiftevarianter)
+            )
+        )
+        return tuple(
+            item for item in listed
+            if rule.allows(
+                (position[0] for position in item.rotation[:item.active_len]),
+                item.ref.saedskiftevariant,
+            )
+        )
+
     rows, computed_fields, computed_setups = [], [], {}
     conflicts = []
     for field in fields:
         check_deadline()
         registry = repository.saved_registry_context(contexts.get(field.id))
+        rule = simulation.optimization_settings.crop_rule_for(field)
         setup, full = repository.prepare_simulation_field(
             field,
             registry,
             request,
-            prepared=prepared,
+            prepared=eligible_rotations(rule),
             economics_key=simulation.economics_snapshot.overrides.cache_key(),
         )
         previous = setup_fields.get(field.id, {})
@@ -114,6 +146,11 @@ def prepare(simulation, fields, setup_fields, contexts):
                     source,
                     old.overrides,
                     start_year=old.start_year,
+                    crop_rule=(
+                        None
+                        if yearly and old.overrides and not field.allowed_rotation_ids
+                        else rule
+                    ),
                     **args,
                 )
             except RotationDefinitionError:
@@ -123,6 +160,9 @@ def prepare(simulation, fields, setup_fields, contexts):
             if updated is not None:
                 setup[key] = updated.model_dump(mode="json")
                 full = simulation_store.merge_candidates(full, setup[key])
+            elif rule and key == "manual_candidate":
+                # Keep the edit for a later run if the restriction is removed.
+                setup[key] = value
         if field.allowed_rotation_ids:
             selected = next(
                 (c for c in full.candidates if c.ref.to_id() == field.rotation_id), None
@@ -142,6 +182,10 @@ def prepare(simulation, fields, setup_fields, contexts):
                     "rotation_id": selected.ref.to_id(),
                     **repository._candidate_figures(field, selected),
                 }
+        elif rule and not full.candidates:
+            raise OptimizationInfeasibleError(
+                f"Marken {field.name} har ingen sædskifter, som markens begrænsninger tillader."
+            )
         # Old valuations and winners are historical outputs, never new alternatives.
         setup.pop("economics_candidate", None)
         setup.pop("economics_pick", None)

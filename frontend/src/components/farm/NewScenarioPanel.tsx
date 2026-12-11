@@ -40,15 +40,18 @@ import {
 import { syncYearlyNLoadCaps } from '@/components/farm/catchment-options'
 import type {
   CropCodeOption,
+  FieldCropRules,
   FieldRecord,
   FertiliserSettings,
   RotationCategoryOption,
+  RotationGroupSnapshot,
   Simulation,
 } from '@/api/types'
 import { GlossaryInfo } from '@/components/GlossaryInfo'
 import { useEconomicsProfiles } from '@/components/farm/economics-profiles-state'
 import { ConfirmDialog } from '@/components/farm/ConfirmDialog'
 import { CropChoicePicker } from '@/components/farm/CropChoicePicker'
+import { FieldRestrictionsStep } from '@/components/farm/FieldRestrictionsStep'
 import { LoadingSkeleton } from '@/components/farm/LoadingSkeleton'
 import { RotationPicker } from '@/components/farm/RotationPicker'
 import { SimulationSummary } from '@/components/farm/SimulationSummary'
@@ -90,6 +93,7 @@ import {
   organicFertiliserChoice,
   selectableRotationCategories,
   selectableRotationVariants,
+  selectedRotations,
   simulationFormSchema,
   simulationToFormValues,
   stepFields,
@@ -109,6 +113,11 @@ import {
   updateOrRecreate,
   type CreationRequestIdentity,
 } from '@/lib/simulation-creation'
+import {
+  effectiveRules,
+  restrictionsError,
+  rotationCropsOf,
+} from '@/lib/field-crop-rules'
 import { rotationErrorMessage } from '@/lib/own-rotations'
 import { cn } from '@/lib/utils'
 
@@ -127,10 +136,13 @@ const NO_ROTATION_VARIANTS: string[] = []
 
 const LAST_STEP_INDEX = SIMULATION_FORM_STEPS.length - 1
 const LIMITS_STEP_INDEX = stepIndexOf('limits')
+const FIELD_RESTRICTIONS_STEP_INDEX = stepIndexOf('fieldRestrictions')
 const QUOTA_TRADE_STEP_INDEX = stepIndexOf('quotaTrade')
 
 const NO_CATEGORIES: RotationCategoryOption[] = []
 const NO_CROP_CODES: CropCodeOption[] = []
+const NO_FIELD_RULES: FieldCropRules = {}
+const NO_OWN_GROUPS: Record<string, RotationGroupSnapshot> = {}
 
 const FERTILISER_FIELDS: (keyof SimulationFormValues)[] = [
   'fertiliserChoice',
@@ -396,6 +408,26 @@ export const NewScenarioPanel = ({
     values.rotationVariants,
     values.nNormPercentages,
   )
+  const fieldRules = optimizationSettings.fieldCropRules ?? NO_FIELD_RULES
+  const restrictionRotations = rotationCropsOf(
+    rotationCrops.options,
+    cropCodes,
+    NO_OWN_GROUPS,
+  )
+  const fieldRestrictionsError =
+    rotationCrops.isLoading || rotationCrops.error
+      ? null
+      : restrictionsError(
+          effectiveFields,
+          effectiveRules(
+            effectiveFields,
+            fieldRules,
+            optimizationSettings.smallFieldRule,
+            cropCodes,
+          ),
+          restrictionRotations,
+          optimizationSettings.excludedCropCodes,
+        )
   const irrigationCrops = irrigatedCropOptions(
     rotationCrops.crops,
     cropCodes,
@@ -440,6 +472,9 @@ export const NewScenarioPanel = ({
     if (index === QUOTA_TRADE_STEP_INDEX) {
       setQuotaTradeTouched(true)
       return quotaTradeStepError === null
+    }
+    if (index === FIELD_RESTRICTIONS_STEP_INDEX) {
+      return fieldRestrictionsError === null
     }
     const names = stepFields(index)
     if (names.length === 0) return true
@@ -654,9 +689,11 @@ export const NewScenarioPanel = ({
         : (
               index === LIMITS_STEP_INDEX
                 ? limitsError === null
-                : index === QUOTA_TRADE_STEP_INDEX
-                  ? quotaTradeStepError === null
-                  : isStepValid(index, values)
+                : index === FIELD_RESTRICTIONS_STEP_INDEX
+                  ? fieldRestrictionsError === null
+                  : index === QUOTA_TRADE_STEP_INDEX
+                    ? quotaTradeStepError === null
+                    : isStepValid(index, values)
             )
           ? 'complete'
           : 'invalid',
@@ -702,6 +739,7 @@ export const NewScenarioPanel = ({
         if (stepReachable(index)) void goToStep(index)
       }}
       locked={isCreating}
+      wide={stepId === 'fieldRestrictions'}
       footerMessage={footerMessage}
       secondaryAction={
         running ? (
@@ -1402,6 +1440,35 @@ export const NewScenarioPanel = ({
               }}
             />
           </div>
+        ) : null}
+        {!referenceBlocked && stepId === 'fieldRestrictions' ? (
+          <FieldRestrictionsStep
+            fields={effectiveFields}
+            rules={fieldRules}
+            smallFieldRule={optimizationSettings.smallFieldRule}
+            options={selectedRotations(categories, values.rotationVariants)}
+            rotations={restrictionRotations}
+            crops={cropCodes}
+            excludedCodes={optimizationSettings.excludedCropCodes}
+            loading={rotationCrops.isLoading}
+            loadError={Boolean(rotationCrops.error)}
+            onRetry={rotationCrops.retry}
+            error={fieldRestrictionsError}
+            onRulesChange={(next) => {
+              setOptimizationSettings((current) => ({
+                ...current,
+                fieldCropRules: next,
+              }))
+              setSettingsEdited(true)
+            }}
+            onSmallFieldRuleChange={(next) => {
+              setOptimizationSettings((current) => ({
+                ...current,
+                smallFieldRule: next,
+              }))
+              setSettingsEdited(true)
+            }}
+          />
         ) : null}
         {!referenceBlocked && stepId === 'quotaTrade' ? (
           <div className="space-y-4">

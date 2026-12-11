@@ -95,6 +95,7 @@ def apply_manual_rotation(
             economics_key=simulation.economics_snapshot.overrides.cache_key(),
             autumn_plan=godning.autumn_plan(),
             irrigated_crops=simulation.vanding.crops_for(field.imk_id, candidates_row.jbnr),
+            crop_rule=simulation.optimization_settings.crop_rule_for(field),
         )
     if candidate is None:
         return None

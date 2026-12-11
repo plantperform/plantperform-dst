@@ -12,6 +12,7 @@ import type {
   EvaluateRotationCandidatesInput,
   Farm,
   FarmView,
+  FieldCropRules,
   FieldRecord,
   FieldRotationCandidates,
   OptimizeSimulationInput,
@@ -22,9 +23,11 @@ import type {
   SimulationResult,
   RegistryField,
   OptimizationConstraints,
+  OptimizationSettings,
   RecomputeFieldRotationInput,
   RotationCandidateEvaluation,
   Simulation,
+  SmallFieldRule,
   UpdateFieldInput,
   UpdateSimulationInput,
   YearlyOptimizeSimulationInput,
@@ -155,6 +158,45 @@ export const updateSimulation = (
         : {}),
     },
   )
+
+const updateOptimizationSettings = async (
+  farmId: string,
+  simulationId: string,
+  settings: (current: Simulation) => Partial<OptimizationSettings>,
+) => {
+  const path = `/farms/${farmId}/simulations/${simulationId}`
+  const current = await fetcher<Simulation>(path)
+  const simulation = await patchJson<
+    Simulation,
+    {
+      expectedRevision: number
+      optimizationSettings: Partial<OptimizationSettings>
+    }
+  >(path, {
+    expectedRevision: current.revision,
+    optimizationSettings: settings(current),
+  })
+  notifySimulationChanged(farmId, simulationId)
+  return simulation
+}
+
+export const updateFieldCropRules = (
+  farmId: string,
+  simulationId: string,
+  update: (rules: FieldCropRules) => FieldCropRules,
+) =>
+  updateOptimizationSettings(farmId, simulationId, (current) => ({
+    fieldCropRules: update(current.optimizationSettings?.fieldCropRules ?? {}),
+  }))
+
+export const updateSmallFieldRule = (
+  farmId: string,
+  simulationId: string,
+  rule: SmallFieldRule | null,
+) =>
+  updateOptimizationSettings(farmId, simulationId, () => ({
+    smallFieldRule: rule,
+  }))
 
 export const retrySimulationCreation = (
   farmId: string,

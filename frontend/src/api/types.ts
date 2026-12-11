@@ -354,7 +354,19 @@ export type OptimizationSettings = {
   db2SwingPct: number | null
   // Kvotehandel; only the yearly optimization uses it.
   quotaTrades: QuotaTrade[]
+  fieldCropRules?: FieldCropRules
+  smallFieldRule?: SmallFieldRule | null
 }
+
+export type FieldCropRule = {
+  mode: 'blacklist' | 'whitelist'
+  cropCodes: number[]
+  allowedRotationVariants?: string[] | null
+}
+
+export type FieldCropRules = Record<string, FieldCropRule>
+
+export type SmallFieldRule = FieldCropRule & { areaBelowHa: number }
 
 // The prices of a kvotehandel, per kg N per year. The sell price is never
 // above the buy price.

@@ -1181,6 +1181,25 @@ class RotationDatabaseTests(unittest.TestCase):
             fields["field"]["fixed_candidate"]["years"][0]["autumn_allocated_kg_n_ha"], 40
         )
 
+    def test_preview_shows_a_crop_the_field_rule_forbids_but_saving_rejects_it(self):
+        simulation, ref = self.autumn_rotation()
+        with self.sessions.begin() as session:
+            data = session.execute(
+                select(setups.c.data).where(setups.c.id == simulation.id)
+            ).scalar_one()
+            data["optimization_settings"]["field_crop_rules"] = {
+                "field": {"mode": "blacklist", "afgrode_koder": [11]}
+            }
+            session.execute(update(setups).where(setups.c.id == simulation.id).values(data=data))
+        path = f"/api/v0/farms/farm/simulations/{simulation.id}/fields/field"
+        body = {"baseRef": ref.model_dump(mode="json", by_alias=True)}
+
+        preview = self.client.post(f"{path}/preview-rotation", json=body)
+        saved = self.client.post(f"{path}/apply-rotation", json=body)
+
+        self.assertEqual(preview.status_code, 200, preview.text)
+        self.assertEqual(saved.status_code, 422, saved.text)
+
     def test_preview_rejects_a_measure_not_allowed_by_the_group(self):
         source = store.create_group(definition(), EMAIL)
         simulation = self.select_group(source.id)

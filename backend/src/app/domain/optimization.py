@@ -1,11 +1,12 @@
 import math
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from typing import Literal
 from uuid import UUID
 
-from pydantic import Field, model_validator
+from pydantic import Field, PositiveInt, field_serializer, model_validator
 
 from app.domain.base import CamelModel
 from app.domain.economics import EconomicsSnapshot
@@ -56,6 +57,10 @@ class OptimizationLeaseActiveError(RuntimeError):
 
 class OptimizationAttemptsExhaustedError(OptimizationTerminalError):
     """An exhausted run must be dead-lettered without executing again."""
+
+
+class OptimizationInfeasibleError(Exception):
+    code = "INFEASIBLE"
 
 
 class OptimizeSimulationRequest(CamelModel):
@@ -125,9 +130,60 @@ def untradable_quota_reason(has_kvotegivende_marker: bool) -> str | None:
     return None
 
 
+class FieldCropRule(CamelModel, frozen=True):
+    """Eligibility of a whole rotation, based on the sædskifte and the main crops
+    in its active years. Without saedskiftevarianter, every sædskifte is allowed."""
+
+    mode: Literal["blacklist", "whitelist"]
+    afgrode_koder: frozenset[PositiveInt]
+    saedskiftevarianter: frozenset[str] | None = None
+
+    @field_serializer("afgrode_koder", "saedskiftevarianter", when_used="json")
+    def sorted_values(self, values: frozenset | None) -> list | None:
+        return None if values is None else sorted(values)
+
+    def allows(self, codes: Iterable[int | None], saedskiftevariant: str) -> bool:
+        if self.saedskiftevarianter is not None and (
+            saedskiftevariant not in self.saedskiftevarianter
+        ):
+            return False
+        if self.mode == "whitelist":
+            return self.afgrode_koder.issuperset(codes)
+        return self.afgrode_koder.isdisjoint(codes)
+
+
+class SmallFieldRule(FieldCropRule, frozen=True):
+    mode: Literal["blacklist"] = "blacklist"
+    area_below_ha: float = Field(gt=0, allow_inf_nan=False)
+
+    def combined_with(self, own: FieldCropRule | None) -> FieldCropRule:
+        own = own or FieldCropRule(mode="blacklist", afgrode_koder=frozenset())
+        if own.saedskiftevarianter is None:
+            variants = self.saedskiftevarianter
+        elif self.saedskiftevarianter is None:
+            variants = own.saedskiftevarianter
+        else:
+            variants = own.saedskiftevarianter & self.saedskiftevarianter
+        return FieldCropRule(
+            mode=own.mode,
+            afgrode_koder=(
+                own.afgrode_koder - self.afgrode_koder
+                if own.mode == "whitelist"
+                else own.afgrode_koder | self.afgrode_koder
+            ),
+            saedskiftevarianter=variants,
+        )
+
+
 class OptimizationSettings(CamelModel):
     kind: OptimizationKind = "optimize"
     excluded_afgrodekoder: list[int] = Field(default_factory=list)
+    field_crop_rules: dict[str, FieldCropRule] = Field(
+        default_factory=dict,
+        description="Rules keyed by farm field ID before field capture, simulation field ID after. "
+        "PATCH replaces this map when supplied; omit a field from it to clear its rule.",
+    )
+    small_field_rule: SmallFieldRule | None = None
     max_n_load_by_kystvandopland: list[KystvandoplandYearlyNLoadCaps] = Field(default_factory=list)
     db2_swing_pct: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     # Used by Års-optimering only.
@@ -148,6 +204,19 @@ class OptimizationSettings(CamelModel):
         if len(ids) != len(set(ids)):
             raise ValueError("Et kystvandopland kan kun have én kvotehandel")
         return self
+
+    def crop_rule_for(self, field: FieldRecord, *, permanent: bool = False) -> FieldCropRule | None:
+        own = self.field_crop_rules.get(field.id)
+        small = self.small_field_rule
+        if (
+            small is None
+            or permanent
+            or field.allowed_rotation_ids
+            or (field.rotation_id or "").startswith("permanent:")
+            or field.area_ha >= small.area_below_ha
+        ):
+            return own
+        return small.combined_with(own)
 
 
 class RotationAssignmentResponse(CamelModel):

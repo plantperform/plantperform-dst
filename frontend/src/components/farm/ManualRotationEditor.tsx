@@ -52,6 +52,11 @@ import {
 } from '@/lib/field-domain'
 import { cropGroupColor, cropGroupFor } from '@/lib/crop-groups'
 import { cropLabel, rotationYearLabel } from '@/lib/crop-label'
+import {
+  allowsCrop,
+  allowsRotationVariant,
+  effectiveRules,
+} from '@/lib/field-crop-rules'
 import { nNormLevelNote, nNormLevelOf } from '@/lib/n-norm-level'
 import {
   allowedUndersownAt,
@@ -431,6 +436,24 @@ export const ManualRotationEditor = ({
   }
 
   const years = preview ? preview.years.slice(0, preview.activeLen) : []
+  const cropRule = effectiveRules(
+    [field],
+    simulation.optimizationSettings?.fieldCropRules ?? {},
+    simulation.optimizationSettings?.smallFieldRule,
+    cropCodes,
+  )[field.id]
+  const isExcluded = (code: number) =>
+    cropRule !== undefined && !allowsCrop(cropRule, code)
+  const excludedCrops = [
+    ...new Set(
+      years
+        .filter((y) => isExcluded(y.year.cropCode))
+        .map((y) => cropLabel(y.year.cropCode, y.year.cropName)),
+    ),
+  ]
+  const rotationNotAllowed =
+    baseRef !== null &&
+    !allowsRotationVariant(cropRule, baseRef.rotationVariant)
   const nNormNote = nNormLevelNote(nNormLevelOf(years, null))
   const yearCovers = rotationCovers(
     years.map((y) => y.year),
@@ -697,6 +720,18 @@ export const ManualRotationEditor = ({
                     {previewError ? (
                       <p className="text-sm text-destructive">{previewError}</p>
                     ) : null}
+                    {excludedCrops.length > 0 ? (
+                      <p className="text-sm text-destructive">
+                        {excludedCrops.join(', ')} er udelukket på marken. Vælg
+                        en anden afgrøde i de røde år, før du gemmer.
+                      </p>
+                    ) : null}
+                    {rotationNotAllowed ? (
+                      <p className="text-sm text-destructive">
+                        Marken må ikke få dette sædskifte. Vælg et af de
+                        tilladte sædskifter, før du gemmer.
+                      </p>
+                    ) : null}
 
                     {years.length > 0 ? (
                       <div className="space-y-2">
@@ -743,6 +778,7 @@ export const ManualRotationEditor = ({
                               (o) => o.position === index,
                             )
                             const isActive = activeYearIndex === index
+                            const excluded = isExcluded(y.year.cropCode)
                             const cellWrap =
                               wrapCell && wrapCell.index === index
                                 ? wrapCell
@@ -751,9 +787,11 @@ export const ManualRotationEditor = ({
                               y.year.cropCode,
                               y.year.cropName,
                             )
-                            const cellTitle = cellWrap
-                              ? `Afgrøden rullede rundt fra ${cellWrap.fromYear}`
-                              : rotationYearLabel(y.year)
+                            const cellTitle = excluded
+                              ? `${cropLabel(y.year.cropCode, y.year.cropName)} er udelukket på marken`
+                              : cellWrap
+                                ? `Afgrøden rullede rundt fra ${cellWrap.fromYear}`
+                                : rotationYearLabel(y.year)
                             return (
                               <AppTooltip key={index} content={cellTitle}>
                                 <button
@@ -765,9 +803,11 @@ export const ManualRotationEditor = ({
                                   className={`relative flex flex-col items-start gap-1 overflow-hidden rounded-md border px-2 py-1.5 text-xs transition-colors ${
                                     isActive
                                       ? 'border-primary bg-primary text-primary-foreground'
-                                      : isOverridden
-                                        ? 'border-primary bg-primary/10'
-                                        : 'bg-background hover:bg-muted'
+                                      : excluded
+                                        ? 'border-destructive bg-destructive/10'
+                                        : isOverridden
+                                          ? 'border-primary bg-primary/10'
+                                          : 'bg-background hover:bg-muted'
                                   }`}
                                 >
                                   <span
@@ -956,7 +996,12 @@ export const ManualRotationEditor = ({
             <div className="flex items-center gap-3">
               <Button
                 onClick={() => void save()}
-                disabled={!preview || isLoadingCandidates}
+                disabled={
+                  !preview ||
+                  isLoadingCandidates ||
+                  excludedCrops.length > 0 ||
+                  rotationNotAllowed
+                }
                 loading={isSaving}
               >
                 {isSaving

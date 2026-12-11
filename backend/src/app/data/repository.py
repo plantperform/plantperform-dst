@@ -22,6 +22,7 @@ from app.domain.field import (
     FieldRecord,
 )
 from app.domain.membership import MembershipForbidden
+from app.domain.optimization import OptimizationInfeasibleError
 from app.domain.rotation_candidate import (
     RotationCandidateEvaluation,
     RotationCandidateRef,
@@ -518,7 +519,17 @@ def prepare_simulation_field(
         # ever include it. Auto-lock it to a candidate that keeps
         # growing that same afgrøde instead of leaving it with zero
         # candidates and failing "Optimér".
-        if is_permanent_afgrode(latest_crop_code):
+        permanent = is_permanent_afgrode(latest_crop_code)
+        rule = request.optimization_settings.crop_rule_for(copied_field, permanent=permanent)
+        if permanent and rule and not rule.allows([latest_crop_code], "permanent"):
+            # An explicit lock is checked against its actual (possibly edited)
+            # sequence in preparation. Otherwise this crop is the mark's only choice.
+            if not copied_field.allowed_rotation_ids:
+                raise OptimizationInfeasibleError(
+                    f"Marken {copied_field.name} har en permanent afgrøde, "
+                    "som markens begrænsninger ikke tillader."
+                )
+        elif permanent:
             permanent_candidate = generate_permanent_crop_candidate(
                 latest_crop_code,
                 jbnr,

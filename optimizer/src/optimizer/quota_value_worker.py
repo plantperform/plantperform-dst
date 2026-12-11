@@ -208,7 +208,7 @@ def build_opland_input(
     simulation.constraints = simulation.constraints.model_copy(
         update={"max_fields_with_new_rotation": None}
     )
-    snapshot = prepare(simulation, traded, setup_fields, contexts)
+    snapshot = prepare(simulation, traded, setup_fields, contexts, yearly=True)
     return build_yearly_input(
         farm_id,
         simulation_id,

@@ -336,6 +336,161 @@ class SimulationSettingsTests(DatabaseTests):
         self.assertEqual([f.id for f in first[1]], [f.id for f in second[1]])
         self.assertEqual(len(first[1]), 2)
 
+    def test_crop_rules_follow_field_ids_on_capture_retry_copy_and_removal(self):
+        from app.data import optimization_store
+
+        crop_rule = {"mode": "blacklist", "afgrodeKoder": [2]}
+        sim = self.create(optimization_settings={"fieldCropRules": {"farm-a": crop_rule}})
+        run = jobs.submit(
+            "farm", sim.id, EMAIL, "optimize",
+            OptimizeSimulationRequest(expected_revision=0, run_id=uuid4()),
+        )
+        _, _, token = optimization_store.claim(sim.id, run.run_id)
+        for _attempt in range(2):
+            snapshot, fields, _, _ = optimization_store.load_snapshot(sim.id, run.run_id, token, 0)
+            [target] = [f for f in fields if f.name == "farm-a"]
+            self.assertNotEqual(target.id, "farm-a")
+            self.assertEqual(set(snapshot.optimization_settings.field_crop_rules), {target.id})
+        optimization_store.finish(sim.id, run.run_id, token, 0, error={"code": "INFEASIBLE"})
+        copied = self.create(copy_from=sim.id)
+        [copied_id] = copied.optimization_settings.field_crop_rules
+        self.assertNotEqual(target.id, copied_id)
+        copied_field = repository.get_simulation_field("farm", copied.id, copied_id, EMAIL)
+        self.assertEqual(copied_field.name, "farm-a")
+        with self.assertRaisesRegex(ValueError, "Ukendte marker"):
+            settings.update_settings(
+                "farm", copied.id, UpdateSimulationRequest(
+                    expected_revision=copied.revision,
+                    optimization_settings={"fieldCropRules": {target.id: crop_rule}},
+                ), EMAIL,
+            )
+        simulation_store.remove_simulation_fields("farm", copied.id, [copied_id], EMAIL)
+        current = repository.get_simulation("farm", copied.id, EMAIL)
+        self.assertEqual(current.optimization_settings.field_crop_rules, {})
+
+    def test_patch_crop_rules_for_multiple_fields(self):
+        from fastapi.testclient import TestClient
+
+        from app.auth import AuthenticatedUser, current_user
+        from app.main import app
+
+        path = f"/api/v0/farms/farm/simulations/{self.create().id}"
+        rules = {
+            "farm-a": {"mode": "blacklist", "afgrodeKoder": [2]},
+            "farm-b": {"mode": "whitelist", "afgrodeKoder": [1, 3]},
+        }
+        with patch.dict(
+            app.dependency_overrides, {current_user: lambda: AuthenticatedUser(email=EMAIL)}
+        ):
+            client = TestClient(app)
+            for revision, expected in enumerate((rules, {"farm-b": rules["farm-b"]}, {})):
+                response = client.patch(path, json={
+                    "expectedRevision": revision,
+                    "optimizationSettings": {"fieldCropRules": expected},
+                })
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertEqual(response.json()["revision"], revision + 1)
+                saved = client.get(path).json()["optimizationSettings"]
+                self.assertEqual(
+                    saved["fieldCropRules"],
+                    {key: {**rule, "saedskiftevarianter": None} for key, rule in expected.items()},
+                )
+
+    def test_rules_of_removed_farm_fields_are_dropped_but_new_ids_must_exist(self):
+        rule = {"mode": "blacklist", "afgrodeKoder": [2]}
+        other = {"mode": "blacklist", "afgrodeKoder": [3]}
+        both = {"farm-a": rule, "farm-b": rule}
+        sim = self.create(optimization_settings={"fieldCropRules": both})
+        repository.detach_field("farm", "farm-b", EMAIL)
+
+        copied = self.create(copy_from=sim.id)
+        self.assertEqual(set(copied.optimization_settings.field_crop_rules), {"farm-a"})
+        with self.assertRaisesRegex(ValueError, "Ukendte marker"):
+            self.create(
+                copy_from=sim.id, optimization_settings={"fieldCropRules": {"farm-b": rule}}
+            )
+
+        def update(revision, rules):
+            return settings.update_settings(
+                "farm", sim.id, UpdateSimulationRequest(
+                    expected_revision=revision, optimization_settings={"fieldCropRules": rules},
+                ), EMAIL,
+            )
+
+        edited = update(sim.revision, {"farm-a": other, "farm-b": rule})
+        self.assertEqual(set(edited.optimization_settings.field_crop_rules), {"farm-a"})
+        with self.assertRaisesRegex(ValueError, "Ukendte marker"):
+            update(edited.revision, {"farm-a": other, "farm-c": rule})
+
+    def test_changing_a_crop_rule_rebuilds_the_crop_area_ranges(self):
+        from app.data import read_model_store
+
+        created = self.create()
+        self.optimize(created)
+        before = read_model_store.get_simulation_view("farm", created.id, EMAIL)
+        target = repository.list_simulation_fields("farm", created.id, EMAIL)[0]
+        codes = [value["afgrode_kode"] for value in before["data"]["crop_area_ranges"]]
+        settings.update_settings(
+            "farm", created.id, UpdateSimulationRequest(
+                expected_revision=before["simulation"].revision,
+                optimization_settings={
+                    "fieldCropRules": {target.id: {"mode": "blacklist", "afgrodeKoder": codes}}
+                },
+            ), EMAIL,
+        )
+        after = read_model_store.get_simulation_view("farm", created.id, EMAIL)
+        self.assertEqual(after["status"], "done")
+        self.assertEqual(
+            [(v["afgrode_kode"], v["max_average_ha"]) for v in after["data"]["crop_area_ranges"]],
+            [(1, 2.0)],
+        )
+
+    def test_changing_the_small_field_rule_rebuilds_the_crop_area_ranges(self):
+        from app.data import read_model_store
+
+        created = self.create()
+        self.optimize(created)
+        before = read_model_store.get_simulation_view("farm", created.id, EMAIL)
+        codes = [value["afgrode_kode"] for value in before["data"]["crop_area_ranges"]]
+        revision = before["simulation"].revision
+        for limit, expected in ((2, before["data"]["crop_area_ranges"]), (2.5, [])):
+            with self.subTest(limit=limit):
+                revision = settings.update_settings(
+                    "farm", created.id, UpdateSimulationRequest(
+                        expected_revision=revision,
+                        optimization_settings={
+                            "smallFieldRule": {"areaBelowHa": limit, "afgrodeKoder": codes}
+                        },
+                    ), EMAIL,
+                ).revision
+                after = read_model_store.get_simulation_view("farm", created.id, EMAIL)
+                self.assertEqual(after["status"], "done")
+                self.assertEqual(after["data"]["crop_area_ranges"], expected)
+
+    def test_copied_fields_keep_the_field_rules_and_the_small_field_rule(self):
+        source = self.create()
+        self.optimize(source)
+        [first, *_] = repository.list_simulation_fields("farm", source.id, EMAIL)
+        settings.update_settings(
+            "farm",
+            source.id,
+            UpdateSimulationRequest(
+                expected_revision=repository.get_simulation("farm", source.id, EMAIL).revision,
+                optimization_settings={
+                    "fieldCropRules": {first.id: {"mode": "blacklist", "afgrodeKoder": [2]}},
+                    "smallFieldRule": {"areaBelowHa": 2, "afgrodeKoder": [3]},
+                },
+            ),
+            EMAIL,
+        )
+        target = self.create()
+
+        ids = settings.copy_fields("farm", target.id, source.id, EMAIL)
+
+        copied = repository.get_simulation("farm", target.id, EMAIL).optimization_settings
+        self.assertEqual(list(copied.field_crop_rules), [ids[first.id]])
+        self.assertEqual(copied.small_field_rule.area_below_ha, 2)
+
     def test_economics_reprices_only_chosen_results_atomically(self):
         created = self.create()
         original = self.optimize(created)

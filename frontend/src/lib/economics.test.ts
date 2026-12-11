@@ -10,6 +10,7 @@ import {
   customisedBreakdownLine,
   dbDeltaBar,
   dbDeltaScale,
+  describeNames,
   describePriceCrops,
   describeProfileChanges,
   fertiliserNote,
@@ -1499,5 +1500,19 @@ describe('cross-crop prices', () => {
     expect(parseEconomicsInput('-150')).toEqual({
       error: 'Tallet kan ikke være negativt.',
     })
+  })
+})
+
+describe('describeNames', () => {
+  it('names the first names and counts the rest', () => {
+    const names = ['1-0', '2-0', '3-0', '4-0', '5-0', '6-0', '7-0', '8-0']
+    expect(describeNames([], 'Ingen')).toBe('Ingen')
+    expect(describeNames(names, 'Ingen')).toBe('1-0 og 7 mere')
+    expect(describeNames(names, 'Ingen', 6)).toBe(
+      '1-0, 2-0, 3-0, 4-0, 5-0, 6-0 og 2 mere',
+    )
+    expect(describeNames(names.slice(0, 7), 'Ingen', 6)).toBe(
+      '1-0, 2-0, 3-0, 4-0, 5-0, 6-0 og 7-0',
+    )
   })
 })

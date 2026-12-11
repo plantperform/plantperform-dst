@@ -1,5 +1,6 @@
 """Rotation choices and area bounds require sequences, never calculated alternatives."""
 
+from functools import cache
 from types import SimpleNamespace
 
 from app.domain.rotation_candidate import (
@@ -15,10 +16,12 @@ from app.services.scenario.candidate_evaluator import prepare_candidates
 
 
 @with_simulation_rotations
-def sequences(simulation):
+def sequences(simulation, saedskiftevarianter=None):
     values = []
     for option in prepare_candidates(
-        simulation.rotation_saedskiftevarianter,
+        simulation.rotation_saedskiftevarianter
+        if saedskiftevarianter is None
+        else saedskiftevarianter,
         simulation.rotation_n_norm_procenter,
         simulation.tidlig_saaning,
         simulation.mellemafgrode,
@@ -85,7 +88,18 @@ def _overlay_codes(value, simulation):
 
 @with_simulation_rotations
 def contributions(simulation, fields, setup_fields):
-    base = [read_models.compact_candidate_metadata(value) for value in sequences(simulation)]
+    @cache
+    def base_for(allowed):
+        listed = (
+            None
+            if allowed is None
+            else [v for v in simulation.rotation_saedskiftevarianter if v in allowed]
+        )
+        return [
+            read_models.compact_candidate_metadata(value)
+            for value in sequences(simulation, listed)
+        ]
+
     output = {}
     for field in fields:
         overlays = []
@@ -101,8 +115,18 @@ def contributions(simulation, fields, setup_fields):
                         "codes": codes,
                     }
                 )
-        output[field.id] = read_models.field_contribution(
-            field,
-            read_models.overlay_metadata(base, overlays),
+        rule = simulation.optimization_settings.crop_rule_for(field)
+        candidates = read_models.overlay_metadata(
+            base_for(rule.saedskiftevarianter if rule else None), overlays
         )
+        if rule:
+            candidates = [
+                candidate
+                for candidate in candidates
+                if rule.allows(
+                    candidate["codes"],
+                    RotationCandidateRef.from_id(candidate["id"]).saedskiftevariant,
+                )
+            ]
+        output[field.id] = read_models.field_contribution(field, candidates)
     return output
