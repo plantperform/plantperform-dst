@@ -113,7 +113,11 @@ import {
   updateOrRecreate,
   type CreationRequestIdentity,
 } from '@/lib/simulation-creation'
-import { restrictionsError, rotationCropsOf } from '@/lib/field-crop-rules'
+import {
+  effectiveRules,
+  restrictionsError,
+  rotationCropsOf,
+} from '@/lib/field-crop-rules'
 import { rotationErrorMessage } from '@/lib/own-rotations'
 import { cn } from '@/lib/utils'
 
@@ -415,7 +419,12 @@ export const NewScenarioPanel = ({
       ? null
       : restrictionsError(
           effectiveFields,
-          fieldRules,
+          effectiveRules(
+            effectiveFields,
+            fieldRules,
+            optimizationSettings.smallFieldRule,
+            cropCodes,
+          ),
           restrictionRotations,
           optimizationSettings.excludedCropCodes,
         )
@@ -1436,6 +1445,7 @@ export const NewScenarioPanel = ({
           <FieldRestrictionsStep
             fields={effectiveFields}
             rules={fieldRules}
+            smallFieldRule={optimizationSettings.smallFieldRule}
             options={selectedRotations(categories, values.rotationVariants)}
             rotations={restrictionRotations}
             crops={cropCodes}
@@ -1448,6 +1458,13 @@ export const NewScenarioPanel = ({
               setOptimizationSettings((current) => ({
                 ...current,
                 fieldCropRules: next,
+              }))
+              setSettingsEdited(true)
+            }}
+            onSmallFieldRuleChange={(next) => {
+              setOptimizationSettings((current) => ({
+                ...current,
+                smallFieldRule: next,
               }))
               setSettingsEdited(true)
             }}

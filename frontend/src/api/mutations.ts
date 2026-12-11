@@ -27,6 +27,7 @@ import type {
   RecomputeFieldRotationInput,
   RotationCandidateEvaluation,
   Simulation,
+  SmallFieldRule,
   UpdateFieldInput,
   UpdateSimulationInput,
   YearlyOptimizeSimulationInput,
@@ -186,6 +187,15 @@ export const updateFieldCropRules = (
 ) =>
   updateOptimizationSettings(farmId, simulationId, (current) => ({
     fieldCropRules: update(current.optimizationSettings?.fieldCropRules ?? {}),
+  }))
+
+export const updateSmallFieldRule = (
+  farmId: string,
+  simulationId: string,
+  rule: SmallFieldRule | null,
+) =>
+  updateOptimizationSettings(farmId, simulationId, () => ({
+    smallFieldRule: rule,
   }))
 
 export const retrySimulationCreation = (

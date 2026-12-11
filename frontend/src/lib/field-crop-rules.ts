@@ -6,11 +6,13 @@ import type {
   RotationCandidateOption,
   RotationGroupSnapshot,
   RotationOption,
+  SmallFieldRule,
 } from '@/api/types'
 import { cropCodeByName, cropNameByCode } from '@/lib/crop-label'
 import { formatNameList } from '@/lib/economics'
 import { compactCropSequenceLabel, fieldDisplayName } from '@/lib/field-domain'
 import { rotationLabel, rotationVariantOf } from '@/lib/rotation-overview'
+import { permanentCropOf } from '@/lib/simulation-form'
 
 export type RotationCrops = {
   rotationVariant: string
@@ -281,7 +283,7 @@ export const withoutRules = (
   fieldIds: string[],
 ): FieldCropRules => withRules(rules, fieldIds, () => NO_RULE)
 
-const forbidCrops =
+export const forbidCrops =
   (cropCodes: number[]) =>
   (rule: FieldCropRule): FieldCropRule => ({
     ...rule,
@@ -289,7 +291,7 @@ const forbidCrops =
     cropCodes,
   })
 
-const allowRotations =
+export const allowRotations =
   (rotationVariants: string[]) =>
   (rule: FieldCropRule): FieldCropRule => ({
     ...rule,
@@ -310,6 +312,103 @@ export const withAllowedRotations = (
 ): FieldCropRules =>
   withRules(rules, fieldIds, allowRotations(rotationVariants))
 
+export const smallFields = <Field extends FieldRecord>(
+  fields: Field[],
+  areaBelowHa: number | null | undefined,
+  crops: CropCodeOption[],
+): Field[] =>
+  areaBelowHa
+    ? fields.filter(
+        (field) =>
+          field.areaHa < areaBelowHa &&
+          field.allowedRotationIds.length === 0 &&
+          !permanentCropOf(field, crops),
+      )
+    : []
+
+const sharedVariants = (
+  left: string[] | null | undefined,
+  right: string[] | null | undefined,
+) =>
+  left && right
+    ? left.filter((variant) => right.includes(variant))
+    : (left ?? right ?? null)
+
+export const combinedRule = (
+  own: FieldCropRule | undefined,
+  general: FieldCropRule,
+): FieldCropRule => {
+  const rule = own ?? NO_RULE
+  return {
+    mode: rule.mode,
+    cropCodes:
+      rule.mode === 'whitelist'
+        ? rule.cropCodes.filter((code) => !general.cropCodes.includes(code))
+        : [...new Set([...rule.cropCodes, ...general.cropCodes])],
+    allowedRotationVariants: sharedVariants(
+      rule.allowedRotationVariants,
+      general.allowedRotationVariants,
+    ),
+  }
+}
+
+export const effectiveRules = (
+  fields: FieldRecord[],
+  rules: FieldCropRules,
+  rule: SmallFieldRule | null | undefined,
+  crops: CropCodeOption[],
+): FieldCropRules =>
+  rule
+    ? {
+        ...rules,
+        ...Object.fromEntries(
+          smallFields(fields, rule.areaBelowHa, crops).map((field) => [
+            field.id,
+            combinedRule(rules[field.id], rule),
+          ]),
+        ),
+      }
+    : rules
+
+export const withSmallFieldRule = (
+  rule: SmallFieldRule | null | undefined,
+  areaBelowHa: number,
+  update: (rule: FieldCropRule) => FieldCropRule,
+): SmallFieldRule | null => {
+  const next = { ...update(rule ?? NO_RULE), areaBelowHa }
+  return hasRestrictions(next) ? next : null
+}
+
+export const formatAreaLimit = (areaBelowHa: number) =>
+  areaBelowHa.toLocaleString('da-DK', { useGrouping: false })
+
+export const smallFieldRuleNote = (
+  targets: FieldRecord[],
+  rule: SmallFieldRule | null | undefined,
+  crops: CropCodeOption[],
+): string | null => {
+  const covered = smallFields(targets, rule?.areaBelowHa, crops)
+  if (!rule || covered.length === 0) return null
+  const who =
+    targets.length === 1
+      ? fieldDisplayName(targets[0])
+      : covered.length === targets.length
+        ? 'markerne'
+        : `${covered.length} af markerne`
+  return `Reglen for små marker gælder også for ${who}, fordi ${covered.length === 1 ? 'den' : 'de'} er under ${formatAreaLimit(rule.areaBelowHa)} ha.`
+}
+
+export const coveringSmallFieldRule = (
+  targets: FieldRecord[],
+  rule: SmallFieldRule | null | undefined,
+  crops: CropCodeOption[],
+): SmallFieldRule | null =>
+  rule &&
+  targets.length > 0 &&
+  smallFields(targets, rule.areaBelowHa, crops).length === targets.length
+    ? rule
+    : null
+
 export const describeRotation = (
   options: RotationOption[],
   variant: string,
@@ -320,4 +419,22 @@ export const describeRotation = (
   return option.cropSequence.length > 0
     ? `${name} (${compactCropSequenceLabel(option.cropSequence)})`
     : name
+}
+
+export const describeSmallFieldRule = (
+  rule: SmallFieldRule,
+  options: RotationOption[],
+  crops: CropCodeOption[],
+): string => {
+  const fields = `Marker under ${formatAreaLimit(rule.areaBelowHa)} ha`
+  const forbidden = formatNameList(
+    rule.cropCodes.map((code) => cropNameByCode(code, crops)),
+  )
+  if (!rule.allowedRotationVariants) return `${fields} må ikke få ${forbidden}.`
+  const allowed = formatNameList(
+    rule.allowedRotationVariants.map((variant) =>
+      describeRotation(options, variant),
+    ),
+  )
+  return `${fields} må kun få ${allowed}${rule.cropCodes.length > 0 ? `, men ikke ${forbidden}` : ''}.`
 }

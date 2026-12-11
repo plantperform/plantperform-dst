@@ -4,7 +4,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { FieldCropRules, FieldRecord } from '@/api/types'
+import type { FieldCropRules, FieldRecord, SmallFieldRule } from '@/api/types'
 import { FieldRestrictionsStep } from '@/components/farm/FieldRestrictionsStep'
 
 vi.mock('@/components/farm/FieldRestrictionsMap', () => ({
@@ -47,12 +47,15 @@ describe('FieldRestrictionsStep', () => {
 
   const renderStep = (props: {
     rules: FieldCropRules
+    smallFieldRule?: SmallFieldRule | null
     onRulesChange?: (rules: FieldCropRules) => void
+    onSmallFieldRuleChange?: (rule: SmallFieldRule | null) => void
   }) =>
     act(async () =>
       root.render(
         createElement(FieldRestrictionsStep, {
           fields: [field('1-0'), field('2-0'), field('3-0')],
+          smallFieldRule: null,
           options: [
             {
               rotationVariant: '12',
@@ -80,6 +83,7 @@ describe('FieldRestrictionsStep', () => {
           onRetry: () => {},
           error: null,
           onRulesChange: () => {},
+          onSmallFieldRuleChange: () => {},
           ...props,
         }),
       ),
@@ -117,5 +121,37 @@ describe('FieldRestrictionsStep', () => {
     expect(next['2-0'].allowedRotationVariants).toEqual(['12', '14'])
     expect(next['3-0']).toEqual(rules['3-0'])
     expect(container.textContent).toContain('Ingen marker valgt')
+  })
+
+  it('edits the rule for small fields from its confirmation', async () => {
+    const onSmallFieldRuleChange = vi.fn()
+    await renderStep({
+      rules: {},
+      smallFieldRule: {
+        mode: 'blacklist',
+        cropCodes: [],
+        allowedRotationVariants: ['12'],
+        areaBelowHa: 6,
+      },
+      onSmallFieldRuleChange,
+    })
+
+    const panel = [...container.querySelectorAll('section')].find(
+      (section) =>
+        section.querySelector('h3')?.textContent === 'Regel for små marker',
+    )!
+    const edit = [...panel.querySelectorAll('button')].find(
+      (button) => button.textContent === 'Rediger',
+    )
+    expect(edit).toBeDefined()
+    await act(async () => edit!.click())
+
+    await tickSecondRotationAndSave()
+    expect(onSmallFieldRuleChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        allowedRotationVariants: ['12', '14'],
+        areaBelowHa: 6,
+      }),
+    )
   })
 })

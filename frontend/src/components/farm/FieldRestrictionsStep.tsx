@@ -6,6 +6,7 @@ import type {
   FieldCropRules,
   FieldRecord,
   RotationOption,
+  SmallFieldRule,
 } from '@/api/types'
 import { FarmSearchInput } from '@/components/farm/FarmSearchInput'
 import {
@@ -17,17 +18,21 @@ import {
   FieldRestrictionsMap,
   type FieldRestrictionState,
 } from '@/components/farm/FieldRestrictionsMap'
+import { SmallFieldRulePanel } from '@/components/farm/SmallFieldRulePanel'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field-error'
 import { LoadError } from '@/components/ui/load-error'
 import { cropNameByCode } from '@/lib/crop-label'
 import { describeNames } from '@/lib/economics'
 import {
+  coveringSmallFieldRule,
   describeRotation,
+  effectiveRules,
   fieldsByRule,
   fieldsWithoutRotations,
   forbiddenCropCodes,
   offeredCropCodes,
+  smallFieldRuleNote,
   withAllowedRotations,
   withForbiddenCrops,
   withoutRules,
@@ -46,6 +51,7 @@ import { cn } from '@/lib/utils'
 type FieldRestrictionsStepProps = {
   fields: FieldRecord[]
   rules: FieldCropRules
+  smallFieldRule: SmallFieldRule | null | undefined
   options: RotationOption[]
   rotations: RotationCrops[]
   crops: CropCodeOption[]
@@ -55,11 +61,13 @@ type FieldRestrictionsStepProps = {
   onRetry: () => void
   error: string | null
   onRulesChange: (rules: FieldCropRules) => void
+  onSmallFieldRuleChange: (rule: SmallFieldRule | null) => void
 }
 
 export const FieldRestrictionsStep = ({
   fields,
   rules,
+  smallFieldRule,
   options,
   rotations,
   crops,
@@ -69,6 +77,7 @@ export const FieldRestrictionsStep = ({
   onRetry,
   error,
   onRulesChange,
+  onSmallFieldRuleChange,
 }: FieldRestrictionsStepProps) => {
   const [selected, setSelected] = useState<string[]>([])
   const [query, setQuery] = useState('')
@@ -89,6 +98,7 @@ export const FieldRestrictionsStep = ({
     selected.includes(field.id),
   )
   const offeredCodes = offeredCropCodes(rotations, excludedCodes, crops)
+  const effective = effectiveRules(fields, rules, smallFieldRule, crops)
   const ready = !loading && !loadError
   const shown = fields.filter((field) => fieldMatchesQuery(field, query))
   const shownSelectable = shown.filter((field) => fixedReason(field) === null)
@@ -98,7 +108,7 @@ export const FieldRestrictionsStep = ({
       ? 'fixed'
       : selected.includes(field.id)
         ? 'selected'
-        : field.id in rules
+        : field.id in effective
           ? 'restricted'
           : 'free'
   const toggle = (fieldId: string) => {
@@ -122,6 +132,10 @@ export const FieldRestrictionsStep = ({
     rules,
     rotations,
     excludedCodes,
+    note: smallFieldRuleNote(dialogFields, smallFieldRule, crops),
+    general: coveringSmallFieldRule(dialogFields, smallFieldRule, crops),
+    resolve: (next: FieldCropRules) =>
+      effectiveRules(fields, next, smallFieldRule, crops),
     onClose: () => setDialog(null),
   }
 
@@ -200,7 +214,7 @@ export const FieldRestrictionsStep = ({
             ) : (
               shown.map((field) => {
                 const reason = fixedReason(field)
-                const rule = rules[field.id]
+                const rule = effective[field.id]
                 const isSelected =
                   reason === null && selected.includes(field.id)
                 return (
@@ -288,6 +302,22 @@ export const FieldRestrictionsStep = ({
         />
       ) : null}
 
+      <SmallFieldRulePanel
+        className="space-y-2 rounded-lg border px-3 py-2 text-sm"
+        fields={fields}
+        rule={smallFieldRule}
+        rules={rules}
+        options={options}
+        rotations={rotations}
+        crops={crops}
+        offeredCodes={offeredCodes}
+        excludedCodes={excludedCodes}
+        loading={loading}
+        loadError={loadError}
+        onRetry={onRetry}
+        onChange={onSmallFieldRuleChange}
+      />
+
       <section
         aria-labelledby="field-restrictions-overview"
         className="space-y-2"
@@ -303,7 +333,9 @@ export const FieldRestrictionsStep = ({
         </h3>
         {groups.length === 0 ? (
           <p className="rounded-lg border border-dashed px-3 py-3 text-sm text-muted-foreground">
-            Ingen marker har begrænsninger endnu.
+            {smallFieldRule
+              ? 'Ingen marker har egne begrænsninger endnu.'
+              : 'Ingen marker har begrænsninger endnu.'}
           </p>
         ) : (
           <ul className="divide-y rounded-lg border">
@@ -314,7 +346,7 @@ export const FieldRestrictionsStep = ({
                 ready &&
                 fieldsWithoutRotations(
                   groupFields,
-                  rules,
+                  effective,
                   rotations,
                   excludedCodes,
                 ).length > 0

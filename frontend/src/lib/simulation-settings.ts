@@ -55,6 +55,9 @@ export const optimizationSettingsInput = (
   ...(settings.fieldCropRules
     ? { fieldCropRules: settings.fieldCropRules }
     : {}),
+  ...(settings.smallFieldRule !== undefined
+    ? { smallFieldRule: settings.smallFieldRule }
+    : {}),
 })
 
 export function simulationLimitsError(
