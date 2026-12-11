@@ -131,16 +131,22 @@ def untradable_quota_reason(has_kvotegivende_marker: bool) -> str | None:
 
 
 class FieldCropRule(CamelModel, frozen=True):
-    """Eligibility of a whole rotation, based on the main crops in its active years."""
+    """Eligibility of a whole rotation, based on the sædskifte and the main crops
+    in its active years. Without saedskiftevarianter, every sædskifte is allowed."""
 
     mode: Literal["blacklist", "whitelist"]
     afgrode_koder: frozenset[PositiveInt]
+    saedskiftevarianter: frozenset[str] | None = None
 
-    @field_serializer("afgrode_koder", when_used="json")
-    def sorted_codes(self, codes: frozenset[int]) -> list[int]:
-        return sorted(codes)
+    @field_serializer("afgrode_koder", "saedskiftevarianter", when_used="json")
+    def sorted_values(self, values: frozenset | None) -> list | None:
+        return None if values is None else sorted(values)
 
-    def allows(self, codes: Iterable[int | None]) -> bool:
+    def allows(self, codes: Iterable[int | None], saedskiftevariant: str) -> bool:
+        if self.saedskiftevarianter is not None and (
+            saedskiftevariant not in self.saedskiftevarianter
+        ):
+            return False
         if self.mode == "whitelist":
             return self.afgrode_koder.issuperset(codes)
         return self.afgrode_koder.isdisjoint(codes)

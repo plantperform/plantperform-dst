@@ -521,13 +521,13 @@ def prepare_simulation_field(
         # candidates and failing "Optimér".
         permanent = is_permanent_afgrode(latest_crop_code)
         rule = request.optimization_settings.field_crop_rules.get(copied_field.id)
-        if permanent and rule and not rule.allows([latest_crop_code]):
+        if permanent and rule and not rule.allows([latest_crop_code], "permanent"):
             # An explicit lock is checked against its actual (possibly edited)
             # sequence in preparation. Otherwise this crop is the mark's only choice.
             if not copied_field.allowed_rotation_ids:
                 raise OptimizationInfeasibleError(
                     f"Marken {copied_field.name} har en permanent afgrøde, "
-                    "som markens afgrøderegel ikke tillader."
+                    "som markens begrænsninger ikke tillader."
                 )
         elif permanent:
             permanent_candidate = generate_permanent_crop_candidate(

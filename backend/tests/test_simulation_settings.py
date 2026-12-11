@@ -391,7 +391,10 @@ class SimulationSettingsTests(DatabaseTests):
                 self.assertEqual(response.status_code, 200, response.text)
                 self.assertEqual(response.json()["revision"], revision + 1)
                 saved = client.get(path).json()["optimizationSettings"]
-                self.assertEqual(saved["fieldCropRules"], expected)
+                self.assertEqual(
+                    saved["fieldCropRules"],
+                    {key: {**rule, "saedskiftevarianter": None} for key, rule in expected.items()},
+                )
 
     def test_rules_of_removed_farm_fields_are_dropped_but_new_ids_must_exist(self):
         rule = {"mode": "blacklist", "afgrodeKoder": [2]}
