@@ -240,11 +240,14 @@ def copy_fields(farm_id, simulation_id, source_id, email) -> dict[str, str] | No
             }
             fields[new] = {**field, "id": new, "allowed_rotation_ids": []}
         data = {**target.data, "fields_initialized": True}
-        source_rules = source.data.get("optimization_settings", {}).get("field_crop_rules", {})
-        if source_rules:
+        source_settings = source.data.get("optimization_settings", {})
+        source_rules = source_settings.get("field_crop_rules", {})
+        small_rule = source_settings.get("small_field_rule")
+        if source_rules or small_rule:
             data["optimization_settings"] = {
                 **data.get("optimization_settings", {}),
                 "field_crop_rules": {ids[key]: rule for key, rule in source_rules.items()},
+                "small_field_rule": small_rule,
             }
         session.execute(
             update(setups)
@@ -327,9 +330,13 @@ def update_settings(farm_id, simulation_id, request, email):
         session.execute(update(setups).where(setups.c.id == simulation_id).values(data=data))
         if calculations_changed:
             simulation_store.invalidate(session, simulation_id)
-        if fields_initialized and "optimization_settings" in changed and (
-            changed["optimization_settings"]["field_crop_rules"]
-            != current["optimization_settings"]["field_crop_rules"]
+        if (
+            fields_initialized
+            and "optimization_settings" in changed
+            and any(
+                changed["optimization_settings"][key] != current["optimization_settings"][key]
+                for key in ("field_crop_rules", "small_field_rule")
+            )
         ):
             read_model_store.refresh_simulation_view(session, simulation_id)
         return simulation_store._get_simulation(session, farm_id, simulation_id, email)

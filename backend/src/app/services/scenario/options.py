@@ -115,7 +115,7 @@ def contributions(simulation, fields, setup_fields):
                         "codes": codes,
                     }
                 )
-        rule = simulation.optimization_settings.field_crop_rules.get(field.id)
+        rule = simulation.optimization_settings.crop_rule_for(field)
         candidates = read_models.overlay_metadata(
             base_for(rule.saedskiftevarianter if rule else None), overlays
         )

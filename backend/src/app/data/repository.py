@@ -520,7 +520,7 @@ def prepare_simulation_field(
         # growing that same afgrøde instead of leaving it with zero
         # candidates and failing "Optimér".
         permanent = is_permanent_afgrode(latest_crop_code)
-        rule = request.optimization_settings.field_crop_rules.get(copied_field.id)
+        rule = request.optimization_settings.crop_rule_for(copied_field, permanent=permanent)
         if permanent and rule and not rule.allows([latest_crop_code], "permanent"):
             # An explicit lock is checked against its actual (possibly edited)
             # sequence in preparation. Otherwise this crop is the mark's only choice.
