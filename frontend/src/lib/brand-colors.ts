@@ -30,4 +30,5 @@ export const UI_COLORS = {
   destructive: '#CC2B1D',
   destructiveDark: '#982016',
   sandBorder: '#E4DBC6', // Sand 75 %
+  slate: '#94a3b8',
 } as const

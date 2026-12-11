@@ -190,14 +190,18 @@ export const irrigatedCropOptions = (
   ]
 }
 
+export const permanentCropOf = (
+  field: FieldRecord,
+  crops: CropCodeOption[],
+): CropCodeOption | undefined =>
+  crops.find((crop) => crop.permanent && crop.code === currentCropCode(field))
+
 export const fieldIrrigationOptions = (
   rotationCrops: CropCodeOption[],
   crops: CropCodeOption[],
   field: FieldRecord,
 ) => {
-  const permanent = crops.find(
-    (crop) => crop.permanent && crop.code === currentCropCode(field),
-  )
+  const permanent = permanentCropOf(field, crops)
   return permanent ? [permanent] : rotationCrops
 }
 
@@ -488,6 +492,11 @@ export const SIMULATION_FORM_STEPS = [
     id: 'limits',
     label: 'Grænser',
     // Constraints and optimization settings are validated by the panel.
+    schema: z.object({}),
+  },
+  {
+    id: 'fieldRestrictions',
+    label: 'Markbegrænsninger',
     schema: z.object({}),
   },
   {

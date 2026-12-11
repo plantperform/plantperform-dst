@@ -52,7 +52,7 @@ import {
 } from '@/lib/field-domain'
 import { cropGroupColor, cropGroupFor } from '@/lib/crop-groups'
 import { cropLabel, rotationYearLabel } from '@/lib/crop-label'
-import { allowsCrop } from '@/lib/field-crop-rules'
+import { allowsCrop, allowsRotationVariant } from '@/lib/field-crop-rules'
 import { nNormLevelNote, nNormLevelOf } from '@/lib/n-norm-level'
 import {
   allowedUndersownAt,
@@ -442,6 +442,9 @@ export const ManualRotationEditor = ({
         .map((y) => cropLabel(y.year.cropCode, y.year.cropName)),
     ),
   ]
+  const rotationNotAllowed =
+    baseRef !== null &&
+    !allowsRotationVariant(cropRule, baseRef.rotationVariant)
   const nNormNote = nNormLevelNote(nNormLevelOf(years, null))
   const yearCovers = rotationCovers(
     years.map((y) => y.year),
@@ -714,6 +717,12 @@ export const ManualRotationEditor = ({
                         en anden afgrøde i de røde år, før du gemmer.
                       </p>
                     ) : null}
+                    {rotationNotAllowed ? (
+                      <p className="text-sm text-destructive">
+                        Marken må ikke få dette sædskifte. Vælg et af de
+                        tilladte sædskifter, før du gemmer.
+                      </p>
+                    ) : null}
 
                     {years.length > 0 ? (
                       <div className="space-y-2">
@@ -979,7 +988,10 @@ export const ManualRotationEditor = ({
               <Button
                 onClick={() => void save()}
                 disabled={
-                  !preview || isLoadingCandidates || excludedCrops.length > 0
+                  !preview ||
+                  isLoadingCandidates ||
+                  excludedCrops.length > 0 ||
+                  rotationNotAllowed
                 }
                 loading={isSaving}
               >

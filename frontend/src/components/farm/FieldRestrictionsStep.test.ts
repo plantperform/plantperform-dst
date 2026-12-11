@@ -1,0 +1,121 @@
+// @vitest-environment jsdom
+
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { FieldCropRules, FieldRecord } from '@/api/types'
+import { FieldRestrictionsStep } from '@/components/farm/FieldRestrictionsStep'
+
+vi.mock('@/components/farm/FieldRestrictionsMap', () => ({
+  FieldRestrictionsMap: () => null,
+  FieldRestrictionsLegend: () => null,
+}))
+
+const field = (name: string) =>
+  ({
+    id: name,
+    name,
+    alias: null,
+    areaHa: 5,
+    rotationId: null,
+    allowedRotationIds: [],
+    cropRotation: [],
+  }) as unknown as FieldRecord
+
+const rules: FieldCropRules = {
+  '1-0': { mode: 'blacklist', cropCodes: [], allowedRotationVariants: ['12'] },
+  '2-0': { mode: 'blacklist', cropCodes: [], allowedRotationVariants: ['12'] },
+  '3-0': { mode: 'blacklist', cropCodes: [151] },
+}
+
+describe('FieldRestrictionsStep', () => {
+  let root: Root
+  let container: HTMLDivElement
+
+  beforeEach(() => {
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+    container = document.createElement('div')
+    document.body.append(container)
+    root = createRoot(container)
+  })
+
+  afterEach(async () => {
+    await act(async () => root.unmount())
+    container.remove()
+  })
+
+  const renderStep = (props: {
+    rules: FieldCropRules
+    onRulesChange?: (rules: FieldCropRules) => void
+  }) =>
+    act(async () =>
+      root.render(
+        createElement(FieldRestrictionsStep, {
+          fields: [field('1-0'), field('2-0'), field('3-0')],
+          options: [
+            {
+              rotationVariant: '12',
+              cropSequence: ['Vårbyg', 'Vinterhvede'],
+              activeLen: 2,
+            },
+            {
+              rotationVariant: '14',
+              cropSequence: ['Vårbyg', 'Kartofler'],
+              activeLen: 2,
+            },
+          ],
+          rotations: [
+            { rotationVariant: '12', cropCodes: [1, 11] },
+            { rotationVariant: '14', cropCodes: [1, 151] },
+          ],
+          crops: [
+            { code: 1, name: 'Vårbyg', permanent: false },
+            { code: 11, name: 'Vinterhvede', permanent: false },
+            { code: 151, name: 'Kartofler', permanent: false },
+          ],
+          excludedCodes: [],
+          loading: false,
+          loadError: false,
+          onRetry: () => {},
+          error: null,
+          onRulesChange: () => {},
+          ...props,
+        }),
+      ),
+    )
+
+  const tickSecondRotationAndSave = async () => {
+    const dialog = document.querySelector('[role="dialog"]')!
+    const boxes = dialog.querySelectorAll<HTMLInputElement>(
+      'ul[aria-label="Sædskifter"] input',
+    )
+    expect([...boxes].map((box) => box.checked)).toEqual([true, false])
+    await act(async () => boxes[1].click())
+    await act(async () =>
+      [...dialog.querySelectorAll('button')]
+        .find((button) => button.textContent === 'Gem')!
+        .click(),
+    )
+    return dialog
+  }
+
+  it('edits a restriction from the list without changing the selection', async () => {
+    const onRulesChange = vi.fn()
+    await renderStep({ rules, onRulesChange })
+
+    const edit = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Rediger tilladte sædskifter på 1-0 og 2-0"]',
+    )
+    expect(edit?.textContent).toBe('Rediger')
+    await act(async () => edit!.click())
+
+    const dialog = await tickSecondRotationAndSave()
+    expect(dialog.textContent).toContain('Tilladte sædskifter på 2 marker')
+    const next = onRulesChange.mock.calls[0][0] as FieldCropRules
+    expect(next['1-0'].allowedRotationVariants).toEqual(['12', '14'])
+    expect(next['2-0'].allowedRotationVariants).toEqual(['12', '14'])
+    expect(next['3-0']).toEqual(rules['3-0'])
+    expect(container.textContent).toContain('Ingen marker valgt')
+  })
+})

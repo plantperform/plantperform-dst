@@ -203,7 +203,7 @@ const MARS_LEGEND: { label: string; color: string; measures: string[] }[] = [
     measures: ['Lavbundsprojekter'],
   },
 ]
-const MARS_OTHER_COLOR = '#94a3b8'
+const MARS_OTHER_COLOR = UI_COLORS.slate
 const MARS_LEGEND_ENTRIES: { label: string; color: string }[] = [
   ...MARS_LEGEND.map(({ label, color }) => ({ label, color })),
   { label: 'Andet', color: MARS_OTHER_COLOR },

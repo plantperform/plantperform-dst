@@ -4,7 +4,6 @@ import {
   optimizeSimulationInput,
   yearlyOptimizeSimulationInput,
 } from '@/api/optimization-input'
-import { withForbiddenCrops } from '@/lib/field-crop-rules'
 import { optimizationSettingsInput } from '@/lib/simulation-settings'
 import type {
   CreateFarmInput,
@@ -24,6 +23,7 @@ import type {
   SimulationResult,
   RegistryField,
   OptimizationConstraints,
+  OptimizationSettings,
   RecomputeFieldRotationInput,
   RotationCandidateEvaluation,
   Simulation,
@@ -158,11 +158,10 @@ export const updateSimulation = (
     },
   )
 
-export const updateFieldCropRules = async (
+const updateOptimizationSettings = async (
   farmId: string,
   simulationId: string,
-  fieldId: string,
-  cropCodes: number[],
+  settings: (current: Simulation) => Partial<OptimizationSettings>,
 ) => {
   const path = `/farms/${farmId}/simulations/${simulationId}`
   const current = await fetcher<Simulation>(path)
@@ -170,21 +169,24 @@ export const updateFieldCropRules = async (
     Simulation,
     {
       expectedRevision: number
-      optimizationSettings: { fieldCropRules: FieldCropRules }
+      optimizationSettings: Partial<OptimizationSettings>
     }
   >(path, {
     expectedRevision: current.revision,
-    optimizationSettings: {
-      fieldCropRules: withForbiddenCrops(
-        current.optimizationSettings?.fieldCropRules ?? {},
-        fieldId,
-        cropCodes,
-      ),
-    },
+    optimizationSettings: settings(current),
   })
   notifySimulationChanged(farmId, simulationId)
   return simulation
 }
+
+export const updateFieldCropRules = (
+  farmId: string,
+  simulationId: string,
+  update: (rules: FieldCropRules) => FieldCropRules,
+) =>
+  updateOptimizationSettings(farmId, simulationId, (current) => ({
+    fieldCropRules: update(current.optimizationSettings?.fieldCropRules ?? {}),
+  }))
 
 export const retrySimulationCreation = (
   farmId: string,

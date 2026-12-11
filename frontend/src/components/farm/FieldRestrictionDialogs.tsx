@@ -1,0 +1,350 @@
+import { AlertTriangle, Undo2 } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+
+import { ApiError } from '@/api/client'
+import type {
+  CropCodeOption,
+  FieldCropRules,
+  FieldRecord,
+  RotationOption,
+} from '@/api/types'
+import { CropGroupChecklist } from '@/components/farm/CropGroupChecklist'
+import { FarmSearchInput } from '@/components/farm/FarmSearchInput'
+import { RotationCheckboxRow } from '@/components/farm/RotationPicker'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { FieldError } from '@/components/ui/field-error'
+import { LoadError } from '@/components/ui/load-error'
+import { cropNameByCode } from '@/lib/crop-label'
+import {
+  fieldsRotationCount,
+  fieldsWithoutRotations,
+  ruleKey,
+  sharedAllowedRotations,
+  sharedForbiddenCrops,
+  withAllowedRotations,
+  withForbiddenCrops,
+  type RotationCrops,
+} from '@/lib/field-crop-rules'
+import { formatNameList } from '@/lib/economics'
+import { fieldDisplayName, formatFieldCount } from '@/lib/field-domain'
+import { rotationLabel } from '@/lib/rotation-overview'
+import { toggleValue } from '@/lib/simulation-form'
+import { cn } from '@/lib/utils'
+
+const SAVE_FAILED_MESSAGE = 'Kunne ikke gemme begrænsningerne.'
+
+type RestrictionDialogBaseProps = {
+  fields: FieldRecord[]
+  rules: FieldCropRules
+  rotations: RotationCrops[]
+  excludedCodes: number[]
+  loading?: boolean
+  loadError?: boolean
+  onRetry?: () => void
+  onClose: () => void
+}
+
+type RestrictionDialogProps<Choice> = RestrictionDialogBaseProps & {
+  onApply: (choice: Choice) => void | Promise<void>
+}
+
+const fieldsWord = (fields: FieldRecord[]) =>
+  fields.length === 1 ? 'marken' : 'markerne'
+
+const targetName = (fields: FieldRecord[]) =>
+  fields.length === 1
+    ? fieldDisplayName(fields[0])
+    : formatFieldCount(fields.length)
+
+const RestrictionDialog = ({
+  fields,
+  rules,
+  rotations,
+  excludedCodes,
+  loading = false,
+  loadError = false,
+  onRetry,
+  onClose,
+  next,
+  title,
+  description,
+  mixedNote,
+  status,
+  clearLabel,
+  onClear,
+  onSave,
+  children,
+}: RestrictionDialogBaseProps & {
+  next: FieldCropRules
+  title: string
+  description: string
+  mixedNote: string | null
+  status: ReactNode
+  clearLabel: string
+  onClear: (() => void) | null
+  onSave: () => void | Promise<void>
+  children: ReactNode
+}) => {
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const ready = !loading && !loadError
+  const blocked = fieldsWithoutRotations(fields, next, rotations, excludedCodes)
+  const changed = fields.some(
+    (field) => ruleKey(next[field.id]) !== ruleKey(rules[field.id]),
+  )
+
+  const save = async () => {
+    setSaving(true)
+    setError(null)
+    try {
+      await onSave()
+    } catch (caught) {
+      setError(
+        caught instanceof ApiError &&
+          (caught.status === 409 || caught.status === 422)
+          ? caught.message
+          : SAVE_FAILED_MESSAGE,
+      )
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !saving) onClose()
+      }}
+    >
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        {loadError ? (
+          <LoadError
+            message="Kunne ikke hente simuleringens sædskifter."
+            onRetry={onRetry}
+          />
+        ) : loading ? (
+          <p className="text-sm text-muted-foreground">Henter sædskifter...</p>
+        ) : (
+          <>
+            {mixedNote ? (
+              <p className="rounded-md border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+                {mixedNote}
+              </p>
+            ) : null}
+            {children}
+            <p
+              role="status"
+              className={cn(
+                'flex items-start gap-1.5 text-sm',
+                blocked.length > 0
+                  ? 'text-warning-strong'
+                  : 'text-muted-foreground',
+              )}
+            >
+              {blocked.length > 0 ? (
+                <>
+                  <AlertTriangle
+                    className="mt-0.5 size-4 shrink-0"
+                    aria-hidden="true"
+                  />
+                  {`${formatNameList(blocked.map(fieldDisplayName))} kan ikke få noget sædskifte med dette valg.`}
+                </>
+              ) : (
+                status
+              )}
+            </p>
+          </>
+        )}
+        <FieldError id="field-restriction-error" message={error} />
+        <DialogFooter>
+          {ready && onClear ? (
+            <Button
+              variant="outline"
+              className="sm:mr-auto"
+              disabled={saving}
+              onClick={onClear}
+            >
+              <Undo2 className="size-4" aria-hidden="true" />
+              {clearLabel}
+            </Button>
+          ) : null}
+          <Button variant="outline" disabled={saving} onClick={onClose}>
+            Annuller
+          </Button>
+          <Button
+            loading={saving}
+            disabled={!ready || !changed || blocked.length > 0}
+            onClick={() => void save()}
+          >
+            Gem
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+export const ForbiddenCropsDialog = ({
+  crops,
+  offeredCodes,
+  onApply,
+  ...base
+}: RestrictionDialogProps<number[]> & {
+  crops: CropCodeOption[]
+  offeredCodes: number[]
+}) => {
+  const { fields, rules } = base
+  const fieldIds = fields.map((field) => field.id)
+  const stored = sharedForbiddenCrops(fieldIds, rules, offeredCodes)
+  const [edited, setEdited] = useState<number[] | null>(null)
+  const forbidden = edited ?? stored.cropCodes
+  const listedCodes = [
+    ...offeredCodes,
+    ...stored.cropCodes.filter((code) => !offeredCodes.includes(code)),
+  ]
+  const next = withForbiddenCrops(rules, fieldIds, forbidden)
+  const { usable, total } = fieldsRotationCount(
+    fields,
+    next,
+    base.rotations,
+    base.excludedCodes,
+  )
+  const name = targetName(fields)
+
+  return (
+    <RestrictionDialog
+      {...base}
+      next={next}
+      title={`Udeluk afgrøder på ${name}`}
+      description={`Fjern fluebenet ved de afgrøder, der ikke må dyrkes. Optimeringen giver så kun ${fieldsWord(fields)} sædskifter uden dem.`}
+      mixedNote={
+        stored.mixed
+          ? 'Markerne har ikke de samme afgrøder udelukket. Alle er taget med her, og Gem giver markerne de samme.'
+          : null
+      }
+      status={
+        <span>
+          <span className="font-semibold text-foreground tabular-nums">
+            {usable} af {total}
+          </span>{' '}
+          sædskifter kan bruges på {fieldsWord(fields)}.
+        </span>
+      }
+      clearLabel="Tillad alle afgrøder"
+      onClear={forbidden.length > 0 ? () => setEdited([]) : null}
+      onSave={() => onApply(forbidden)}
+    >
+      <div className="max-h-[50vh] overflow-y-auto rounded-md border p-2">
+        <CropGroupChecklist
+          label={`Afgrøder, der må dyrkes på ${name}`}
+          items={listedCodes.map((code) => ({
+            key: String(code),
+            code,
+            name: cropNameByCode(code, crops),
+          }))}
+          selected={listedCodes
+            .filter((code) => !forbidden.includes(code))
+            .map(String)}
+          onChange={(selected) =>
+            setEdited(
+              listedCodes.filter((code) => !selected.includes(String(code))),
+            )
+          }
+        />
+      </div>
+    </RestrictionDialog>
+  )
+}
+
+export const AllowedRotationsDialog = ({
+  options,
+  onApply,
+  ...base
+}: RestrictionDialogProps<string[]> & { options: RotationOption[] }) => {
+  const { fields, rules } = base
+  const fieldIds = fields.map((field) => field.id)
+  const stored = sharedAllowedRotations(fieldIds, rules)
+  const [edited, setEdited] = useState<string[] | null>(null)
+  const [query, setQuery] = useState('')
+  const offered = options.map((option) => option.rotationVariant)
+  const allowed =
+    edited ??
+    stored.rotationVariants.filter((variant) => offered.includes(variant))
+  const name = targetName(fields)
+  const needle = query.trim().toLocaleLowerCase('da')
+  const shown = options.filter((option) =>
+    [
+      rotationLabel(option.rotationVariant, option.name ?? null),
+      ...option.cropSequence,
+    ].some((text) => text.toLocaleLowerCase('da').includes(needle)),
+  )
+
+  return (
+    <RestrictionDialog
+      {...base}
+      next={withAllowedRotations(rules, fieldIds, allowed)}
+      title={`Tilladte sædskifter på ${name}`}
+      description={`Sæt flueben ved de sædskifter, ${fieldsWord(fields)} må få. Optimeringen vælger så kun mellem dem. Uden flueben må ${fieldsWord(fields)} få alle simuleringens sædskifter.`}
+      mixedNote={
+        stored.mixed
+          ? 'Markerne har ikke de samme tilladte sædskifter. Alle er taget med her, og Gem giver markerne de samme.'
+          : null
+      }
+      status={
+        <span>
+          <span className="font-semibold text-foreground tabular-nums">
+            {allowed.length > 0
+              ? `${allowed.length} af ${options.length}`
+              : `Alle ${options.length}`}
+          </span>{' '}
+          sædskifter er tilladt.
+        </span>
+      }
+      clearLabel="Tillad alle sædskifter"
+      onClear={allowed.length > 0 ? () => setEdited([]) : null}
+      onSave={() => onApply(allowed)}
+    >
+      <div className="space-y-2">
+        <FarmSearchInput
+          value={query}
+          onChange={setQuery}
+          placeholder="Søg på nummer, navn eller afgrøde"
+          label="Søg i sædskifter"
+        />
+        <ul
+          aria-label="Sædskifter"
+          className="max-h-[45vh] divide-y overflow-y-auto rounded-md border"
+        >
+          {shown.length === 0 ? (
+            <li className="px-3 py-2 text-sm text-muted-foreground">
+              Ingen sædskifter matcher søgningen.
+            </li>
+          ) : (
+            shown.map((option) => (
+              <RotationCheckboxRow
+                key={option.rotationVariant}
+                rotation={option}
+                checked={allowed.includes(option.rotationVariant)}
+                onChange={() =>
+                  setEdited(toggleValue(allowed, option.rotationVariant))
+                }
+              />
+            ))
+          )}
+        </ul>
+      </div>
+    </RestrictionDialog>
+  )
+}

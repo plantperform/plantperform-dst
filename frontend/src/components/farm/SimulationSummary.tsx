@@ -114,6 +114,9 @@ export const SimulationSummary = ({
   const fieldCount = fields.length
   const catchments = useCatchmentOptions(farmId, fields)
   const crops = useCropCodes(farmId)
+  const restrictedFields = fields.filter(
+    (field) => field.id in (settings.fieldCropRules ?? {}),
+  )
   const cropLabelFor = (code: number) => cropLabelByCode(code, crops.data ?? [])
   const irrigated = irrigatedFields(fields, values.irrigatedImkIds)
   const ownIrrigation = irrigated.filter((field) =>
@@ -352,6 +355,13 @@ export const SimulationSummary = ({
             {settings.excludedCropCodes.length > 0
               ? settings.excludedCropCodes.map(cropLabelFor).join(' · ')
               : 'Ingen'}
+          </p>
+        </Section>
+        <Section step="fieldRestrictions" onEditStep={onEditStep}>
+          <p>
+            {restrictedFields.length === 0
+              ? 'Ingen marker har begrænsninger'
+              : `${formatFieldCount(restrictedFields.length)} har begrænsninger`}
           </p>
         </Section>
         <Section step="quotaTrade" onEditStep={onEditStep}>
