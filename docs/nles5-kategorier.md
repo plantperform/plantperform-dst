@@ -81,7 +81,7 @@ der giver en værdi:
    står ikke i PUMR's A60-tekst. Trinnet skal ligge før trin 3, ellers kan
    W8 aldrig gives.
 3. Fast W fra tabel 6 (`w`). PUMR's trin 2. Den slår alt vinterplantedække
-   efter afgrøden: kartofler og majs beholder W3 og roer W6 før vintersæd og
+   efter afgrøden: majs beholder W3 og kartofler og roer W6 før vintersæd og
    med efterafgrøde, og brak beholder W4.
 4. Sekundær afgrøde (udlæg eller efterafgrøde) på positionen → dens tabel
    7-W (`w_efteraar`, fx 968 → W5 og 960-966 → W4) eller `_UDL_W_MAPPING`
@@ -126,8 +126,8 @@ I historikken 2025→2026 ændres 38.389 af 589.485 marker, især:
 Eksempel, spisekartofler på sandjord: uden vinterdække og før vinterhvede
 57,6 kg N/ha, med efterafgrøde 31,7 kg N/ha.
 
-Kartoffeltallene i denne opgørelse gælder høringens W6. Kartoflerne er siden
-vendt tilbage til SGAV's W3 (se opdateringen nedenfor).
+Kartoffeltallene i denne opgørelse gælder høringens W6. Kartoflerne var fra
+2/11 til 11/12 på SGAV's W3 og er igen W6 (se opdateringerne nedenfor).
 
 ### Opdatering 2026-11-02 — Afgrødetabel 14-10 (Prod vers 2)
 
@@ -150,6 +150,45 @@ Det betyder for reglerne ovenfor:
   312, 327 og 328 i `_LANGVARIG_FORFRUGT_KODER`, så en markhistorik med de
   udgåede koder regnes som før. De er fjernet fra hovedafgrødelisten
   (`Hovedafgrøde` = 0).
+
+### Opdatering 2026-12-11 — Endelig bekendtgørelse (BEK 1231 af 3/12-2026)
+
+Bekendtgørelse om udledningsbaseret markregulering for 2027 (BEK nr 1231 af
+03/12/2026) er kilden fra 11/12-2026, også hvor den afviger fra Prod vers 2
+(afgjort 11/12). Ligning 1-4 og alle parameterværdier er uændrede. Kodetabellerne
+i bilag 1, 2, 5 og 6 er rettet i masterarket (ny kolonne `bek_2026_12_aendringer`,
+131 celler i 73 koder) og i kodelisterne i `bridge_v2.py`. Alle celleændringer
+står i `BEK_2027_ENDELIG_OPDATERING.md`, som følger datazippen.
+
+Det betyder for reglerne ovenfor:
+
+- Kartofler 149-156 er igen M7 uden undtagelse efter græs, fast W6 og WC1
+  (tabel 4, 7 og bilag 6); 157 beholder M8/M11 og får WC1. Trin 3 giver
+  dermed majs W3 og kartofler W6.
+- `_FORFRUGT_M_OVERRIDE` har fået 70-72 vårkorn, efterårssået (M10) og mistet
+  kartoflerne, 214, 583 og 921. 583 Juletræer er fast M5.
+- `_MP4_BERETTIGET_KODER` har mistet 127 Lucernefrø og brak 324, 328 og 342.
+  127 er M13, WP4 og N-fikserende (205 kg N/ha i alle normgrupper).
+- Frøgræs 101-118 er MP2 som forfrugt (MP3 er kun græs og kløvergræs);
+  116/117 hybridrajgræsfrø er M5 og WP5 som det øvrige frøgræs.
+- Græs til udegrise 270/287 er almindeligt græs: M4, fast W6, WC1.
+- Tabel 6: 970 Øvrige udlæg er W4 (også i `_UDL_W_MAPPING`); 423-425, 440,
+  547 og 548 har fået W som vinterplantedække; W8 ved ompløjning er flyttet
+  fra 121/125/126 og 943-946 til 482/483/485 og 596-598.
+- Udtagning og natur: 316-322, 326, 327, 903, 907 og 920 er WP5; 316, 317,
+  326, 327, 361, 903 og 907 er MP2; 311 skovrejsning er WC2. 921 Bar jord
+  står under WP5 i tabel 9 og følges (også i `_UDL_WP_MAPPING`), selv om
+  tabel 8 definerer WP2 som bar jord.
+- Bilag 5: 424/426 ærter og bønner til konsum har N-fiksering som 30 Ærter,
+  og 274's normgruppe 2 er 212 som de øvrige grupper.
+- Bilag 1: 318 er kvotegivende. Grøntsagerne (400-serien m.fl.) er Nej i
+  bilag 1 og ude af tabel 4, 6, 7 og 9, men står stadig i tabel 11 (MP4) og
+  bilag 6; masterarket beholder Ja og M11 efter aftale med Anders (ingen
+  koder slettes).
+
+Endnu ikke indarbejdet fra den endelige bekendtgørelse: udlæg i majs 28/19/10 %
+efter høstdato (§ 43, stk. 3), WP9/WP10 for afgrøder efter græs (tabel 9),
+tabel 12's βf1 = 0,025499 mod motorens 0,0265 og basisudvaskningsgrænsen.
 
 ## MP — Forfrugt-effekt (ηmp)
 
