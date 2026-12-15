@@ -55,9 +55,8 @@ class ProductionBoundaryTests(unittest.TestCase):
                 patch.object(jobs, 'sqs_client', return_value=queue),
             ):
                 session = sessions.begin.return_value.__enter__.return_value
-                session.execute.return_value.one.return_value = SimpleNamespace(
-                    run_id=None, status='not_started'
-                )
+                session.execute.return_value.first.return_value = None
+                session.scalar.return_value = None
                 with TestClient(main.app) as client:
                     response = client.post(
                         '/api/v0/farms/farm/simulations/sim/optimize',

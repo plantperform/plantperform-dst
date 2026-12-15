@@ -50,6 +50,7 @@ export const shouldAcceptResult = (
     return result.status === 'completed' || result.status === 'outdated'
   if (current.status === 'running') {
     if (current.phase !== result.status) return true
+    if (Boolean(current.stopRequested) !== Boolean(result.stopRequested)) return true
     return result.status === 'in_progress' && (
       current.progress?.netDb2DkkPerYear !== result.progress?.netDb2DkkPerYear ||
       current.progress?.optimalityGapPct !== result.progress?.optimalityGapPct

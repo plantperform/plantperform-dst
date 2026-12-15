@@ -120,8 +120,8 @@ type TradeSimulationTarget = {
 
 // A curve is computed from the simulation's latest completed yearly run.
 const yearlyRunIsCurrent = (simulation: Simulation) =>
-  simulation.result.status === 'completed' &&
-  simulation.result.kind === 'yearly' &&
+  (simulation.result.savedKind ?? (simulation.result.status === 'completed' ? simulation.result.kind : null)) === 'yearly' &&
+  !simulation.result.resultOutdated &&
   simulation.result.resultRevision === simulation.revision
 
 type RangeInput = {

@@ -7,7 +7,7 @@ from sqlalchemy import delete, func, insert, literal, select, update
 from app.data import membership, repository, simulation_store
 from app.data.db import economics_module_member_table as members
 from app.data.db import economics_module_table as modules
-from app.data.db import simulation_result_table as results
+from app.data.db import optimization_run_table as runs
 from app.data.db import simulation_table as setups
 from app.domain.economics import (
     STANDARD_ID,
@@ -44,8 +44,8 @@ def resolve_snapshot(session, module_id, email):
 
 def require_idle(session, simulation_ids):
     statuses = session.execute(
-        select(results.c.status)
-        .where(results.c.simulation_id.in_(simulation_ids))
+        select(runs.c.status)
+        .where(runs.c.simulation_id.in_(simulation_ids), runs.c.is_latest)
         .with_for_update()
     ).scalars()
     if any(status in ("queued", "in_progress") for status in statuses):

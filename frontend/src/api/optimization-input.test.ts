@@ -14,12 +14,24 @@ import {
   updateSimulation,
   runSimulationOptimization,
   runYearlySimulationOptimization,
+  stopSimulationOptimization,
 } from '@/api/mutations'
 import {
   optimizationRunRequest,
   type OptimizationRun,
 } from '@/api/optimization-runs'
 import { DEFAULT_OPTIMIZATION_SETTINGS } from '@/lib/simulation-settings'
+
+describe('stop optimization request', () => {
+  it('uses the supplied IDs as path segments', async () => {
+    const runId = crypto.randomUUID()
+    await stopSimulationOptimization('farm-1', 'sim_2', runId)
+    expect(client.postJson).toHaveBeenLastCalledWith(
+      `/farms/farm-1/simulations/sim_2/optimization-runs/${runId}/stop`,
+      {},
+    )
+  })
+})
 
 describe('supported optimization request fields', () => {
   it('omits legacy durations from create, copy and edit payloads', () => {

@@ -31,6 +31,7 @@ from optimizer.orchestrator import (
     run_yearly_optimization,
 )
 from optimizer.search import OptimizationUnknownError, search
+from optimizer.stop import OptimizationStopped
 from optimizer.yearly_engine import solve_yearly
 
 GRASS, BARLEY = 252, 1
@@ -375,6 +376,27 @@ class WholeFarmFeedTests(unittest.TestCase):
             result = solve_yearly(self.farm, {"a": "grass", "b": "barley"}, require_solution=True)
         lp.assert_not_called()
         self.assertEqual(result.total_db2, 105)
+
+    def test_stopped_profit_search_keeps_verified_rotations_and_trades_without_a_gap(self):
+        def stop_profit_search(model, seconds, gap, **kwargs):
+            if kwargs["require_solution"]:
+                raise OptimizationStopped
+            return search(model, seconds, gap, **kwargs)
+
+        farm = replace(
+            self.farm,
+            constraints=replace(
+                self.farm.constraints,
+                kvote_by_kystvandopland={121: 0},
+                quota_trades=(QuotaTradeSetting(kystvand_id=121, price_kr_per_kg=10),),
+            ),
+        )
+        with patch("optimizer.yearly_engine.search", side_effect=stop_profit_search):
+            result = solve_yearly(farm, require_solution=True)
+        self.assertEqual(result.status, "FEASIBLE")
+        self.assertEqual(len(result.assignments), 2)
+        self.assertTrue(all(kg > 0 for kg in result.quota_trades[121]))
+        self.assertIsNone(result.optimality_gap_pct)
 
     def test_inconclusive_previous_rotations_fall_back_to_the_feed_allocation(self):
         def verify_then_solve(model, seconds, gap, **kwargs):

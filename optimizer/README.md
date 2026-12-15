@@ -41,7 +41,7 @@ as `infeasible`, with reason `NO_SOLUTION_WITHIN_TIME_LIMIT`. The message descri
 the search deadline, and both the first delivery and redeliveries are acknowledged.
 Memory exhaustion, process crashes, application errors,
 invalid messages/input, execution deadline failures and exhausted attempts go directly
-to the DLQ. The existing `simulation_result` row stores the failed status and
+to the DLQ. The submission’s `optimization_run` row stores the failed status and
 error. The consumer
 sends the original body and message attributes directly to the DLQ, then deletes
 the source delivery only after a confirmed send. Send or deletion failures retain

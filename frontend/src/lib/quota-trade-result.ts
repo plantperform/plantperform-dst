@@ -17,15 +17,15 @@ import {
   type PerHaFigure,
 } from '@/lib/field-domain'
 
-// The trades of the simulation's latest run. A saved result from an earlier
-// run is not the one its figures come from, so it has none to show.
+// The DB2 figures and trades must come from the same saved plan.
 export const latestQuotaTrades = (
   simulation: Simulation,
   savedResult: SavedResultView | null | undefined,
-): SimulationQuotaTrade[] =>
-  savedResult && savedResult.runId === simulation.result.runId
-    ? (savedResult.response.quotaTrades ?? [])
-    : []
+): SimulationQuotaTrade[] => {
+  if (!savedResult) return []
+  const { savedRunId, runId } = simulation.result
+  return savedResult.runId === (savedRunId ?? runId) ? (savedResult.response.quotaTrades ?? []) : []
+}
 
 // What the trades cost in a calendar year, or on average when no year is
 // selected; negative when selling earns more than buying costs.

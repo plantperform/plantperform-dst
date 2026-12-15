@@ -11,7 +11,7 @@ from sqlalchemy import func, select, update
 
 from app.data.advisory_lock import advisory_key, advisory_session
 from app.data.db import SessionLocal
-from app.data.db import simulation_result_table as results
+from app.data.db import optimization_run_table as runs
 
 logger = logging.getLogger(__name__)
 
@@ -49,12 +49,12 @@ class FargateService:
         # claimed one before expiry can still be finishing its solve.
         jobs = session.scalar(
             select(func.count())
-            .select_from(results)
+            .select_from(runs)
             .where(
-                results.c.published_at.is_not(None),
-                results.c.status.in_(("queued", "in_progress")),
-                (results.c.published_at > func.now() - timedelta(days=4))
-                | (results.c.lease_expires_at > func.now()),
+                runs.c.published_at.is_not(None),
+                runs.c.status.in_(("queued", "in_progress")),
+                (runs.c.published_at > func.now() - timedelta(days=4))
+                | (runs.c.lease_expires_at > func.now()),
             )
         )
         self._request_count(min(10, 1 + jobs // 3))
@@ -67,9 +67,7 @@ class FargateService:
     def scale_to_zero(self, poll_started_at):
         with SessionLocal.begin() as session:
             session.execute(select(func.pg_advisory_xact_lock(self.lock_key)))
-            published = select(results.c.simulation_id).where(
-                results.c.published_at >= poll_started_at
-            )
+            published = select(runs.c.simulation_id).where(runs.c.published_at >= poll_started_at)
             if session.scalar(select(published.exists())):
                 return False
             self._request_count(0)
@@ -78,8 +76,8 @@ class FargateService:
 
 def record_publication(simulation_id, run_id):
     marker = (
-        update(results)
-        .where(results.c.simulation_id == simulation_id, results.c.run_id == run_id)
+        update(runs)
+        .where(runs.c.simulation_id == simulation_id, runs.c.run_id == run_id)
         .values(published_at=func.clock_timestamp())
     )
     try:

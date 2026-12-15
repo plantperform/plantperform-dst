@@ -18,6 +18,7 @@ import {
 import {
   runSimulationOptimization,
   runYearlySimulationOptimization,
+  stopSimulationOptimization,
   updateSimulation,
 } from '@/api/mutations'
 import {
@@ -104,7 +105,17 @@ export const OptimizationRunsProvider = ({
               ),
       }
       if (result.status === 'queued' || result.status === 'in_progress') {
-        putRun({ ...base, status: 'running', phase: result.status, progress: result.progress })
+        putRun({
+          ...base,
+          status: 'running',
+          phase: result.status,
+          progress: result.progress,
+          stopRequested: result.stopRequested,
+        })
+      } else if (result.status === 'stopped') {
+        if (current?.id === result.runId && current.status === 'stopped') return
+        putRun({ ...base, status: 'stopped' })
+        void mutate(simulationsKey(farmId))
       } else if (result.status === 'outdated') {
         putRun({ ...base, status: 'outdated' })
       } else if (result.status === 'failed' || result.status === 'infeasible') {
@@ -193,6 +204,18 @@ export const OptimizationRunsProvider = ({
     },
     [acceptResult],
   )
+
+  const stopRun = useCallback(async (run: OptimizationRun) => {
+    const result = await stopSimulationOptimization(run.farmId, run.simulationId, run.id)
+    const current = runsRef.current.get(run.simulationId)
+    if (current?.id !== run.id || current.status !== 'running') return
+    requests.current.invalidate(run.simulationId)
+    if (result.status === 'completed') {
+      await refreshResult(run.farmId, run.simulationId, run.id)
+    } else {
+      await acceptResult(run.farmId, run.simulationId, result, run.id)
+    }
+  }, [acceptResult, refreshResult])
 
   const startRun = useCallback<StartOptimizationRun>(
     (requested) => {
@@ -410,11 +433,12 @@ export const OptimizationRunsProvider = ({
       runs,
       staleSince,
       startRun,
+      stopRun,
       dismissRun,
       markStale,
       syncSimulations,
     }),
-    [runs, staleSince, startRun, dismissRun, markStale, syncSimulations],
+    [runs, staleSince, startRun, stopRun, dismissRun, markStale, syncSimulations],
   )
   return (
     <OptimizationRunsContext.Provider value={value}>

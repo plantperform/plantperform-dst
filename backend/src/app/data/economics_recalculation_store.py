@@ -5,7 +5,7 @@ from contextlib import nullcontext
 from sqlalchemy import func, select, update
 
 from app.data import creation_store, economics_store, read_model_store, repository, simulation_store
-from app.data.db import simulation_result_table as results
+from app.data.db import optimization_run_table as runs
 from app.data.db import simulation_table as setups
 from app.domain.economics import (
     STANDARD_ID,
@@ -82,10 +82,10 @@ def submit(farm_id, simulation_id, request, email, *, execution_session=None):
             raise EconomicsConflictError("Simulation changed; reload before recalculating")
         _require_editable(session, simulation_id, row)
         active = session.execute(
-            select(results.c.status)
-            .where(results.c.simulation_id == simulation_id)
+            select(runs.c.status)
+            .where(runs.c.simulation_id == simulation_id, runs.c.is_latest)
             .with_for_update()
-        ).scalar_one()
+        ).scalar_one_or_none()
         if active in ("queued", "in_progress"):
             raise EconomicsConflictError("Simulation already has active optimization")
         snapshot = (

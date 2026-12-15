@@ -13,7 +13,7 @@ from sqlalchemy import update
 from test_optimizer_lifecycle import CONTEXT, EMAIL, DatabaseTests
 
 from app.data import optimization_store, simulation_store
-from app.data.db import simulation_result_table as results
+from app.data.db import optimization_run_table as runs
 from app.data.db import simulation_table as setups
 from app.domain.optimization import DeliveryOutcome, OptimizationLeaseActiveError
 from optimizer import worker
@@ -68,7 +68,10 @@ class ExecutionFailureTests(DatabaseTests):
                     context = Mock()
                     context.get_remaining_time_in_millis.return_value = remaining_ms
 
-                    with patch.object(cp_model.CpSolver, "solve", return_value=cp_model.UNKNOWN):
+                    with (
+                        patch.object(cp_model.CpSolver, "solve", return_value=cp_model.UNKNOWN),
+                        patch.object(cp_model.CpSolver, "wall_time", 0.0),
+                    ):
                         first = worker.execute("sim", run.run_id, context, sqs_delivery=True)
                     redelivery = optimization_store.delivery_result("sim", run.run_id, "farm")
 
@@ -89,9 +92,9 @@ class ExecutionFailureTests(DatabaseTests):
         solve = cp_model.CpSolver.solve
         context = Mock()
 
-        def timed_solve(solver, model):
+        def timed_solve(solver, model, callback=None):
             self.assertEqual(solver.parameters.max_time_in_seconds, 3600)
-            self.assertEqual(solve(solver, model), cp_model.OPTIMAL)
+            self.assertEqual(solve(solver, model, callback), cp_model.OPTIMAL)
             context.get_remaining_time_in_millis.return_value -= 3_600_000
             return cp_model.FEASIBLE
 
@@ -160,8 +163,8 @@ class ExecutionFailureTests(DatabaseTests):
         run = self.submit()
         with self.sessions.begin() as session:
             session.execute(
-                update(results)
-                .where(results.c.run_id == run.run_id)
+                update(runs)
+                .where(runs.c.run_id == run.run_id)
                 .values(
                     status="failed", error={"code": "INFEASIBLE", "message": "Ingen mulig løsning."}
                 )
@@ -198,7 +201,7 @@ class ExecutionFailureTests(DatabaseTests):
         row, _, token = optimization_store.claim("sim", run.run_id)
         with self.sessions.begin() as session:
             session.execute(
-                update(results).values(lease_expires_at=datetime.now(UTC) - timedelta(seconds=1))
+                update(runs).values(lease_expires_at=datetime.now(UTC) - timedelta(seconds=1))
             )
         self.assertTrue(
             optimization_store.finish(

@@ -43,6 +43,7 @@ from app.data.db import (
     saedskifte_rotation_table,
     simulation_read_model_table,
 )
+from app.data.db import optimization_run_table as runs
 from app.data.db import (
     saedskifte_rotation_group_member_table as members,
 )
@@ -55,6 +56,7 @@ from app.data.db import (
 from app.data.db import (
     simulation_table as setups,
 )
+from app.data.optimization_state import summary
 from app.domain.field import FieldRecord
 from app.domain.optimization import OptimizeSimulationRequest
 from app.domain.rotation_candidate import RotationCandidateRef, RotationPositionOverride
@@ -369,6 +371,7 @@ class RotationDatabaseTests(unittest.TestCase):
                 members,
                 setups,
                 results,
+                runs,
                 simulation_read_model_table,
                 field_table,
                 saedskifte_rotation_table,
@@ -436,7 +439,6 @@ class RotationDatabaseTests(unittest.TestCase):
                     id=simulation_id, farm_id="farm", data=simulation.model_dump(mode="json")
                 )
             )
-            session.execute(insert(results).values(simulation_id=simulation_id))
         return simulation
 
     def copy(self, group_id, body=None):
@@ -523,8 +525,14 @@ class RotationDatabaseTests(unittest.TestCase):
         self.select_group("1")
         with self.sessions.begin() as session:
             session.execute(
-                update(results).values(
-                    output={"rotation_groups": {source.id: source.model_dump(mode="json")}}
+                insert(runs).values(simulation_id="simulation", run_id="run", status="completed")
+            )
+            session.execute(
+                insert(results).values(
+                    simulation_id="simulation",
+                    run_id="run",
+                    result_revision=0,
+                    output={"rotation_groups": {source.id: source.model_dump(mode="json")}},
                 )
             )
 
@@ -596,7 +604,9 @@ class RotationDatabaseTests(unittest.TestCase):
         source = store.create_group(definition(), OTHER)
         self.select_group(source.id)
         with self.sessions.begin() as session:
-            session.execute(update(results).values(status="in_progress"))
+            session.execute(
+                insert(runs).values(simulation_id="simulation", run_id="run", status="in_progress")
+            )
 
         response = self.copy(source.id)
 
@@ -724,13 +734,22 @@ class RotationDatabaseTests(unittest.TestCase):
         self.select_group(source.id)
         output = {"rotation_groups": {source.id: source.model_dump(mode="json")}, "saved": 123}
         with self.sessions.begin() as session:
-            session.execute(update(results).values(status="completed", output=output))
+            session.execute(
+                insert(runs).values(
+                    simulation_id="simulation", run_id="run", status="completed", input_revision=0
+                )
+            )
+            session.execute(
+                insert(results).values(
+                    simulation_id="simulation", run_id="run", result_revision=0, output=output
+                )
+            )
 
         store.delete_group(source.id, EMAIL)
 
         with self.sessions() as session:
             self.assertEqual(session.execute(select(results.c.output)).scalar_one(), output)
-            self.assertEqual(session.execute(select(results.c.status)).scalar_one(), "outdated")
+            self.assertEqual(session.execute(select(summary.c.status)).scalar_one(), "outdated")
             self.assertEqual(
                 session.execute(select(setups.c.data)).scalar_one()["rotation_saedskiftevarianter"],
                 [],
@@ -740,7 +759,9 @@ class RotationDatabaseTests(unittest.TestCase):
         source = store.create_group(definition(), EMAIL)
         self.select_group(source.id)
         with self.sessions.begin() as session:
-            session.execute(update(results).values(status="queued"))
+            session.execute(
+                insert(runs).values(simulation_id="simulation", run_id="run", status="queued")
+            )
 
         with self.assertRaises(RotationGroupConflictError):
             store.delete_group(source.id, EMAIL)
@@ -749,28 +770,37 @@ class RotationDatabaseTests(unittest.TestCase):
         source = store.create_group(definition(), EMAIL)
         self.select_group(source.id)
         with self.sessions.begin() as session:
-            session.execute(update(results).values(status="in_progress"))
+            session.execute(
+                insert(runs).values(simulation_id="simulation", run_id="run", status="in_progress")
+            )
 
         store.update_group(
             source.id, UpdateRotationGroupRequest(expected_revision=0, name="New"), EMAIL
         )
 
         with self.sessions() as session:
-            self.assertEqual(session.execute(select(results.c.status)).scalar_one(), "in_progress")
+            self.assertEqual(session.execute(select(runs.c.status)).scalar_one(), "in_progress")
             self.assertEqual(session.execute(select(setups.c.revision)).scalar_one(), 0)
 
     def test_edit_marks_saved_results_outdated(self):
         source = store.create_group(definition(), EMAIL)
         self.select_group(source.id)
         with self.sessions.begin() as session:
-            session.execute(update(results).values(status="completed"))
+            session.execute(
+                insert(runs).values(simulation_id="simulation", run_id="run", status="completed")
+            )
+            session.execute(
+                insert(results).values(
+                    simulation_id="simulation", run_id="run", result_revision=0, output={}
+                )
+            )
 
         store.update_group(
             source.id, UpdateRotationGroupRequest(expected_revision=0, name="New"), EMAIL
         )
 
         with self.sessions() as session:
-            self.assertEqual(session.execute(select(results.c.status)).scalar_one(), "outdated")
+            self.assertEqual(session.execute(select(summary.c.status)).scalar_one(), "outdated")
 
     def test_migration_preserves_standard_lookup_rows(self):
         members.drop(self.engine)

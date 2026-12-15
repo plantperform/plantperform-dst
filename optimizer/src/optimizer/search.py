@@ -9,6 +9,7 @@ from ortools.sat.python import cp_model
 
 from app.domain.optimization import NO_SOLUTION_WITHIN_TIME_LIMIT, OptimizationProgress
 from optimizer.deadline import SOLVER_TIME_LIMIT_SECONDS, solver_time_limit
+from optimizer.stop import check_stop, interruptible_search
 
 logger = logging.getLogger(__name__)
 PROGRESS_AFTER_SECONDS = 10 * 60
@@ -89,7 +90,10 @@ def search(
         if objective_units_per_dkk_year is not None:
             progress = _SearchProgress(objective_units_per_dkk_year, on_progress)
     solver.parameters.max_time_in_seconds = seconds
-    status = solver.solve(model, progress)
+    with interruptible_search(solver):
+        status = solver.solve(model, progress)
+    if status == cp_model.UNKNOWN:
+        check_stop()
     if progress is not None:
         first = progress.first_solution_seconds
         logger.info(
@@ -112,7 +116,10 @@ def optimality_gap_pct(
     solver: cp_model.CpSolver | cp_model.CpSolverSolutionCallback,
 ) -> float | None:
     """CP-SAT's relative gap in percent, using its original scaled objective."""
-    bound, objective = solver.best_objective_bound, solver.objective_value
+    return objective_gap_pct(solver.best_objective_bound, solver.objective_value)
+
+
+def objective_gap_pct(bound: float, objective: float) -> float | None:
     if not (math.isfinite(bound) and math.isfinite(objective)):
         return None
     return 100 * abs(bound - objective) / max(1, abs(objective))

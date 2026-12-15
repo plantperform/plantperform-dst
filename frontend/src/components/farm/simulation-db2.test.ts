@@ -121,7 +121,7 @@ beforeEach(() => {
   savedResult = saved([trade(-100)])
 })
 
-const renderCard = () =>
+const renderCard = (shown = simulation) =>
   renderToStaticMarkup(
     createElement(
       MemoryRouter,
@@ -131,7 +131,7 @@ const renderCard = () =>
         null,
         createElement(SimulationCard, {
           farmId: 'farm',
-          simulation,
+          simulation: shown,
           liveFields: fields,
           history: resolveFarmQuota(fields, false),
           active: false,
@@ -227,6 +227,36 @@ describe('simulation DB2 summaries', () => {
       /Dækningsbidrag pr. år inkl. kvotehandel<\/p><p[^>]*>9.500 kr\/ha<\/p><p[^>]*>95 t.kr i alt/,
     )
   })
+
+  it.each(['queued', 'in_progress', 'failed', 'infeasible', 'stopped'] as const)(
+    'reopens the retained plan with its net DB2 and gap while the latest run is %s',
+    (status) => {
+      savedResult = {
+        ...saved([trade(-100)]),
+        resultRevision: 3,
+        response: { ...succeededRun().response, optimalityGapPct: 1.21 },
+      }
+      const shown: Simulation = {
+        ...simulation,
+        revision: 3,
+        result: {
+          ...simulation.result,
+          runId: 'later-run',
+          status,
+          savedRunId: savedResult.runId,
+          savedKind: 'yearly',
+          resultRevision: 3,
+        },
+      }
+      const html = renderCard(shown)
+      expect(html).toContain('105 t.kr i alt')
+      expect(html).toContain('højst 1,3 %')
+      savedResult.response.optimalityGapPct = 0.29999
+      const withinTolerance = renderCard(shown)
+      expect(withinTolerance).toContain('Optimal løsning')
+      expect(withinTolerance).not.toContain('højst 0,3 %')
+    },
+  )
 
   it('keeps the trading contribution separate from the main net result', () => {
     const html = renderCard()

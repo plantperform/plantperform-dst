@@ -235,6 +235,16 @@ export const updateSimulationField = (
     return value
   })
 
+export const stopSimulationOptimization = (
+  farmId: string,
+  simulationId: string,
+  runId: string,
+) =>
+  postJson<SimulationResult, object>(
+    `/farms/${farmId}/simulations/${simulationId}/optimization-runs/${runId}/stop`,
+    {},
+  )
+
 export const runSimulationOptimization = (
   farmId: string,
   simulationId: string,

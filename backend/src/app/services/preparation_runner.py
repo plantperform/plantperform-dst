@@ -149,10 +149,10 @@ def _simulation(session, job, context):
 
     with session.begin():
         state = session.execute(
-            select(results.c.run_id, results.c.result_revision, results.c.status).where(
+            select(results.c.run_id, results.c.result_revision, results.c.outdated).where(
                 results.c.simulation_id == job.simulation_id
             )
-        ).one()
+        ).first()
         data, prepared = read_model_store.build_simulation(session, job.simulation_id)
     _check_deadline(context)
     with session.begin():
@@ -160,10 +160,10 @@ def _simulation(session, job, context):
         if view is None or view.status != "running":
             return
         current = session.execute(
-            select(results.c.run_id, results.c.result_revision, results.c.status)
+            select(results.c.run_id, results.c.result_revision, results.c.outdated)
             .where(results.c.simulation_id == job.simulation_id)
             .with_for_update()
-        ).one()
+        ).first()
         if current != state:
             raise RuntimeError("Simulation result changed during view preparation")
         read_model_store.publish_simulation(

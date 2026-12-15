@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   runSimulationOptimization,
   runYearlySimulationOptimization,
+  stopSimulationOptimization,
   updateSimulation,
 } from '@/api/mutations'
 import { OptimizationRunsProvider } from '@/api/OptimizationRunsProvider'
@@ -36,6 +37,7 @@ vi.mock('@/api/hooks', () => ({
 vi.mock('@/api/mutations', () => ({
   runSimulationOptimization: vi.fn(),
   runYearlySimulationOptimization: vi.fn(),
+  stopSimulationOptimization: vi.fn(),
   updateSimulation: vi.fn(),
 }))
 vi.mock('swr', () => ({ mutate: vi.fn().mockResolvedValue(undefined) }))
@@ -145,6 +147,32 @@ it('stops showing running when polling returns failure without saved output', as
   expect(api.fetcher).toHaveBeenLastCalledWith(
     '/farms/farm/simulations/sim/result?include_output=false',
   )
+})
+
+it('stops the displayed run and polls until the worker has finished', async () => {
+  api.fetcher.mockResolvedValue(active)
+  vi.mocked(stopSimulationOptimization).mockResolvedValue({ ...active, stopRequested: true })
+  const Inspector = () => {
+    const { syncSimulations } = useOptimizationRunsContext()
+    useEffect(() => syncSimulations([simulation]), [syncSimulations])
+    return createElement(OptimizationBanner, {
+      farmId: 'farm', simulationId: 'sim', optimizationKind: 'optimize',
+      run: useOptimizationRun('sim'), fields: [], rotationOptionsError: null,
+    })
+  }
+  await act(async () => root.render(
+    createElement(OptimizationRunsProvider, { children: createElement(Inspector) }),
+  ))
+  const button = container.querySelector('button')!
+  expect(button.textContent).toBe('Stop optimering')
+  await act(async () => button.click())
+  expect(stopSimulationOptimization).toHaveBeenCalledWith('farm', 'sim', 'run')
+  expect(button.disabled).toBe(true)
+  expect(button.textContent).toBe('Stopper optimeringen…')
+  api.fetcher.mockResolvedValue({ ...active, status: 'stopped', stopRequested: true })
+  await act(async () => vi.advanceTimersByTimeAsync(2000))
+  expect(container.textContent).toContain('før der blev fundet en ny løsning')
+  expect(api.view).not.toHaveBeenCalled()
 })
 
 it.each([

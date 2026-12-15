@@ -35,7 +35,9 @@ export type OptimizationRun = OptimizationRunBase &
         status: 'running'
         phase: 'submitting' | 'queued' | 'in_progress'
         progress?: OptimizationProgress | null
+        stopRequested?: boolean
       }
+    | { status: 'stopped' }
     | { status: 'outdated' }
     | {
         status: 'failed' | 'infeasible'
@@ -66,6 +68,7 @@ export type OptimizationRunsContextValue = {
   staleSince: ReadonlyMap<string, number>
   // Returns the run id, or null when the simulation already has a run going.
   startRun: StartOptimizationRun
+  stopRun: (run: OptimizationRun) => Promise<void>
   dismissRun: (simulationId: string) => void
   markStale: (simulationId: string) => void
   syncSimulations: (simulations: Simulation[]) => void
@@ -96,8 +99,8 @@ export const useOptimizationStale = (simulationId?: string) => {
 }
 
 export const useOptimizationRunActions = () => {
-  const { startRun, dismissRun, markStale } = useOptimizationRunsContext()
-  return { startRun, dismissRun, markStale }
+  const { startRun, stopRun, dismissRun, markStale } = useOptimizationRunsContext()
+  return { startRun, stopRun, dismissRun, markStale }
 }
 
 export const defaultOptimizationRequest = (

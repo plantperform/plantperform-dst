@@ -12,6 +12,7 @@ from app.services.rotations.custom import simulation_scope, with_simulation_rota
 from app.services.scenario import candidate_evaluator
 from optimizer.deadline import check_deadline
 from optimizer.orchestrator import OptimizationInfeasibleError
+from optimizer.stop import check_stop
 
 
 @dataclass
@@ -114,6 +115,7 @@ def prepare(simulation, fields, setup_fields, contexts, *, yearly=False):
     rows, computed_fields, computed_setups = [], [], {}
     conflicts = []
     for field in fields:
+        check_stop()
         check_deadline()
         registry = repository.saved_registry_context(contexts.get(field.id))
         rule = simulation.optimization_settings.crop_rule_for(field)

@@ -26,6 +26,7 @@ from app.domain.quota_value import (
     QuotaValueResult,
 )
 from app.domain.rotation_candidate import SimulationFieldCandidates
+from app.services.optimization.jobs import request_stop
 from app.services.scenario import quota_trade, rotations
 from optimizer import quota_value_worker, worker
 from optimizer.quota_value_worker import execute_quota_value
@@ -176,6 +177,17 @@ class QuotaValueJobTests(DatabaseTests):
         self.assertFalse(self.run_quota_value().outdated)
         self.run_yearly()
         self.assertTrue(quota_value_store.get_quota_value("farm", "sim", KYSTVAND, EMAIL).outdated)
+
+    def test_stopping_without_a_plan_preserves_the_base_of_the_quota_curve(self):
+        self.run_yearly()
+        saved = self.run_quota_value()
+        discarded = self.submit()
+        request_stop("farm", "sim", EMAIL, discarded.run_id)
+        current = quota_value_store.get_quota_value("farm", "sim", KYSTVAND, EMAIL)
+        self.assertEqual(current, saved)
+        recalculated = self.run_quota_value()
+        self.assertEqual(recalculated.base_run_id, saved.base_run_id)
+        self.assertEqual(recalculated.output.base_db2, saved.output.base_db2)
 
     def test_edit_before_the_job_starts_fails_it_as_outdated(self):
         self.run_yearly()

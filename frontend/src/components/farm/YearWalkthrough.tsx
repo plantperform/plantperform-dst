@@ -11,7 +11,6 @@ import type {
   CatchmentYearlyNLoadCaps,
   FieldRecord,
   FieldYearValues,
-  OptimizeSimulationResponse,
   RotationOption,
   SimulationQuotaTrade,
   YearlySummaryEntry,
@@ -53,7 +52,6 @@ import {
   type QuotaStatusLevel,
 } from '@/lib/field-domain'
 import { cropEdgeColor, readableTextColor } from '@/lib/crop-groups'
-import { optimizationStatusLabel } from '@/lib/optimization-run'
 import {
   averageLimitAfterTradesFor,
   db2IncludingQuotaTrades,
@@ -886,7 +884,6 @@ type YearPanelProps = {
   winterCoverShares: WinterCoverShare[]
   rotationShares: RotationShare[]
   rotationColors: Map<string, string> | undefined
-  lastRun: OptimizeSimulationResponse | null
   history: boolean
   unavailableMessage: string | null
   view: PanelView
@@ -912,7 +909,6 @@ const YearPanel = ({
   winterCoverShares,
   rotationShares,
   rotationColors,
-  lastRun,
   history,
   unavailableMessage,
   view,
@@ -1117,23 +1113,6 @@ const YearPanel = ({
                     året.
                   </p>
                 ) : null}
-                {lastRun && !column && view === 'nLoad' ? (
-                  <p className="border-t pt-1.5 text-[11px] leading-4 text-muted-foreground">
-                    Sidste kørsel: {optimizationStatusLabel(lastRun)} - DB2
-                    {lastRun.quotaTrades?.length
-                      ? ' inkl. kvotehandel'
-                      : ''}{' '}
-                    {formatCompactDkk(
-                      db2IncludingQuotaTrades(
-                        lastRun.objectiveDb2,
-                        lastRun.quotaTrades ?? [],
-                      ),
-                    )}
-                    , udledning {formatWholeNumber(lastRun.totalNLoadKg)} kg N,
-                    udvaskning {formatWholeNumber(lastRun.totalLeachingKg)} kg
-                    N, {formatWholeNumber(lastRun.totalFeedUnits)} FE
-                  </p>
-                ) : null}
               </div>
             </div>
           </>
@@ -1151,7 +1130,6 @@ type YearWalkthroughProps = {
   onSelectedYearIndexChange: (index: number | null) => void
   catchmentLabel: (catchmentId: number | null) => string
   catchmentColor: (catchmentId: number | null) => string
-  lastRun: OptimizeSimulationResponse | null
   history?: boolean
   unavailableMessage?: string | null
   scopeLabel?: string | null
@@ -1179,7 +1157,6 @@ export const YearWalkthrough = ({
   onSelectedYearIndexChange,
   catchmentLabel,
   catchmentColor,
-  lastRun,
   history = false,
   unavailableMessage = null,
   scopeLabel = null,
@@ -1491,7 +1468,6 @@ export const YearWalkthrough = ({
     winterCoverShares,
     rotationShares,
     rotationColors,
-    lastRun,
     history,
     unavailableMessage,
   }

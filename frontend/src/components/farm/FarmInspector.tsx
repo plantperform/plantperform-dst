@@ -49,10 +49,13 @@ import type {
   FarmViewSelection,
 } from '@/components/farm/types'
 import { OptimizationBanner } from '@/components/farm/OptimizationRunStatus'
+import { displayedOptimizationResponse, optimizationStatusLabel } from '@/lib/optimization-run'
 import { QuotaTradePanel } from '@/components/farm/QuotaTradePanel'
 import { useOverviewCollapsed } from '@/components/farm/overview-layout'
 import { OverviewCollapseToggle } from '@/components/farm/OverviewCollapseToggle'
 import { YearWalkthrough } from '@/components/farm/YearWalkthrough'
+import { AppTooltip } from '@/components/ui/app-tooltip'
+import { Badge } from '@/components/ui/badge'
 import { LoadError } from '@/components/ui/load-error'
 import {
   applyFieldYearValues,
@@ -333,6 +336,9 @@ export const FarmInspector = ({
   )
   // The same view as the summary, so this fetches nothing new.
   const simulationView = useSimulationView(farm.id, selectedSimulation?.id)
+  const savedResponse = selectedSimulation
+    ? displayedOptimizationResponse(selectedSimulation, simulationView.data?.data?.savedResult)
+    : null
   const ownRotations = useOwnRotationDefinitions()
   useRefreshWhenChanged(
     ownRotations.data
@@ -447,11 +453,20 @@ export const FarmInspector = ({
     ) : null
 
   const fieldSearch = (
-    <FieldSearch
-      fields={fields}
-      loading={fieldsLoading}
-      onSelectField={onSelectField}
-    />
+    <>
+      <FieldSearch
+        fields={fields}
+        loading={fieldsLoading}
+        onSelectField={onSelectField}
+      />
+      {isSimulationView && effectiveMode === 'values' && savedResponse && (
+        <AppTooltip content="Gælder den gemte plans samlede netto-DB2 pr. år.">
+          <Badge variant="outline" className="min-h-7 bg-card whitespace-normal">
+            {optimizationStatusLabel(savedResponse, 'compact')}
+          </Badge>
+        </AppTooltip>
+      )}
+    </>
   )
 
   return (
@@ -542,11 +557,6 @@ export const FarmInspector = ({
                   onSelectedYearIndexChange={onSelectedYearIndexChange}
                   catchmentLabel={catchmentLabel}
                   catchmentColor={catchmentColor}
-                  lastRun={
-                    optimizationRun?.status === 'succeeded'
-                      ? optimizationRun.response
-                      : null
-                  }
                   history={!isSimulationView}
                   quotaTrades={quotaTrades}
                   quotaCaps={quotaCaps}

@@ -9,9 +9,16 @@ from test_optimizer_lifecycle import CONTEXT, EMAIL, DatabaseTests, candidate, f
 from test_read_models import rich_candidate
 from test_simulation_field_set import new_field, registry_row
 
-from app.data import quota_value_store, read_model_store, repository, simulation_store
+from app.data import (
+    optimization_state,
+    quota_value_store,
+    read_model_store,
+    repository,
+    simulation_store,
+)
 from app.data import simulation_settings_store as settings
 from app.data.db import farm_member_table, farm_table, field_table
+from app.data.db import optimization_run_table as runs
 from app.data.db import simulation_quota_value_table as quota_values
 from app.data.db import simulation_result_table as results
 from app.data.db import simulation_table as setups
@@ -137,7 +144,9 @@ class SimulationCopyTests(DatabaseTests):
     def stored_result(self, simulation):
         with self.sessions() as session:
             row = session.execute(
-                select(results).where(results.c.simulation_id == simulation.id)
+                optimization_state.state_columns(details=True, output=True)
+                .add_columns(runs.c.lease_token)
+                .where(setups.c.id == simulation.id)
             ).one()
         return dict(row._mapping)
 
@@ -307,7 +316,7 @@ class SimulationCopyTests(DatabaseTests):
         calculated = [f.rotation_id is not None for f in self.fields_of(copy)]
         self.assertEqual(calculated, [True, True, True, False])
 
-    def test_an_unfinished_latest_run_leaves_the_copy_the_earlier_result_as_outdated(self):
+    def test_an_unfinished_latest_run_leaves_the_copy_the_earlier_plan(self):
         for status in ("queued", "in_progress"):
             with self.subTest(status):
                 source = self.calculated_source()
@@ -316,8 +325,8 @@ class SimulationCopyTests(DatabaseTests):
                 if status == "in_progress":
                     with self.sessions.begin() as session:
                         session.execute(
-                            update(results)
-                            .where(results.c.simulation_id == source.id)
+                            update(runs)
+                            .where(runs.c.simulation_id == source.id, runs.c.is_latest)
                             .values(status=status, lease_token="lease")
                         )
                 source = self.current(source)
@@ -328,7 +337,7 @@ class SimulationCopyTests(DatabaseTests):
                 result = self.stored_result(copy)
                 self.assertEqual(
                     (result["status"], result["error"], result["lease_token"]),
-                    ("outdated", None, None),
+                    ("completed", None, None),
                 )
                 self.assertEqual(result["run_id"], result["output"]["run_id"])
                 self.assertEqual(
@@ -337,7 +346,7 @@ class SimulationCopyTests(DatabaseTests):
                 )
                 self.assertEqual(self.current(source).result.status, status)
 
-    def test_a_failed_latest_run_leaves_the_copy_the_earlier_result_as_outdated(self):
+    def test_a_failed_latest_run_leaves_the_copy_the_earlier_plan(self):
         for status, error in (
             ("failed", ValueError("Fejlede.")),
             ("infeasible", OptimizationInfeasibleError("Ingen løsning.")),
@@ -354,7 +363,7 @@ class SimulationCopyTests(DatabaseTests):
                 copy = self.copy(source)
 
                 result = self.stored_result(copy)
-                self.assertEqual((result["status"], result["error"]), ("outdated", None))
+                self.assertEqual((result["status"], result["error"]), ("completed", None))
                 self.assertEqual(
                     self.by_role(copy, result["output"]["response"]),
                     self.by_role(source, response),

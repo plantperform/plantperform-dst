@@ -10,8 +10,8 @@ its trade and shows them like any other simulering.
 """
 
 from app.data import repository, simulation_settings_store
-from app.data.quota_value_store import get_quota_value
-from app.data.simulation_store import SetupRevisionConflictError, get_result
+from app.data.quota_value_store import get_quota_value, plan_parameters
+from app.data.simulation_store import SetupRevisionConflictError
 from app.domain.optimization import QuotaTradeSetting, YearlyOptimizeSimulationRequest
 from app.domain.quota_value import (
     QuotaTradeSimulationRequest,
@@ -35,7 +35,7 @@ class TradeSimulationConflictError(Exception):
     """The curve cannot be used as it stands; the message says why, in Danish."""
 
 
-def _point(farm_id, simulation_id, request, email) -> QuotaValuePoint:
+def _point(farm_id, simulation_id, request, email) -> tuple[QuotaValuePoint, str]:
     result = get_quota_value(farm_id, simulation_id, request.kystvand_id, email)
     if result is None:
         raise TradeSimulationNotFoundError
@@ -58,7 +58,7 @@ def _point(farm_id, simulation_id, request, email) -> QuotaValuePoint:
         raise TradeSimulationNotFoundError
     if point.db2 is None or not point.rotations:
         raise TradeSimulationConflictError("Handlen har ingen løsning, der kan oprettes.")
-    return point
+    return point, result.base_run_id
 
 
 def _settings_with_trade(
@@ -87,12 +87,14 @@ def _settings_with_trade(
 def create_trade_simulation(
     farm_id: str, simulation_id: str, request: QuotaTradeSimulationRequest, email: str
 ) -> QuotaTradeSimulationResponse:
-    point = _point(farm_id, simulation_id, request, email)
+    point, producer_id = _point(farm_id, simulation_id, request, email)
     base: Simulation | None = repository.get_simulation(farm_id, simulation_id, email)
-    run = get_result(farm_id, simulation_id, email, include_output=False)
+    parameters = plan_parameters(farm_id, simulation_id, producer_id, email)
     base_fields = repository.list_simulation_fields(farm_id, simulation_id, email)
-    if base is None or run is None or base_fields is None:
+    if base is None or base_fields is None:
         raise TradeSimulationNotFoundError
+    if parameters is None:
+        raise TradeSimulationConflictError("Optimeringen er ændret. Beregn kurven igen.")
 
     created = simulation_settings_store.create(
         farm_id,
@@ -103,7 +105,7 @@ def create_trade_simulation(
                 "n_norm_procenter": base.rotation_n_norm_procenter,
                 "name": request.name,
                 "optimization_settings": _settings_with_trade(
-                    run.parameters, request.kystvand_id, request.price_kr_per_kg
+                    parameters, request.kystvand_id, request.price_kr_per_kg
                 ).model_dump(mode="json"),
                 "economics_module_id": base.economics_module_id,
                 "request_id": None,

@@ -45,10 +45,9 @@ from app.data.db import (
     metadata,
     prisliste_table,
     salgspris_table,
-    simulation_result_table,
 )
 from app.data.db import (
-    simulation_result_table as results,
+    optimization_run_table as runs,
 )
 from app.data.db import (
     simulation_table as setups,
@@ -601,10 +600,15 @@ class EconomicsDatabaseTests(DatabaseTests):
             SimpleNamespace(jbnr=3, area_ha=8, crop_rotation=[SimpleNamespace(afgrode_kode=999)]),
         ]
         simulation = Simulation(
-            id="sim", farm_id="farm", name="Budget", created_at="2026-11-04",
+            id="sim",
+            farm_id="farm",
+            name="Budget",
+            created_at="2026-11-04",
             godning={
-                "driftsform": "Konventionel", "only_organic": False,
-                "org_mineral_n": 50, "n_indhold_kg_per_ton": 5.0,
+                "driftsform": "Konventionel",
+                "only_organic": False,
+                "org_mineral_n": 50,
+                "n_indhold_kg_per_ton": 5.0,
             },
         )
         url = "/api/v0/farms/farm/economics/budgets"
@@ -1519,9 +1523,7 @@ class EconomicsDatabaseTests(DatabaseTests):
         )
         with self.sessions() as session:
             parameters = session.execute(
-                select(simulation_result_table.c.parameters).where(
-                    simulation_result_table.c.run_id == accepted.run_id
-                )
+                select(runs.c.parameters).where(runs.c.run_id == accepted.run_id)
             ).scalar_one()
         self.assertEqual(
             parameters["simulation_settings"]["economics_snapshot"]["overrides"]["prices"][SALE],
@@ -1726,20 +1728,31 @@ class EconomicsDatabaseTests(DatabaseTests):
         for table, column, busy, idle in (
             (setups, "creation_status", "queued", "done"),
             (setups, "creation_status", "running", "done"),
-            (results, "status", "queued", "not_started"),
-            (results, "status", "in_progress", "not_started"),
+            (runs, "status", "queued", None),
+            (runs, "status", "in_progress", None),
         ):
             with self.subTest(column=column, busy=busy):
                 module = self.module()
                 self.select_module(module, repository.get_simulation("farm", "sim", EMAIL).revision)
-                key = setups.c.id if table is setups else results.c.simulation_id
                 with self.sessions.begin() as session:
-                    session.execute(update(table).where(key == "sim").values({column: busy}))
+                    if table is runs:
+                        session.execute(
+                            insert(runs).values(simulation_id="sim", run_id="run", status=busy)
+                        )
+                    else:
+                        session.execute(
+                            update(setups).where(setups.c.id == "sim").values({column: busy})
+                        )
                 with self.assertRaises(EconomicsConflictError):
                     economics_store.delete_module(module.id, EMAIL)
                 self.assertEqual(economics_store.get_module(module.id, EMAIL).id, module.id)
                 with self.sessions.begin() as session:
-                    session.execute(update(table).where(key == "sim").values({column: idle}))
+                    if table is runs:
+                        session.execute(runs.delete().where(runs.c.simulation_id == "sim"))
+                    else:
+                        session.execute(
+                            update(setups).where(setups.c.id == "sim").values({column: idle})
+                        )
 
     def test_a_failed_creation_does_not_block_deleting_its_module(self):
         module = self.module()

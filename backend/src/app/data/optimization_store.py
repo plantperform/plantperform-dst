@@ -6,10 +6,12 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from sqlalchemy import select, update
+from sqlalchemy.dialects.postgresql import insert
 
 from app.data import read_model_store, repository, saedskifte_store
 from app.data.db import SessionLocal, field_table
-from app.data.db import simulation_result_table as results
+from app.data.db import optimization_run_table as runs
+from app.data.db import simulation_result_table as plans
 from app.data.db import simulation_table as setups
 from app.data.simulation_store import _fields, split_field
 from app.domain.field import FieldRecord
@@ -41,11 +43,11 @@ def fail_queued_run(simulation_id, run_id):
         ):
             return
         session.execute(
-            update(results)
+            update(runs)
             .where(
-                results.c.simulation_id == simulation_id,
-                results.c.run_id == run_id,
-                results.c.status == "queued",
+                runs.c.simulation_id == simulation_id,
+                runs.c.run_id == run_id,
+                runs.c.status == "queued",
             )
             .values(
                 status="failed",
@@ -80,16 +82,17 @@ def check_delivery_state(simulation_id, run_id):
     with SessionLocal() as session:
         row = session.execute(
             select(
-                results.c.status,
-                results.c.attempts,
-                results.c.error,
-                results.c.lease_expires_at,
+                runs.c.status,
+                runs.c.attempts,
+                runs.c.error,
+                runs.c.lease_expires_at,
             )
-            .join(setups, setups.c.id == results.c.simulation_id)
+            .join(setups, setups.c.id == runs.c.simulation_id)
             .where(
-                results.c.simulation_id == simulation_id,
-                results.c.run_id == run_id,
-                results.c.input_revision == setups.c.revision,
+                runs.c.simulation_id == simulation_id,
+                runs.c.run_id == run_id,
+                runs.c.input_revision == setups.c.revision,
+                runs.c.is_latest,
             )
         ).first()
     if row is None:
@@ -108,14 +111,14 @@ def delivery_result(simulation_id, run_id, farm_id):
             select(
                 setups.c.farm_id,
                 setups.c.revision,
-                results.c.run_id,
-                results.c.input_revision,
-                results.c.status,
-                results.c.error,
-                results.c.lease_expires_at,
+                runs.c.run_id,
+                runs.c.input_revision,
+                runs.c.status,
+                runs.c.error,
+                runs.c.lease_expires_at,
             )
-            .join(results, results.c.simulation_id == setups.c.id)
-            .where(setups.c.id == simulation_id)
+            .join(runs, runs.c.simulation_id == setups.c.id)
+            .where(setups.c.id == simulation_id, runs.c.is_latest)
         ).first()
     if row is None:
         return ExecutionResult(DeliveryOutcome.ACK)
@@ -155,13 +158,14 @@ def claim(simulation_id, run_id, *, sqs_delivery=False, farm_id=None):
             raise ValueError("Optimization message farm does not match the simulation")
         row = session.execute(
             select(
-                *[c for c in results.c if c.name != "output"],
-                results.c.output["response"]["assignments"].label("previous_assignments"),
+                runs,
+                plans.c.output["response"]["assignments"].label("previous_assignments"),
             )
-            .where(results.c.simulation_id == simulation_id)
-            .with_for_update()
-        ).one()
-        if row.run_id != run_id or row.input_revision != setup.revision:
+            .select_from(runs.outerjoin(plans, plans.c.simulation_id == runs.c.simulation_id))
+            .where(runs.c.simulation_id == simulation_id, runs.c.run_id == run_id, runs.c.is_latest)
+            .with_for_update(of=runs)
+        ).first()
+        if row is None or row.input_revision != setup.revision:
             return None
         if sqs_delivery:
             _raise_if_exhausted(row)
@@ -175,14 +179,29 @@ def claim(simulation_id, run_id, *, sqs_delivery=False, farm_id=None):
                 if sqs_delivery:
                     raise OptimizationLeaseActiveError(row.lease_expires_at)
                 return None
+        if row.stop_requested:
+            # A stopped attempt whose lease expired must not start a fresh search.
+            session.execute(
+                update(runs)
+                .where(runs.c.simulation_id == simulation_id, runs.c.run_id == run_id)
+                .values(
+                    status="stopped",
+                    progress=None,
+                    error=None,
+                    finished_at=now,
+                    lease_token=None,
+                    lease_expires_at=None,
+                )
+            )
+            return None
         if row.attempts >= MAX_JOB_ATTEMPTS:
             error = {
                 "code": "WORKER_ERROR",
                 "message": "Optimeringen nåede det maksimale antal forsøg. Prøv igen.",
             }
             session.execute(
-                update(results)
-                .where(results.c.simulation_id == simulation_id)
+                update(runs)
+                .where(runs.c.simulation_id == simulation_id, runs.c.run_id == run_id)
                 .values(
                     status="failed",
                     progress=None,
@@ -195,8 +214,8 @@ def claim(simulation_id, run_id, *, sqs_delivery=False, farm_id=None):
         else:
             token = str(uuid4())
             session.execute(
-                update(results)
-                .where(results.c.simulation_id == simulation_id)
+                update(runs)
+                .where(runs.c.simulation_id == simulation_id, runs.c.run_id == run_id)
                 .values(
                     status="in_progress",
                     progress=None,
@@ -229,17 +248,18 @@ def _execution_setup(session, simulation_id, run_id, token, revision, *, include
         return None
     row = session.execute(
         select(
-            results.c.run_id,
-            results.c.status,
-            results.c.input_revision,
-            results.c.lease_token,
-            results.c.lease_expires_at,
+            runs.c.run_id,
+            runs.c.status,
+            runs.c.input_revision,
+            runs.c.lease_token,
+            runs.c.lease_expires_at,
         )
-        .where(results.c.simulation_id == simulation_id)
+        .where(runs.c.simulation_id == simulation_id, runs.c.is_latest)
         .with_for_update()
-    ).one()
+    ).first()
     if (
-        row.run_id != run_id
+        row is None
+        or row.run_id != run_id
         or row.lease_token != token
         or row.input_revision != revision
         or row.status != "in_progress"
@@ -250,17 +270,32 @@ def _execution_setup(session, simulation_id, run_id, token, revision, *, include
     return setup
 
 
+def stop_requested(simulation_id, run_id, token):
+    """A replaced or deleted attempt can also stop working."""
+    with SessionLocal() as session:
+        requested = session.scalar(
+            select(runs.c.stop_requested).where(
+                runs.c.simulation_id == simulation_id,
+                runs.c.run_id == run_id,
+                runs.c.lease_token == token,
+                runs.c.status == "in_progress",
+            )
+        )
+        return requested is not False
+
+
 def report_progress(simulation_id, run_id, token, revision, progress: OptimizationProgress):
     with SessionLocal.begin() as session:
         if _execution_setup(session, simulation_id, run_id, token, revision) is None:
             return
         # A verified yearly starting plan can beat the main search's first solution.
-        best_db2 = results.c.progress["net_db2_dkk_per_year"].as_float()
+        best_db2 = runs.c.progress["net_db2_dkk_per_year"].as_float()
         session.execute(
-            update(results)
+            update(runs)
             .where(
-                results.c.simulation_id == simulation_id,
+                runs.c.simulation_id == simulation_id,
                 best_db2.is_(None) | (best_db2 <= progress.net_db2_dkk_per_year),
+                runs.c.run_id == run_id,
             )
             .values(progress=progress.model_dump(mode="json"))
         )
@@ -273,9 +308,9 @@ def load_snapshot(simulation_id, run_id, token, revision):
         if setup is None:
             return None
         state = session.execute(
-            select(setups.c.fields, setups.c.field_order, results.c.parameters)
-            .join(results)
-            .where(setups.c.id == simulation_id)
+            select(setups.c.fields, setups.c.field_order, runs.c.parameters)
+            .join(runs)
+            .where(setups.c.id == simulation_id, runs.c.run_id == run_id)
         ).one()
         data = dict(setup.data)
         captured = state.parameters.get("simulation_settings", data)
@@ -315,8 +350,8 @@ def load_snapshot(simulation_id, run_id, token, revision):
                     "simulation_settings": {**captured, "optimization_settings": settings},
                 }
                 session.execute(
-                    update(results)
-                    .where(results.c.simulation_id == simulation_id)
+                    update(runs)
+                    .where(runs.c.simulation_id == simulation_id, runs.c.run_id == run_id)
                     .values(parameters=parameters)
                 )
             setup_fields = {
@@ -375,16 +410,23 @@ def finish(
     if stopped and (not error or retry or output is not None):
         raise ValueError("Stopped-child recovery may only persist a terminal failure")
     with SessionLocal.begin() as session:
+        # Rotation edits lock their definitions before invalidating affected plans.
+        outdated = output is not None and saedskifte_store.snapshots_outdated(
+            session, output.get("rotation_groups", {})
+        )
         setup = session.execute(
             select(setups.c.revision).where(setups.c.id == simulation_id).with_for_update()
         ).first()
         if setup is None or setup.revision != revision:
             return False
         row = session.execute(
-            select(results).where(results.c.simulation_id == simulation_id).with_for_update()
-        ).one()
+            select(runs)
+            .where(runs.c.simulation_id == simulation_id, runs.c.is_latest)
+            .with_for_update()
+        ).first()
         if (
-            row.run_id != run_id
+            row is None
+            or row.run_id != run_id
             or row.lease_token != token
             or row.input_revision != revision
             or row.status != "in_progress"
@@ -395,6 +437,8 @@ def finish(
         status = "completed"
         if error:
             status = effective_result_status("failed", error.get("code"))
+        if row.stop_requested and output is None and (not error or status == "infeasible" or retry):
+            status, error, retry = "stopped", None, False
         values = dict(
             status="queued" if retry else status,
             progress=None,
@@ -404,13 +448,18 @@ def finish(
             error=error,
         )
         if output is not None:
-            # Keep successful provenance when later submissions replace result.run_id.
+            # Keep the output document readable by older export and copy consumers.
             output = {**output, "run_id": run_id, "result_revision": revision}
-            if saedskifte_store.snapshots_outdated(session, output.get("rotation_groups", {})):
-                values["status"] = "outdated"
-            values.update(output=output, result_revision=revision)
+            plan = dict(run_id=run_id, result_revision=revision, output=output, outdated=outdated)
+            session.execute(
+                insert(plans)
+                .values(simulation_id=simulation_id, **plan)
+                .on_conflict_do_update(index_elements=[plans.c.simulation_id], set_=plan)
+            )
         session.execute(
-            update(results).where(results.c.simulation_id == simulation_id).values(**values)
+            update(runs)
+            .where(runs.c.simulation_id == simulation_id, runs.c.run_id == run_id)
+            .values(**values)
         )
         if output is not None:
             if setup_fields is not None:
@@ -418,7 +467,7 @@ def finish(
                     update(setups).where(setups.c.id == simulation_id).values(fields=setup_fields)
                 )
             read_model_store.publish_optimization(session, simulation_id, revision, run_id, output)
-        return True
+        return values["status"]
 
 
 def fail_unclaimed(simulation_id, run_id, farm_id, error):
@@ -431,9 +480,13 @@ def fail_unclaimed(simulation_id, run_id, farm_id, error):
         ).first()
         if setup is not None and setup.farm_id == farm_id:
             row = session.execute(
-                select(results).where(results.c.simulation_id == simulation_id).with_for_update()
-            ).one()
-            if row.run_id == run_id and row.input_revision == setup.revision:
+                select(runs)
+                .where(
+                    runs.c.simulation_id == simulation_id, runs.c.run_id == run_id, runs.c.is_latest
+                )
+                .with_for_update()
+            ).first()
+            if row is not None and row.input_revision == setup.revision:
                 if row.status == "in_progress" and (
                     row.lease_expires_at is None or row.lease_expires_at >= datetime.now(UTC)
                 ):
@@ -442,8 +495,8 @@ def fail_unclaimed(simulation_id, run_id, farm_id, error):
                     raise OptimizationLeaseActiveError(row.lease_expires_at)
                 if row.status in ("queued", "in_progress"):
                     session.execute(
-                        update(results)
-                        .where(results.c.simulation_id == simulation_id)
+                        update(runs)
+                        .where(runs.c.simulation_id == simulation_id, runs.c.run_id == run_id)
                         .values(
                             status="failed",
                             progress=None,
@@ -465,8 +518,8 @@ def recover_local_optimization_runs():
     """Mark interrupted local optimization runs failed at backend startup."""
     with SessionLocal() as session:
         rows = session.execute(
-            select(results.c.simulation_id, results.c.run_id).where(
-                results.c.status.in_(("queued", "in_progress"))
+            select(runs.c.simulation_id, runs.c.run_id).where(
+                runs.c.status.in_(("queued", "in_progress"))
             )
         ).all()
     for row in rows:
@@ -483,10 +536,12 @@ def recover_run(simulation_id, run_id, *, dead_letter=False, interrupted=False):
         ):
             return
         row = session.execute(
-            select(results).where(results.c.simulation_id == simulation_id).with_for_update()
-        ).one()
+            select(runs)
+            .where(runs.c.simulation_id == simulation_id, runs.c.run_id == run_id, runs.c.is_latest)
+            .with_for_update()
+        ).first()
         now = datetime.now(UTC)
-        if row.run_id != run_id or row.status not in ("queued", "in_progress"):
+        if row is None or row.status not in ("queued", "in_progress"):
             return
         if row.status == "in_progress":
             expired = row.lease_expires_at is not None and row.lease_expires_at < now
@@ -501,15 +556,17 @@ def recover_run(simulation_id, run_id, *, dead_letter=False, interrupted=False):
             )
         if interrupted or expired:
             session.execute(
-                update(results)
-                .where(results.c.simulation_id == simulation_id)
+                update(runs)
+                .where(runs.c.simulation_id == simulation_id, runs.c.run_id == run_id)
                 .values(
-                    status="failed",
+                    status="stopped" if row.stop_requested else "failed",
                     progress=None,
                     lease_token=None,
                     lease_expires_at=None,
                     finished_at=now,
-                    error={
+                    error=None
+                    if row.stop_requested
+                    else {
                         "code": "WORKER_LOST",
                         "message": "Optimeringen kunne ikke fuldføres. Prøv igen.",
                     },

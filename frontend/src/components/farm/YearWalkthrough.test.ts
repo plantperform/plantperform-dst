@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   CatchmentYearlyNLoadCaps,
   FieldRecord,
-  OptimizeSimulationResponse,
   SimulationQuotaTrade,
   YearlySummaryEntry,
 } from '@/api/types'
@@ -139,7 +138,6 @@ describe('kvotehandel in the Årsgennemgang', () => {
       year = null,
       scoped = false,
       collapsed = false,
-      lastRun = null,
       fields,
       totalsByYear = yearTotals,
       entries,
@@ -148,7 +146,6 @@ describe('kvotehandel in the Årsgennemgang', () => {
       year?: number | null
       scoped?: boolean
       collapsed?: boolean
-      lastRun?: OptimizeSimulationResponse | null
       fields?: FieldRecord[]
       totalsByYear?: CatchmentTotalsByYear
       entries?: YearlySummaryEntry[]
@@ -181,7 +178,6 @@ describe('kvotehandel in the Årsgennemgang', () => {
             onSelectedYearIndexChange: vi.fn(),
             catchmentLabel: (id) => `Opland ${id}`,
             catchmentColor: () => 'bg-blue-700',
-            lastRun,
             collapsed,
             catchmentTotalsByYear: totalsByYear,
             history,
@@ -257,21 +253,14 @@ describe('kvotehandel in the Årsgennemgang', () => {
     expect(panel()).toContain('DB2 gns. pr. år inkl. kvotehandel725 kr')
   })
 
-  it('includes the last run’s own trades in its result', async () => {
-    const lastRun = {
-      status: 'OPTIMAL',
-      objectiveDb2: 100_000,
-      totalNLoadKg: 160,
-      totalLeachingKg: 200,
-      totalFeedUnits: 0,
-      fields: [],
-      assignments: [],
-      quotaTrades: [trade(1, -100)],
-    } satisfies OptimizeSimulationResponse
+  it('shows catchment quotas without a farm-wide result summary in the period panel', async () => {
+    await render([trade(1, 30)])
 
-    await render([trade(1, 30)], undefined, { lastRun })
-
-    expect(panel()).toContain('DB2 inkl. kvotehandel 103 t.kr')
+    const text = panel()
+    expect(text).toContain('Gennemsnit pr. år mod hvert oplands kvote')
+    expect(text).toContain('Opland 1')
+    expect(text).toContain('Opland 2')
+    expect(text).not.toContain('DB2')
   })
 
   it('keeps crop DB2 when no trades were saved', async () => {

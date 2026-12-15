@@ -43,6 +43,7 @@ from optimizer.models import (
     YearlyRotationOption,
 )
 from optimizer.search import ProgressReporter
+from optimizer.stop import check_stop
 from optimizer.yearly_engine import solve_yearly
 
 
@@ -173,6 +174,7 @@ def _kvote_by_kystvandopland(fields: list[FieldRecord]) -> dict[int, float]:
     """
     quota_by_kystvand: dict[int, float] = {}
     for field in fields:
+        check_stop()
         check_deadline()
         if field.kystvand_id is None or not field.kvotegivende:
             continue
@@ -477,6 +479,7 @@ def run_optimization(
     field_inputs = []
     fixed_fields = []
     for field in fields:
+        check_stop()
         check_deadline()
         if field.allowed_rotation_ids:
             candidate = None
@@ -665,6 +668,7 @@ def _expand_yearly_options(
 
         source_ref = candidate.base_ref or candidate.ref
         for shift in range(1, _shift_count(candidate) + 1):
+            check_stop()
             check_deadline()
             variant = (
                 candidate
@@ -881,6 +885,7 @@ def build_yearly_input(
     fixed_fields = []
     options_by_field_id: dict[str, tuple[YearlyRotationOption, ...]] = {}
     for field in fields:
+        check_stop()
         check_deadline()
         field_candidates_row = candidates_by_field_id.get(field.id)
         base_candidates = field_candidates_row.candidates if field_candidates_row else []

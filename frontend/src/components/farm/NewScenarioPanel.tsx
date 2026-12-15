@@ -33,6 +33,7 @@ import { SimulationIrrigationOptions } from '@/components/farm/SimulationIrrigat
 import { SimulationOptimizationOptions } from '@/components/farm/SimulationOptimizationOptions'
 import { SimulationQuotaChoice } from '@/components/farm/SimulationQuotaChoice'
 import { SimulationQuotaTradeOptions } from '@/components/farm/SimulationQuotaTradeOptions'
+import { StopOptimizationButton } from '@/components/farm/StopOptimizationButton'
 import {
   quotaTradeDraftFrom,
   quotaTradeError,
@@ -952,9 +953,12 @@ export const NewScenarioPanel = ({
       ) : null}
 
       {running ? (
-        <p className="text-sm text-muted-foreground">
-          Optimeringen er i gang. Du kan stadig ændre navnet.
-        </p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-sm text-muted-foreground">
+            Optimeringen er i gang. Du kan stadig ændre navnet.
+          </p>
+          {run?.status === 'running' && <StopOptimizationButton key={run.id} run={run} />}
+        </div>
       ) : null}
       <fieldset disabled={running || isCreating} className="min-w-0 space-y-4">
         {stepIndex > 0 && referenceError ? (

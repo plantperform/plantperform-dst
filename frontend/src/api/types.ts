@@ -407,6 +407,8 @@ export type RotationAssignment = {
 
 export type OptimizeSimulationResponse = {
   status: OptimizationStatus
+  stoppedEarly?: boolean
+  gapLimitPct?: number
   optimalityGapPct?: number | null
   // The crops' DB2 alone, without the quotaTrades' payments.
   objectiveDb2: number
@@ -458,6 +460,8 @@ export type YearlyOptimizationCategoryOption = {
 
 export type YearlyOptimizeSimulationResponse = {
   status: OptimizationStatus
+  stoppedEarly?: boolean
+  gapLimitPct?: number
   optimalityGapPct?: number | null
   objectiveDb2: number
   totalNLoadKg: number
@@ -723,6 +727,10 @@ export type RotationCategoryOption = {
 }
 
 export type SimulationResultSummary = {
+  stopRequested?: boolean
+  savedKind?: 'optimize' | 'yearly' | null
+  savedRunId?: string | null
+  resultOutdated?: boolean
   status:
     | 'not_started'
     | 'queued'
@@ -730,6 +738,7 @@ export type SimulationResultSummary = {
     | 'completed'
     | 'failed'
     | 'infeasible'
+    | 'stopped'
     | 'outdated'
   runId: string | null
   kind: 'optimize' | 'yearly' | null

@@ -232,7 +232,7 @@ export const SimulationComparison = ({
         {
           key: id,
           title: simulation.name,
-          subtitle: `${formatCreatedAt(simulation.createdAt)}${simulation.result.status === 'completed' ? '' : simulation.result.status === 'outdated' ? ' · Forældet resultat' : ' · Seneste gemte resultat'}`,
+          subtitle: `${formatCreatedAt(simulation.createdAt)}${simulation.result.resultOutdated || simulation.result.status === 'outdated' ? ' · Forældet resultat' : simulation.result.status === 'completed' ? '' : ' · Seneste gemte resultat'}`,
           simulationId: id,
           fields: simulationFields,
           yearValues: simulationsFields.data?.[id]?.fieldYears,

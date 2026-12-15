@@ -17,6 +17,7 @@ from app.data.db import SessionLocal
 from app.data.db import simulation_quota_value_table as quota_values
 from app.data.db import simulation_result_table as results
 from app.data.db import simulation_table as setups
+from app.data.optimization_state import plan_source, producer
 from app.data.simulation_store import _fields, _row
 from app.domain.quota_value import QuotaTradeRange, QuotaValueRequest, QuotaValueResult
 from app.domain.rotation_candidate import RotationCandidateEvaluation
@@ -29,6 +30,19 @@ class QuotaValueNotFoundError(Exception):
 
 class QuotaValueConflictError(Exception):
     pass
+
+
+def yearly_plan(simulation_id, revision, *columns):
+    return (
+        select(*columns)
+        .select_from(plan_source)
+        .where(
+            results.c.simulation_id == simulation_id,
+            results.c.result_revision == revision,
+            ~results.c.outdated,
+            producer.c.kind == "yearly",
+        )
+    )
 
 
 def _read(row, setup_revision, current_run_id) -> QuotaValueResult:
@@ -48,7 +62,11 @@ def get_quota_values(farm_id, simulation_id, email) -> list[QuotaValueResult] | 
         if setup is None:
             return None
         current_run_id = session.execute(
-            select(results.c.run_id).where(results.c.simulation_id == simulation_id)
+            select(results.c.run_id).where(
+                results.c.simulation_id == simulation_id,
+                results.c.result_revision == setup.revision,
+                ~results.c.outdated,
+            )
         ).scalar_one_or_none()
         rows = session.execute(
             select(quota_values)
@@ -63,6 +81,18 @@ def get_quota_value(farm_id, simulation_id, kystvand_id, email) -> QuotaValueRes
     if values is None:
         return None
     return next((value for value in values if value.kystvand_id == kystvand_id), None)
+
+
+def plan_parameters(farm_id, simulation_id, base_run_id, email):
+    with SessionLocal() as session:
+        setup = _row(session, farm_id, simulation_id, email, include_data=False)
+        if setup is None:
+            return None
+        return session.scalar(
+            yearly_plan(simulation_id, setup.revision, producer.c.parameters).where(
+                results.c.run_id == base_run_id
+            )
+        )
 
 
 def submit_quota_value(
@@ -80,19 +110,8 @@ def submit_quota_value(
             raise QuotaValueNotFoundError
         if setup.revision != request.expected_revision:
             raise QuotaValueConflictError("Simuleringen er ændret. Genindlæs før en ny beregning.")
-        base = session.execute(
-            select(
-                results.c.run_id,
-                results.c.status,
-                results.c.kind,
-                results.c.result_revision,
-            ).where(results.c.simulation_id == simulation_id)
-        ).one()
-        if (
-            base.status != "completed"
-            or base.kind != "yearly"
-            or base.result_revision != setup.revision
-        ):
+        base = session.execute(yearly_plan(simulation_id, setup.revision, results.c.run_id)).first()
+        if base is None:
             raise QuotaValueConflictError(
                 "Kvoteværdien beregnes ud fra en gennemført optimering med loft hvert år. "
                 "Optimer simuleringen med loft hvert år først."
@@ -140,7 +159,7 @@ def claim_quota_value(simulation_id, run_id):
     """Start a queued run whose base optimization is still current.
 
     Returns (kystvand_id, price, farm_id, revision, base run parameters, the
-    base run's chosen candidate per field, the chosen trade range or None) or
+    base run's chosen candidate per field, the chosen trade range or None, base run id) or
     None when the run was replaced; a run whose scenarie or optimization
     changed is failed as outdated.
     """
@@ -158,21 +177,15 @@ def claim_quota_value(simulation_id, run_id):
         if row is None or row.status != "queued":
             return None
         base = session.execute(
-            select(
-                results.c.run_id,
-                results.c.status,
-                results.c.parameters,
-                results.c.result_revision,
-                results.c.output["selected_candidates"],
-            ).where(results.c.simulation_id == simulation_id)
-        ).one()
+            yearly_plan(
+                simulation_id,
+                row.input_revision,
+                producer.c.parameters,
+                results.c.output["selected_candidates"].label("selected_candidates"),
+            ).where(results.c.run_id == row.base_run_id)
+        ).first()
         now = datetime.now(UTC)
-        if (
-            row.input_revision != setup.revision
-            or base.run_id != row.base_run_id
-            or base.status != "completed"
-            or base.result_revision != setup.revision
-        ):
+        if row.input_revision != setup.revision or base is None:
             session.execute(
                 update(quota_values)
                 .where(*_run(simulation_id, run_id))
@@ -193,7 +206,7 @@ def claim_quota_value(simulation_id, run_id):
         )
         selected = {
             field_id: RotationCandidateEvaluation.model_validate(candidate)
-            for field_id, candidate in (base[4] or {}).items()
+            for field_id, candidate in (base.selected_candidates or {}).items()
         }
         trade_range = row.parameters.get("trade_range")
         return (
@@ -204,22 +217,32 @@ def claim_quota_value(simulation_id, run_id):
             base.parameters,
             selected,
             QuotaTradeRange.model_validate(trade_range) if trade_range else None,
+            row.base_run_id,
         )
 
 
-def load_quota_snapshot(simulation_id, revision):
+def load_quota_snapshot(simulation_id, revision, base_run_id):
     """What an Års-optimering prepares its candidates from, at the claimed revision.
 
-    The settings the scenarie's latest run captured, its marker and each mark's
+    The settings the saved plan's producing run captured, its marker and each mark's
     captured registry/soil context, as optimization_store.load_snapshot returns
     them. Read only: the curve is computed for an optimized scenarie, whose
     marker and contexts are already captured.
     """
     with SessionLocal() as session:
+        # A replacement plan can commit between reading its producer and projecting fields.
+        session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
         state = session.execute(
-            select(setups.c.data, setups.c.revision, setups.c.fields, results.c.parameters)
-            .join(results)
-            .where(setups.c.id == simulation_id)
+            select(
+                setups.c.data,
+                setups.c.revision,
+                setups.c.fields,
+                producer.c.parameters,
+            )
+            .select_from(setups.join(plan_source, setups.c.id == results.c.simulation_id))
+            .where(
+                setups.c.id == simulation_id, results.c.run_id == base_run_id, ~results.c.outdated
+            )
         ).first()
         if state is None or state.revision != revision:
             return None

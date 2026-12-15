@@ -345,7 +345,7 @@ export const useSimulationResults = (
           simulations
             .map(
               (s) =>
-                `${s.id}:${s.result.runId}:${s.result.status}:${s.result.resultRevision}`,
+                `${s.id}:${s.result.savedRunId ?? s.result.runId}:${s.result.resultRevision}:${s.revision}`,
             )
             .sort()
             .join(','),
@@ -360,8 +360,7 @@ export const useSimulationResults = (
             const saved = cached?.data?.savedResult
             const fresh =
               saved &&
-              (simulation.result.status !== 'completed' ||
-                saved.runId === simulation.result.runId)
+              saved.runId === (simulation.result.savedRunId ?? simulation.result.runId)
             const view = fresh
               ? cached
               : await fetchSimulationView(farmId, simulation.id)

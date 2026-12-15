@@ -13,6 +13,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     MetaData,
@@ -23,6 +24,8 @@ from sqlalchemy import (
     create_engine,
     false,
     func,
+    text,
+    true,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session, sessionmaker
@@ -371,19 +374,19 @@ simulation_table = Table(
     Index("ix_simulation_farm_id", "farm_id"),
 )
 
-simulation_result_table = Table(
-    "simulation_result",
+optimization_run_table = Table(
+    "optimization_run",
     metadata,
     Column(
         "simulation_id", Text, ForeignKey("simulation.id", ondelete="CASCADE"), primary_key=True
     ),
-    Column("status", Text, nullable=False, server_default="not_started"),
-    Column("run_id", Text),
+    Column("run_id", Text, primary_key=True),
+    Column("is_latest", Boolean, nullable=False, server_default=true()),
+    Column("status", Text, nullable=False),
     Column("kind", Text),
     Column("requested_by", Text),
     Column("parameters", JSONB, nullable=False, server_default="{}"),
     Column("input_revision", Integer),
-    Column("result_revision", Integer),
     Column("queued_at", DateTime(timezone=True)),
     Column("published_at", DateTime(timezone=True)),
     Column("started_at", DateTime(timezone=True)),
@@ -393,13 +396,38 @@ simulation_result_table = Table(
     Column("attempts", Integer, nullable=False, server_default="0"),
     Column("error", JSONB),
     Column("progress", JSONB(none_as_null=True)),
-    Column("output", JSONB),
+    Column("stop_requested", Boolean, nullable=False, server_default=false()),
     CheckConstraint(
-        "status IN ('not_started','queued','in_progress','completed',"
-        "'infeasible','failed','outdated')",
-        name="ck_simulation_result_status",
+        "status IN ('queued','in_progress','completed','infeasible','failed','outdated','stopped')",
+        name="ck_optimization_run_status",
     ),
-    Index("ix_simulation_result_active", "status", "lease_expires_at"),
+    Index(
+        "ix_optimization_run_latest",
+        "simulation_id",
+        unique=True,
+        postgresql_where=text("is_latest"),
+    ),
+    Index(
+        "ix_optimization_run_active",
+        "status",
+        "lease_expires_at",
+        postgresql_where=text("status IN ('queued','in_progress')"),
+    ),
+)
+
+simulation_result_table = Table(
+    "simulation_result",
+    metadata,
+    Column(
+        "simulation_id", Text, ForeignKey("simulation.id", ondelete="CASCADE"), primary_key=True
+    ),
+    Column("run_id", Text, nullable=False),
+    Column("result_revision", Integer, nullable=False),
+    Column("outdated", Boolean, nullable=False, server_default=false()),
+    Column("output", JSONB, nullable=False),
+    ForeignKeyConstraint(
+        ["simulation_id", "run_id"], ["optimization_run.simulation_id", "optimization_run.run_id"]
+    ),
 )
 
 
@@ -534,8 +562,10 @@ saedskifte_rotation_group_member_table = Table(
     "saedskifte_rotation_group_member",
     metadata,
     Column(
-        "group_id", Text,
-        ForeignKey("saedskifte_rotation_group.id", ondelete="CASCADE"), nullable=False,
+        "group_id",
+        Text,
+        ForeignKey("saedskifte_rotation_group.id", ondelete="CASCADE"),
+        nullable=False,
     ),
     Column("email", Text, ForeignKey("app_user.email", ondelete="CASCADE"), nullable=False),
     Column("role", Text, nullable=False, server_default="editor"),

@@ -18,6 +18,7 @@ from test_optimizer_lifecycle import (
     field,
     replace_cached_candidates,
     results,
+    runs,
     setups,
 )
 
@@ -82,11 +83,19 @@ class RemoveCandidatesTests(DatabaseTests):
                 value.update(rotation_id="1:1:100", db2=200, n_load=10, leaching=20, fen=4)
                 saved_fields.append(value)
             session.execute(
-                update(results).values(
+                runs.insert().values(
+                    simulation_id="sim", run_id="original", status="completed", is_latest=False
+                )
+            )
+            session.execute(
+                runs.insert().values(simulation_id="sim", run_id="retry", status="outdated")
+            )
+            session.execute(
+                results.insert().values(
+                    simulation_id="sim",
                     output={"response": {"fields": saved_fields}, "run_id": "original"},
                     result_revision=0,
-                    run_id="retry",
-                    status="outdated",
+                    run_id="original",
                 )
             )
 
@@ -162,8 +171,9 @@ class RemoveCandidatesTests(DatabaseTests):
 
     def test_unselected_invalid_cache_is_never_read_and_unstarted_result_stays_empty(self):
         with self.sessions.begin() as session:
-            session.execute(update(setups).values(fields={}))
-            session.execute(update(results).values(output=None, status="not_started"))
+            session.execute(update(setups).values(fields={}, revision=0))
+            session.execute(results.delete())
+            session.execute(runs.delete())
             session.execute(update(caches).values(data={"candidates": "invalid"}))
         with self.engine.begin() as connection:
             self.migrate(connection)

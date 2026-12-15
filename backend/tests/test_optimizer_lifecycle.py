@@ -30,6 +30,7 @@ from legacy_candidates import (
     get_simulation_field_candidates,
     list_simulation_field_candidates,
 )
+from ortools.sat.python import cp_model
 from sqlalchemy import (
     Column,
     DateTime,
@@ -50,7 +51,13 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
-from app.data import optimization_store, quota_value_store, read_model_store, repository
+from app.data import (
+    optimization_state,
+    optimization_store,
+    quota_value_store,
+    read_model_store,
+    repository,
+)
 from app.data import simulation_store as store
 from app.data.db import (
     app_user_table,
@@ -63,6 +70,7 @@ from app.data.db import (
     simulation_quota_value_table,
     simulation_read_model_table,
 )
+from app.data.db import optimization_run_table as runs
 from app.data.db import simulation_result_table as results
 from app.data.db import simulation_table as setups
 from app.data.optimizer_inputs import optimizer_input
@@ -80,6 +88,7 @@ from app.services.rotations import saedskifte_kategorier, saedskifte_library
 from optimizer import consumer as optimizer_consumer
 from optimizer import worker
 from optimizer.deadline import remaining_time
+from optimizer.search import _SearchProgress
 
 DATABASE = os.getenv("OPTIMIZER_TEST_DATABASE_URL")
 EMAIL = "member@example.com"
@@ -224,6 +233,7 @@ class DatabaseTests(unittest.TestCase):
                 tables=[
                     setups,
                     results,
+                    runs,
                     caches,
                     field_table,
                     simulation_read_model_table,
@@ -250,7 +260,6 @@ class DatabaseTests(unittest.TestCase):
                     )
                 )
                 replace_cached_candidates(session, cached)
-                session.execute(results.insert().values(simulation_id="sim"))
                 prepared_fields = {
                     f.id: [
                         read_models.candidate_metadata(value)
@@ -350,7 +359,16 @@ class DatabaseTests(unittest.TestCase):
 
     def row(self):
         with self.sessions() as session:
-            return session.execute(select(results)).one()
+            return session.execute(
+                optimization_state.state_columns(details=True, output=True)
+                .add_columns(
+                    runs.c.lease_token,
+                    runs.c.lease_expires_at,
+                    runs.c.attempts,
+                    runs.c.published_at,
+                )
+                .where(setups.c.id == "sim")
+            ).one()
 
 
 class CandidateStorageTests(DatabaseTests):
@@ -393,7 +411,6 @@ class CandidateStorageTests(DatabaseTests):
                     id="other", farm_id="farm", data=other.model_dump(mode="json")
                 )
             )
-            session.execute(results.insert().values(simulation_id="other"))
             replace_cached_candidates(
                 session,
                 {
@@ -462,7 +479,9 @@ class FargateScalingTests(DatabaseTests):
             setup = dict(session.execute(select(setups).where(setups.c.id == "sim")).one()._mapping)
             setup["data"] = {**setup["data"], "id": simulation_id}
             session.execute(setups.insert().values({**setup, "id": simulation_id}))
-            session.execute(results.insert().values(simulation_id=simulation_id, **result))
+            if result:
+                result.setdefault("run_id", simulation_id)
+                session.execute(runs.insert().values(simulation_id=simulation_id, **result))
 
     def publish(self, simulation_id):
         self.add_simulation(simulation_id, status="queued", run_id=simulation_id)
@@ -525,9 +544,7 @@ class FargateScalingTests(DatabaseTests):
         poll_started_at = self.service.poll_started_at()
         self.publish("one")
         with self.sessions.begin() as session:
-            session.execute(
-                update(results).where(results.c.run_id == "one").values(status="in_progress")
-            )
+            session.execute(update(runs).where(runs.c.run_id == "one").values(status="in_progress"))
 
         retired = self.service.scale_to_zero(poll_started_at)
 
@@ -571,8 +588,8 @@ class FargateScalingTests(DatabaseTests):
             self.publish(str(i))
         with self.sessions.begin() as session:
             session.execute(
-                update(results)
-                .where(results.c.simulation_id.in_([str(i) for i in range(6)]))
+                update(runs)
+                .where(runs.c.simulation_id.in_([str(i) for i in range(6)]))
                 .values(status="completed")
             )
 
@@ -586,7 +603,7 @@ class FargateScalingTests(DatabaseTests):
         def observe(**request):
             with self.sessions() as session:
                 markers.append(
-                    session.scalar(select(results.c.published_at).where(results.c.run_id == "one"))
+                    session.scalar(select(runs.c.published_at).where(runs.c.run_id == "one"))
                 )
 
         self.ecs.update_service.side_effect = observe
@@ -651,7 +668,7 @@ class LifecycleTests(DatabaseTests):
         old_row, _, old_token = optimization_store.claim("sim", run.run_id)
         with self.sessions.begin() as session:
             session.execute(
-                update(results).values(lease_expires_at=datetime.now(UTC) - timedelta(seconds=1))
+                update(runs).values(lease_expires_at=datetime.now(UTC) - timedelta(seconds=1))
             )
         solve = worker.run_optimization
 
@@ -690,7 +707,7 @@ class LifecycleTests(DatabaseTests):
         optimization_store.claim("sim", run.run_id)
         with self.sessions.begin() as session:
             session.execute(
-                update(results).values(
+                update(runs).values(
                     attempts=3, lease_expires_at=datetime.now(UTC) - timedelta(seconds=1)
                 )
             )
@@ -712,9 +729,7 @@ class LifecycleTests(DatabaseTests):
         def expire_then_load(*args, **kwargs):
             with self.sessions.begin() as session:
                 session.execute(
-                    update(results).values(
-                        lease_expires_at=datetime.now(UTC) - timedelta(seconds=1)
-                    )
+                    update(runs).values(lease_expires_at=datetime.now(UTC) - timedelta(seconds=1))
                 )
             return load(*args, **kwargs)
 
@@ -801,7 +816,7 @@ class LifecycleTests(DatabaseTests):
             with self.subTest(attempts=attempts):
                 run = self.submit()
                 with self.sessions.begin() as session:
-                    session.execute(update(results).values(attempts=attempts))
+                    session.execute(update(runs).values(attempts=attempts))
                 with patch.object(worker, "run_optimization") as solve:
                     worker.execute("sim", run.run_id, CONTEXT)
                 solve.assert_not_called()
@@ -843,7 +858,9 @@ class LifecycleTests(DatabaseTests):
             self.assertFalse(any("simulation_result.output" in query for query in reads))
             self.assertFalse(any("simulation_field_candidates" in query for query in reads))
             with self.sessions() as session:
-                row = session.execute(select(results.c.status, results.c.run_id)).one()
+                row = session.execute(
+                    select(runs.c.status, runs.c.run_id).where(runs.c.is_latest)
+                ).one()
             self.assertEqual(row.status, "queued")
             self.assertEqual(row.run_id, json.loads(kwargs["MessageBody"])["runId"])
             return {"MessageId": "published"}
@@ -930,6 +947,134 @@ class LifecycleTests(DatabaseTests):
         report(token, better)
         self.assertEqual(self.result().progress, first)
 
+    def test_stop_only_targets_the_editors_current_run(self):
+        from app.auth import AuthenticatedUser, current_user
+        from app.main import app
+
+        run = self.submit()
+        viewer = "viewer@example.com"
+        with self.sessions.begin() as session:
+            session.execute(app_user_table.insert().values(email=viewer, password_hash="test"))
+            session.execute(
+                farm_member_table.insert().values(farm_id="farm", email=viewer, role="viewer")
+            )
+        path = f"/api/v0/farms/farm/simulations/sim/optimization-runs/{run.run_id}/stop"
+        client = TestClient(app)
+        self.addCleanup(client.close)
+        with patch.dict(
+            app.dependency_overrides, {current_user: lambda: AuthenticatedUser(email=viewer)}
+        ):
+            self.assertEqual(client.post(path).status_code, 403)
+        with patch.dict(
+            app.dependency_overrides, {current_user: lambda: AuthenticatedUser(email=EMAIL)}
+        ):
+            for _ in range(2):
+                response = client.post(path)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()["status"], "stopped")
+        self.assertIsNone(self.result().response)
+        self.assertTrue(self.deliver(run.run_id))
+        replacement = self.submit()
+        with self.assertRaises(jobs.SubmissionConflictError):
+            jobs.request_stop("farm", "sim", EMAIL, run.run_id)
+        self.assertFalse(self.result().stop_requested)
+        worker.execute("sim", replacement.run_id, CONTEXT)
+        late = jobs.request_stop("farm", "sim", EMAIL, replacement.run_id)
+        self.assertEqual(late.status, "completed")
+        self.assertFalse(late.stop_requested)
+
+    def test_expired_stop_request_cannot_be_retried_or_publish_from_an_old_lease(self):
+        run = self.submit()
+        _, _, token = optimization_store.claim("sim", run.run_id)
+        jobs.request_stop("farm", "sim", EMAIL, run.run_id)
+        with self.sessions.begin() as session:
+            session.execute(
+                update(runs).values(lease_expires_at=datetime.now(UTC) - timedelta(seconds=1))
+            )
+        self.assertIsNone(optimization_store.claim("sim", run.run_id, sqs_delivery=True))
+        self.assertFalse(optimization_store.finish("sim", run.run_id, token, 0, output={}))
+        self.assertEqual((self.row().status, self.row().attempts), ("stopped", 1))
+        self.assertIsNone(self.result().response)
+
+    def test_stop_interrupts_search_without_a_callback_and_keeps_old_plan(self):
+        self.submit_and_execute()
+        previous = self.row().output
+        run = self.submit()
+        searching, interrupted = Event(), Event()
+
+        def wait_without_solution(*args):
+            searching.set()
+            self.assertTrue(interrupted.wait(5))
+            return cp_model.UNKNOWN
+
+        with (
+            patch("optimizer.stop.STOP_POLL_SECONDS", 0.01),
+            patch.object(cp_model.CpSolver, "solve", wait_without_solution),
+            patch.object(cp_model.CpSolver, "stop_search", side_effect=interrupted.set),
+            ThreadPoolExecutor(max_workers=1) as pool,
+        ):
+            execution = pool.submit(worker.execute, "sim", run.run_id, CONTEXT)
+            self.assertTrue(searching.wait(5))
+            self.assertTrue(jobs.request_stop("farm", "sim", EMAIL, run.run_id).stop_requested)
+            execution.result(timeout=5)
+
+        self.assertEqual(self.result().status, "stopped")
+        self.assertEqual(self.row().output, previous)
+        self.assertTrue(self.deliver(run.run_id))
+
+    def test_stop_during_publication_keeps_the_finished_search_result(self):
+        run = self.submit()
+        hydrate = worker.hydrate
+
+        def late_stop(*args):
+            jobs.request_stop("farm", "sim", EMAIL, run.run_id)
+            return hydrate(*args)
+
+        with patch.object(worker, "hydrate", side_effect=late_stop):
+            worker.execute("sim", run.run_id, CONTEXT)
+        self.assertEqual(self.result().response.status, "OPTIMAL")
+        self.assertFalse(self.result().response.stopped_early)
+
+    def test_stop_saves_incumbent_without_waiting_for_another_improvement(self):
+        found, interrupted = Event(), Event()
+        original_callback = _SearchProgress.on_solution_callback
+        original_stop = cp_model.CpSolver.stop_search
+
+        def hold_incumbent(callback):
+            original_callback(callback)
+            found.set()
+            self.assertTrue(interrupted.wait(5))
+
+        def interrupt(solver):
+            original_stop(solver)
+            interrupted.set()
+
+        for kind in ("optimize", "yearly"):
+            with self.subTest(kind=kind):
+                found.clear()
+                interrupted.clear()
+                run = self.submit(self.request(yearly=kind == "yearly"), kind)
+                with (
+                    patch("optimizer.stop.STOP_POLL_SECONDS", 0.01),
+                    patch.object(_SearchProgress, "on_solution_callback", hold_incumbent),
+                    patch.object(cp_model.CpSolver, "stop_search", interrupt),
+                    ThreadPoolExecutor(max_workers=1) as pool,
+                ):
+                    execution = pool.submit(worker.execute, "sim", run.run_id, CONTEXT)
+                    self.assertTrue(found.wait(5))
+                    requested = jobs.request_stop("farm", "sim", EMAIL, run.run_id)
+                    execution.result(timeout=5)
+                completed = self.result()
+                self.assertEqual(completed.status, "completed")
+                self.assertEqual(completed.response.status, "FEASIBLE")
+                self.assertTrue(completed.response.stopped_early)
+                self.assertGreaterEqual(
+                    completed.response.objective_db2, requested.progress.net_db2_dkk_per_year
+                )
+                self.assertIsNotNone(completed.response.optimality_gap_pct)
+                self.assertEqual(completed.response.gap_limit_pct, 0.3)
+                self.assertEqual(len(completed.selected_candidates), 2)
+
     def test_edit_during_preparation_skips_solver_and_preserves_replacement(self):
         run = self.submit()
         original = optimization_store.load_snapshot
@@ -978,7 +1123,7 @@ class LifecycleTests(DatabaseTests):
         self.assertIsNotNone(optimization_store.load_snapshot("sim", run.run_id, token, 0))
         with self.sessions.begin() as session:
             session.execute(
-                update(results).values(lease_expires_at=datetime.now(UTC) - timedelta(seconds=1))
+                update(runs).values(lease_expires_at=datetime.now(UTC) - timedelta(seconds=1))
             )
         self.assertIsNone(
             optimization_store.load_snapshot("sim", run.run_id, token, row["input_revision"])
@@ -1028,9 +1173,9 @@ class LifecycleTests(DatabaseTests):
         request = self.request()
         accepted = self.submit(request)
         with self.sessions.begin() as session:
-            parameters = session.execute(select(results.c.parameters)).scalar_one()
+            parameters = session.execute(select(runs.c.parameters)).scalar_one()
             parameters.update(time_limit_seconds=1, timeLimitSeconds=7200)
-            session.execute(update(results).values(parameters=parameters))
+            session.execute(update(runs).values(parameters=parameters))
         legacy_request = OptimizeSimulationRequest.model_validate(
             {**request.model_dump(), "time_limit_seconds": 90, "timeLimitSeconds": 600}
         )
@@ -1100,7 +1245,7 @@ class LifecycleTests(DatabaseTests):
         claimed = optimization_store.claim("sim", run.run_id)
         with self.sessions.begin() as session:
             session.execute(
-                update(results).values(lease_expires_at=datetime.now(UTC) - timedelta(seconds=1))
+                update(runs).values(lease_expires_at=datetime.now(UTC) - timedelta(seconds=1))
             )
         self.assertFalse(optimization_store.finish("sim", run.run_id, claimed[2], 0, output={}))
         optimization_store.recover_run("sim", run.run_id)
@@ -1116,7 +1261,7 @@ class LifecycleTests(DatabaseTests):
         run = self.submit()
         with self.sessions.begin() as session:
             session.execute(
-                update(results).values(
+                update(runs).values(
                     published_at=None, queued_at=datetime.now(UTC) - timedelta(minutes=2)
                 )
             )
@@ -1174,6 +1319,44 @@ class LifecycleTests(DatabaseTests):
         run = self.submit(self.request(yearly=yearly), "yearly" if yearly else "optimize")
         worker.execute("sim", run.run_id, CONTEXT)
         return run
+
+    def test_submission_history_keeps_settings_and_only_one_saved_plan(self):
+        producing = self.submit_and_execute(yearly=True)
+        with self.sessions() as session:
+            original = session.execute(select(results)).one()
+            settings = session.scalar(select(runs.c.parameters))
+
+        discarded = self.submit()
+        self.assertEqual(self.result().saved_run_id, producing.run_id)
+        optimization_store.fail_unclaimed(
+            "sim", discarded.run_id, "farm", {"code": "INVALID_INPUT", "message": "failed"}
+        )
+        retained = self.result()
+        self.assertEqual(
+            (retained.status, retained.run_id, retained.saved_run_id, retained.saved_kind),
+            ("failed", discarded.run_id, producing.run_id, "yearly"),
+        )
+        with self.sessions() as session:
+            self.assertEqual(session.execute(select(results)).one(), original)
+            self.assertEqual(
+                session.scalar(select(runs.c.parameters).where(runs.c.run_id == producing.run_id)),
+                settings,
+            )
+
+        replacement = self.submit_and_execute()
+        with self.sessions() as session:
+            self.assertEqual(
+                session.execute(select(results.c.run_id)).scalar_one(), replacement.run_id
+            )
+            self.assertEqual(
+                dict(session.execute(select(runs.c.run_id, runs.c.status)).all()),
+                {
+                    producing.run_id: "completed",
+                    discarded.run_id: "failed",
+                    replacement.run_id: "completed",
+                },
+            )
+        self.assertEqual(self.result().saved_kind, "optimize")
 
     def test_average_solver_persistence_and_candidates_unchanged(self):
         with self.sessions() as session:
@@ -1771,13 +1954,20 @@ class MigrationTests(DatabaseTests):
         spec = importlib.util.spec_from_file_location("aggregate_migration", path)
         self.migration = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.migration)
+        self.legacy_migrations = (
+            self.migration,
+            importlib.import_module("database.migrations.versions.20261124_0001_infeasible_result"),
+            importlib.import_module(
+                "database.migrations.versions.20261211_0001_optimization_progress"
+            ),
+        )
+        self.runs_migration = importlib.import_module(
+            "database.migrations.versions.20261211_0002_optimization_runs"
+        )
 
     def migrate(self, connection, direction="upgrade"):
         # These fixtures read the migrated rows through today's result endpoint.
-        progress = importlib.import_module(
-            "database.migrations.versions.20261211_0001_optimization_progress"
-        )
-        migrations = (self.migration, progress)
+        migrations = (*self.legacy_migrations, self.runs_migration)
         with Operations.context(MigrationContext.configure(connection)):
             for migration in migrations if direction == "upgrade" else reversed(migrations):
                 getattr(migration, direction)()
@@ -1792,6 +1982,136 @@ class MigrationTests(DatabaseTests):
                 ).model_dump(mode="json"),
             )
         )
+
+    def test_split_migrates_an_active_lease_and_the_previous_producer_separately(self):
+        with self.engine.begin() as connection:
+            self.insert_setup(connection)
+            self.insert_setup(connection, "empty")
+            self.insert_setup(connection, "copy")
+            self.insert_setup(connection, "completed")
+            with Operations.context(MigrationContext.configure(connection)):
+                for migration in self.legacy_migrations:
+                    migration.upgrade()
+                old = Table("simulation_result", MetaData(), autoload_with=connection)
+                plan = {"run_id": "producing-run", "response": {"assignments": []}}
+                connection.execute(
+                    update(old)
+                    .where(old.c.simulation_id == "sim")
+                    .values(
+                        status="in_progress",
+                        run_id="new-run",
+                        kind="optimize",
+                        parameters={"new": True},
+                        input_revision=0,
+                        progress={"net_db2_dkk_per_year": 120},
+                        lease_token="token",
+                        attempts=2,
+                        output=plan,
+                        result_revision=0,
+                    )
+                )
+                connection.execute(
+                    update(old)
+                    .where(old.c.simulation_id == "completed")
+                    .values(
+                        status="completed",
+                        run_id="producing-run",
+                        kind="yearly",
+                        parameters={"yearly": True},
+                        input_revision=0,
+                        output=plan,
+                        result_revision=0,
+                    )
+                )
+                connection.execute(
+                    simulation_read_model_table.insert().values(
+                        simulation_id="copy",
+                        input_revision=0,
+                        status="done",
+                        data={"saved_result": plan},
+                    )
+                )
+                self.runs_migration.upgrade()
+            rows = {
+                r.run_id: r
+                for r in connection.execute(select(runs).where(runs.c.simulation_id == "sim"))
+            }
+            active, producer = rows["new-run"], rows["producing-run"]
+            self.assertEqual(
+                (
+                    active.is_latest,
+                    active.status,
+                    active.attempts,
+                    active.lease_token,
+                    active.stop_requested,
+                    active.parameters,
+                    active.progress,
+                ),
+                (
+                    True,
+                    "in_progress",
+                    2,
+                    "token",
+                    False,
+                    {"new": True},
+                    {"net_db2_dkk_per_year": 120},
+                ),
+            )
+            self.assertEqual(
+                (producer.is_latest, producer.kind, producer.parameters),
+                (False, None, {}),
+            )
+            completed = connection.execute(
+                select(runs).where(runs.c.simulation_id == "completed")
+            ).one()
+            self.assertEqual(
+                (completed.is_latest, completed.kind, completed.parameters),
+                (True, "yearly", {"yearly": True}),
+            )
+            plans = {r.simulation_id: r for r in connection.execute(select(results))}
+            self.assertEqual(set(plans), {"sim", "copy", "completed"})
+            self.assertTrue(
+                all(p.run_id == producer.run_id and p.output == plan for p in plans.values())
+            )
+
+    def test_downgrade_keeps_the_saved_plan_after_a_stopped_rerun(self):
+        with self.engine.begin() as connection:
+            self.insert_setup(connection)
+            self.migrate(connection)
+            connection.execute(
+                runs.insert().values(
+                    simulation_id="sim", run_id="producer", status="completed", is_latest=False
+                )
+            )
+            connection.execute(
+                results.insert().values(
+                    simulation_id="sim",
+                    run_id="producer",
+                    result_revision=0,
+                    output={"response": {"assignments": []}},
+                )
+            )
+            connection.execute(
+                runs.insert().values(
+                    simulation_id="sim",
+                    run_id="rerun",
+                    status="stopped",
+                    stop_requested=True,
+                    parameters={"latest": True},
+                )
+            )
+            with Operations.context(MigrationContext.configure(connection)):
+                self.runs_migration.downgrade()
+            old = Table("simulation_result", MetaData(), autoload_with=connection)
+            row = connection.execute(select(old)).one()
+            self.assertNotIn("stop_requested", old.c)
+            self.assertEqual(
+                (row.run_id, row.parameters, row.status), ("rerun", {"latest": True}, "outdated")
+            )
+            self.assertEqual(
+                row.output,
+                {"run_id": "producer", "result_revision": 0, "response": {"assignments": []}},
+            )
 
     def test_selection_preserves_first_match_missing_candidates_and_tied_field_order(self):
         first = candidate(110).model_dump(mode="json")
@@ -1870,7 +2190,7 @@ class MigrationTests(DatabaseTests):
             result = connection.execute(select(results).where(results.c.simulation_id == "sim"))
             result = result.one()
             self.assertEqual(setup.field_order, sorted(originals))
-            self.assertEqual(result.status, "outdated")
+            self.assertTrue(result.outdated)
             self.assertEqual(result.output["selected_candidates"], {"duplicate": first})
             self.assertEqual(setup.fields["duplicate"]["fixed_candidate"], first)
             self.assertEqual(
@@ -1963,7 +2283,9 @@ class MigrationTests(DatabaseTests):
                 )
             self.assertEqual(
                 connection.execute(
-                    select(results.c.status).where(results.c.simulation_id == "empty")
+                    select(optimization_state.summary.c.status).where(
+                        optimization_state.summary.c.simulation_id == "empty"
+                    )
                 ).scalar_one(),
                 "not_started",
             )
@@ -2181,13 +2503,19 @@ class MigrationTests(DatabaseTests):
             setup_fields["field-a"]["manual_candidate"] = candidate(400).model_dump(mode="json")
             connection.execute(update(setups).values(fields=setup_fields))
             connection.execute(
-                update(results).values(
+                runs.insert().values(simulation_id="sim", run_id="run", status="completed")
+            )
+            connection.execute(
+                results.insert().values(
+                    simulation_id="sim",
+                    run_id="run",
+                    result_revision=0,
                     output={
                         "selected_candidates": {
                             "field-b": candidate(200).model_dump(mode="json"),
                             "field-a": candidate(500).model_dump(mode="json"),
                         }
-                    }
+                    },
                 )
             )
         projected = list_simulation_field_candidates("farm", "sim", EMAIL)

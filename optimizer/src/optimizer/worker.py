@@ -30,6 +30,7 @@ from optimizer.deadline import (
     remaining_time,
 )
 from optimizer.memory import memory_observation
+from optimizer.models import RELATIVE_GAP_LIMIT
 from optimizer.orchestrator import (
     OptimizationInfeasibleError,
     run_optimization,
@@ -37,6 +38,7 @@ from optimizer.orchestrator import (
 )
 from optimizer.preparation import hydrate, prepare
 from optimizer.search import OptimizationUnknownError
+from optimizer.stop import OptimizationStopped, watch_for_stop
 
 logger = logging.getLogger(__name__)
 
@@ -132,7 +134,12 @@ def execute(
         if snapshot is None:
             outcome = "stale"
             return ExecutionResult(DeliveryOutcome.ACK)
-        with simulation_scope(snapshot[0]):
+        with (
+            simulation_scope(snapshot[0]),
+            watch_for_stop(
+                lambda: optimization_store.stop_requested(simulation_id, run_id, token)
+            ) as interrupted,
+        ):
             check_deadline()
             with _timed_phase("prepare_candidates", simulation_id, run_id):
                 snapshot = prepare(*snapshot, yearly=row["kind"] == "yearly")
@@ -184,7 +191,9 @@ def execute(
                 return ExecutionResult(DeliveryOutcome.ACK)
             check_deadline()
             response = OptimizeSimulationResponse(
-                status=solved.output.status,
+                status="FEASIBLE" if interrupted.is_set() else solved.output.status,
+                stopped_early=interrupted.is_set(),
+                gap_limit_pct=RELATIVE_GAP_LIMIT * 100,
                 optimality_gap_pct=solved.output.optimality_gap_pct,
                 objective_db2=solved.output.total_db2,
                 total_n_load_kg=solved.output.total_n_load_kg,
@@ -233,6 +242,9 @@ def execute(
                     },
                 )
         outcome = "completed" if saved else "stale"
+    except OptimizationStopped:
+        saved = optimization_store.finish(simulation_id, run_id, token, row["input_revision"])
+        outcome = "stopped" if saved else "stale"
     except (OptimizationInfeasibleError, OptimizationUnknownError) as error:
         saved = optimization_store.finish(
             simulation_id,
@@ -241,7 +253,7 @@ def execute(
             row["input_revision"],
             error={"code": error.code, "message": str(error)},
         )
-        outcome = "infeasible" if saved else "stale"
+        outcome = saved or "stale"
     except Exception as error:
         logger.exception("optimizer_attempt_failed run_id=%s", run_id)
         retry = is_transient(error) and row["attempts"] + 1 < MAX_JOB_ATTEMPTS
@@ -262,7 +274,9 @@ def execute(
             error=failure,
         )
         outcome = ("retry" if retry else "failed") if saved else "stale"
-        if saved:
+        if saved == "stopped":
+            outcome = "stopped"
+        elif saved:
             result = ExecutionResult(
                 DeliveryOutcome.RETRY if retry else DeliveryOutcome.DEAD_LETTER,
                 retry_after=RETRY_DELAY_SECONDS if retry else None,

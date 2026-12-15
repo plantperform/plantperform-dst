@@ -22,7 +22,14 @@ LEASE_DURATION_SECONDS = EXECUTION_TIMEOUT_SECONDS + 60
 NO_SOLUTION_WITHIN_TIME_LIMIT = "NO_SOLUTION_WITHIN_TIME_LIMIT"
 
 ResultStatus = Literal[
-    "not_started", "queued", "in_progress", "completed", "infeasible", "failed", "outdated"
+    "not_started",
+    "queued",
+    "in_progress",
+    "completed",
+    "infeasible",
+    "failed",
+    "outdated",
+    "stopped",
 ]
 OptimizationKind = Literal["optimize", "yearly"]
 
@@ -245,6 +252,9 @@ class SimulationQuotaTrade(CamelModel):
 
 class OptimizeSimulationResponse(CamelModel):
     status: Literal["OPTIMAL", "FEASIBLE"]
+    stopped_early: bool = False
+    # Simulation runs saved before this field used a relative gap limit of 0.003.
+    gap_limit_pct: float = Field(default=0.3, ge=0, allow_inf_nan=False)
     optimality_gap_pct: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     # The crops' DB2 alone; subtract the quota_trades' payments to include them.
     objective_db2: float
@@ -273,6 +283,10 @@ def effective_result_status(status: ResultStatus, error_code: str | None) -> Res
 
 class SimulationResultSummary(CamelModel):
     status: ResultStatus = "not_started"
+    stop_requested: bool = False
+    saved_kind: OptimizationKind | None = None
+    saved_run_id: str | None = None
+    result_outdated: bool = False
     run_id: str | None = None
     kind: OptimizationKind | None = None
     input_revision: int | None = None

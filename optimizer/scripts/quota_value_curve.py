@@ -16,7 +16,8 @@ from sqlalchemy import select
 from app.data.db import SessionLocal
 from app.data.db import simulation_result_table as results
 from app.data.db import simulation_table as setups
-from app.data.quota_value_store import load_quota_snapshot
+from app.data.optimization_state import producer
+from app.data.quota_value_store import load_quota_snapshot, yearly_plan
 from app.domain.optimization import YearlyOptimizeSimulationRequest
 from app.domain.quota_value import QuotaTradeRange
 from app.domain.rotation_candidate import RotationCandidateEvaluation
@@ -70,34 +71,30 @@ def main() -> int:
         setup = session.execute(
             select(setups.c.farm_id, setups.c.revision).where(setups.c.id == args.simulation_id)
         ).first()
+        if setup is None:
+            print("Simulation not found.", file=sys.stderr)
+            return 1
         base = session.execute(
-            select(
-                results.c.kind,
-                results.c.status,
-                results.c.parameters,
-                results.c.result_revision,
-                results.c.output["selected_candidates"],
-            ).where(results.c.simulation_id == args.simulation_id)
+            yearly_plan(
+                args.simulation_id,
+                setup.revision,
+                results.c.run_id,
+                producer.c.parameters,
+                results.c.output["selected_candidates"].label("selected_candidates"),
+            )
         ).first()
-    if setup is None or base is None:
-        print("Simulation not found.", file=sys.stderr)
-        return 1
-    if (
-        base.kind != "yearly"
-        or base.status != "completed"
-        or base.result_revision != setup.revision
-    ):
+    if base is None:
         print("The simulation needs a completed, current Års-optimering.", file=sys.stderr)
         return 1
 
-    captured = load_quota_snapshot(args.simulation_id, setup.revision)
+    captured = load_quota_snapshot(args.simulation_id, setup.revision, base.run_id)
     if captured is None:
         print("The simulation changed since its Års-optimering.", file=sys.stderr)
         return 1
     request = YearlyOptimizeSimulationRequest.model_validate(base.parameters)
     selected = {
         field_id: RotationCandidateEvaluation.model_validate(candidate)
-        for field_id, candidate in (base[4] or {}).items()
+        for field_id, candidate in (base.selected_candidates or {}).items()
     }
     built = build_opland_input(
         setup.farm_id, args.simulation_id, args.kystvand_id, captured, request, selected

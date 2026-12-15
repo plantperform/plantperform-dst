@@ -15,6 +15,7 @@ from optimizer.models import (
     OptimizationOutput,
 )
 from optimizer.search import ProgressReporter, optimality_gap_pct, search, set_rotation_hint
+from optimizer.stop import check_stop
 
 SCALE = 1000
 logger = logging.getLogger(__name__)
@@ -43,6 +44,7 @@ def solve(
     choice_vars: dict[tuple[str, str], cp_model.IntVar] = {}
 
     for field in input.fields:
+        check_stop()
         field_choice_vars = []
         for option in field.options:
             variable = model.NewBoolVar(f"field_{field.id}_option_{option.key}")
@@ -54,6 +56,7 @@ def solve(
     kvotegivende_n_load_terms_by_kystvand: dict[int | None, list] = defaultdict(list)
     fen_terms = []
     for field in input.fields:
+        check_stop()
         for option in field.options:
             variable = choice_vars[(field.id, option.key)]
             db2_terms.append(_scale(option.db2) * variable)

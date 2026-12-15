@@ -9,12 +9,12 @@ import time
 from datetime import UTC, datetime
 
 from fastapi import BackgroundTasks
-from sqlalchemy import select, update
+from sqlalchemy import insert, select, update
 
 from app.data import saedskifte_store
 from app.data.db import SessionLocal
-from app.data.db import simulation_result_table as results
-from app.data.simulation_store import _row, get_result, read_result
+from app.data.db import optimization_run_table as runs
+from app.data.simulation_store import _row, current_result, get_result
 from app.domain.optimization import OptimizeSimulationRequest, YearlyOptimizeSimulationRequest
 from app.domain.simulation import Simulation
 from app.services.fargate_control import record_publication
@@ -41,6 +41,29 @@ class QueueUnavailableError(Exception):
     pass
 
 
+def request_stop(farm_id, simulation_id, email, run_id):
+    with SessionLocal.begin() as session:
+        if _row(session, farm_id, simulation_id, email, lock=True, include_data=False) is None:
+            raise SimulationNotFoundError
+        row = session.execute(
+            select(runs)
+            .where(runs.c.simulation_id == simulation_id, runs.c.is_latest)
+            .with_for_update()
+        ).first()
+        if row is None or row.run_id != run_id:
+            raise SubmissionConflictError("Kørslen er erstattet af en anden optimering.")
+        if row.status in ("queued", "in_progress") and not row.stop_requested:
+            values = {"stop_requested": True}
+            if row.status == "queued":
+                values.update(status="stopped", finished_at=datetime.now(UTC), error=None)
+            session.execute(
+                update(runs)
+                .where(runs.c.simulation_id == simulation_id, runs.c.run_id == run_id)
+                .values(**values)
+            )
+        return current_result(session, simulation_id, include_output=False)
+
+
 def submit(
     farm_id,
     simulation_id,
@@ -64,10 +87,10 @@ def submit(
         if setup is None:
             raise SimulationNotFoundError
         result = session.execute(
-            select(*[c for c in results.c if c.name != "output"])
-            .where(results.c.simulation_id == simulation_id)
+            select(runs)
+            .where(runs.c.simulation_id == simulation_id, runs.c.is_latest)
             .with_for_update()
-        ).one()
+        ).first()
         if setup.revision != request.expected_revision:
             raise SubmissionConflictError("Scenariet er ændret. Genindlæs før en ny optimering.")
         simulation = Simulation.model_validate(setup.data)
@@ -95,7 +118,7 @@ def submit(
                 exclude={"name", "result", "revision", "comparison_availability"},
             ),
         }
-        if result.run_id == run_id:
+        if result is not None and result.run_id == run_id:
             if result.input_revision != setup.revision:
                 raise SubmissionConflictError("Denne kørsel er forældet. Start en ny optimering.")
             # Validate through today's request model so obsolete client options
@@ -115,13 +138,16 @@ def submit(
             if result.published_at is not None or result.status != "queued":
                 # Preserve the full response for an idempotent request; new
                 # submissions do not load previous output before dispatch.
-                result = session.execute(
-                    select(results).where(results.c.simulation_id == simulation_id)
-                ).one()
-                return read_result(result)
+                return current_result(session, simulation_id)
         else:
-            if result.status in ("queued", "in_progress"):
+            if result is not None and result.status in ("queued", "in_progress"):
                 raise SubmissionConflictError("Scenariet har allerede en aktiv optimering.")
+            if session.scalar(
+                select(runs.c.run_id).where(
+                    runs.c.simulation_id == simulation_id, runs.c.run_id == run_id
+                )
+            ):
+                raise SubmissionConflictError("Denne kørsel er erstattet af en nyere optimering.")
             rotation_groups = saedskifte_store.resolve_selected(
                 session, simulation.rotation_saedskiftevarianter
             )
@@ -136,32 +162,28 @@ def submit(
                 key: value.model_dump(mode="json") for key, value in rotation_groups.items()
             }
             session.execute(
-                update(results)
-                .where(results.c.simulation_id == simulation_id)
-                .values(
+                update(runs)
+                .where(runs.c.simulation_id == simulation_id, runs.c.is_latest)
+                .values(is_latest=False)
+            )
+            session.execute(
+                insert(runs).values(
+                    simulation_id=simulation_id,
                     status="queued",
-                    progress=None,
                     run_id=run_id,
                     kind=kind,
                     requested_by=email,
                     parameters=parameters,
                     input_revision=setup.revision,
                     queued_at=datetime.now(UTC),
-                    published_at=None,
-                    started_at=None,
-                    finished_at=None,
-                    lease_token=None,
-                    lease_expires_at=None,
-                    attempts=0,
-                    error=None,
                 ),
             )
         if not production:
             # Reserve dispatch under the same lock so repeated local submissions
             # cannot register another background task before the first response.
             session.execute(
-                update(results)
-                .where(results.c.simulation_id == simulation_id, results.c.run_id == run_id)
+                update(runs)
+                .where(runs.c.simulation_id == simulation_id, runs.c.run_id == run_id)
                 .values(published_at=datetime.now(UTC))
             )
     try:
@@ -207,11 +229,11 @@ def submit(
         # An ambiguous SendMessage error must not fail a worker that already claimed the run.
         with SessionLocal.begin() as session:
             session.execute(
-                update(results)
+                update(runs)
                 .where(
-                    results.c.simulation_id == simulation_id,
-                    results.c.run_id == run_id,
-                    results.c.status == "queued",
+                    runs.c.simulation_id == simulation_id,
+                    runs.c.run_id == run_id,
+                    runs.c.status == "queued",
                 )
                 .values(
                     status="failed",
@@ -222,13 +244,16 @@ def submit(
                     },
                 )
             )
-            current = session.execute(
-                select(results).where(results.c.simulation_id == simulation_id)
-            ).first()
-        if current and current.run_id == run_id and current.status in ("in_progress", "completed"):
-            return read_result(current)
+            if session.scalar(
+                select(runs.c.status).where(
+                    runs.c.simulation_id == simulation_id, runs.c.run_id == run_id, runs.c.is_latest
+                ).with_for_update()
+            ) in ("in_progress", "completed"):
+                return current_result(session, simulation_id)
         raise QueueUnavailableError(message) from error
     current = get_result(farm_id, simulation_id, email)
     if current is None:
         raise SimulationNotFoundError
+    if current.run_id != run_id:
+        raise SubmissionConflictError("Kørslen er erstattet af en anden optimering.")
     return current

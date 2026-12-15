@@ -46,7 +46,7 @@ def _candidates(session, simulation_id, *, compact=False, timings=None):
     started = monotonic()
     row = session.execute(
         select(setups.c.fields, setups.c.field_order, results.c.output["selected_candidates"])
-        .join(results)
+        .select_from(setups.outerjoin(results))
         .where(setups.c.id == simulation_id)
     ).one()
     selected = row[2] or {}
@@ -84,7 +84,7 @@ def _candidate_row(session, simulation_id, field_id):
             results.c.output["selected_candidates"][field_id],
             setups.c.fields[field_id],
         )
-        .select_from(caches.join(setups).join(results, results.c.simulation_id == setups.c.id))
+        .select_from(caches.join(setups).outerjoin(results, results.c.simulation_id == setups.c.id))
         .where(
             caches.c.simulation_id == simulation_id,
             caches.c.field_id == field_id,

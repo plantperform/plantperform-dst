@@ -14,6 +14,9 @@ import { EconomicsChip } from '@/components/farm/EconomicsChip'
 import { useFarmReadOnly } from '@/components/farm/farm-access-context'
 import { useFieldSetChanges } from '@/components/farm/field-set-changes'
 import { OptimizationRunElapsed } from '@/components/farm/OptimizationRunStatus'
+import { OptimizationRunProgress } from '@/components/farm/OptimizationRunProgress'
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { displayedOptimizationResponse, optimizationStatusLabel } from '@/lib/optimization-run'
 import { KeyFigure, OverviewCard } from '@/components/farm/OverviewCard'
 import { QuotaTradeFigures } from '@/components/farm/QuotaTradeFigures'
 import { CatchmentYearStatusIndicator } from '@/components/farm/QuotaStatusIndicator'
@@ -186,6 +189,7 @@ const SimulationFigures = ({
   const profile = useEconomicsProfiles().appliedProfile(simulation)
   // Shares the view the card's fields come from, so this fetches nothing new.
   const view = useSimulationView(farmId, simulation.id)
+  const savedResponse = displayedOptimizationResponse(simulation, view.data?.data?.savedResult)
   const quotaTrades = latestQuotaTrades(
     simulation,
     view.data?.data?.savedResult,
@@ -203,6 +207,7 @@ const SimulationFigures = ({
               : 'Dækningsbidrag pr. år'
           }
           figure={perHaFigure(db2PerHa, 'db2', formatCompactDkk(db2))}
+          note={savedResponse && optimizationStatusLabel(savedResponse)}
         >
           {profile.id === STANDARD_PROFILE_ID ? null : (
             <EconomicsChip
@@ -345,6 +350,19 @@ export const SimulationCard = ({
       meta={summary && (calculated || fieldSet) ? summary.changes : undefined}
       actions={
         <>
+          {run && (
+            <Dialog key={run.id}>
+              {runningRun && (
+                <DialogTrigger asChild>
+                  <Button size="xs" variant="outline">Vis kørsel</Button>
+                </DialogTrigger>
+              )}
+              <DialogContent aria-describedby={undefined}>
+                <DialogTitle>Optimering af {simulation.name}</DialogTitle>
+                <OptimizationRunProgress run={run} />
+              </DialogContent>
+            </Dialog>
+          )}
           <Button
             size="xs"
             aria-label={`Åbn ${simulation.name}`}

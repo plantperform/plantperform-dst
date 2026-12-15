@@ -127,7 +127,7 @@ class PointLookupTests(unittest.TestCase):
             return quota_trade._point("farm", "sim", request, "user@example.com")
 
     def test_finds_the_point_of_the_requested_trade(self):
-        self.assertEqual(self.point(_result()).trade_kg, 50)
+        self.assertEqual(self.point(_result())[0].trade_kg, 50)
 
     def test_refuses_a_curve_that_cannot_be_used(self):
         cases = {
@@ -197,7 +197,7 @@ class CreateTests(unittest.TestCase):
         settings_store.copy_fields.return_value = {"a": "x", "grass": "y"}
         with (
             mock.patch.object(quota_trade, "get_quota_value", side_effect=_by_opland(result)),
-            mock.patch.object(quota_trade, "get_result", return_value=run),
+            mock.patch.object(quota_trade, "plan_parameters", return_value=run.parameters),
             mock.patch.object(quota_trade, "repository", repository),
             mock.patch.object(quota_trade, "simulation_settings_store", settings_store),
             mock.patch.object(quota_trade, "QuotaTradeSimulationResponse") as response,

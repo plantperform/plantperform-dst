@@ -16,7 +16,7 @@ from app.data import (
     simulation_store,
 )
 from app.data.db import field_table
-from app.data.db import simulation_result_table as results
+from app.data.db import optimization_run_table as runs
 from app.data.db import simulation_table as setups
 from app.domain.creation import CreationConflictError
 from app.domain.simulation import Simulation
@@ -42,7 +42,9 @@ NOT_CALCULATION_SETTINGS = {
 
 def require_idle(session, simulation_id):
     status = session.execute(
-        select(results.c.status).where(results.c.simulation_id == simulation_id).with_for_update()
+        select(runs.c.status)
+        .where(runs.c.simulation_id == simulation_id, runs.c.is_latest)
+        .with_for_update()
     ).scalar_one_or_none()
     if status in ("queued", "in_progress"):
         raise simulation_store.SetupRevisionConflictError(
@@ -153,7 +155,6 @@ def create(farm_id, request, email):
                 field_order=[],
             )
         )
-        session.execute(insert(results).values(simulation_id=simulation_id))
         if copies_fields:
             farm_copy_store.copy_simulation_contents(
                 session,

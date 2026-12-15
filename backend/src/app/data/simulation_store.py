@@ -9,7 +9,14 @@ from uuid import uuid4
 from sqlalchemy import Text, case, cast, delete, func, literal, select, update
 from sqlalchemy.dialects.postgresql import ARRAY, JSONPATH
 
-from app.data import creation_store, read_model_store, repository, simulation_settings_store
+from app.data import (
+    creation_store,
+    optimization_state,
+    read_model_store,
+    repository,
+    simulation_settings_store,
+)
+from app.data.db import optimization_run_table as runs
 from app.data.db import simulation_read_model_table as views
 from app.data.db import simulation_result_table as results
 from app.data.db import simulation_table as setups
@@ -131,13 +138,14 @@ def _row(
 
 
 def _model(session, simulation_id, row):
+    summary = optimization_state.summary
     result = session.execute(
         select(
-            *[results.c[name] for name in SimulationResultSummary.model_fields],
+            summary,
             views.c.data["comparison_availability"].label("comparison_availability"),
         )
-        .select_from(results.outerjoin(views, views.c.simulation_id == results.c.simulation_id))
-        .where(results.c.simulation_id == simulation_id)
+        .select_from(summary.outerjoin(views, views.c.simulation_id == summary.c.simulation_id))
+        .where(summary.c.simulation_id == simulation_id)
     ).first()
     summary = SimulationResultSummary.model_validate(dict(result._mapping)) if result else None
     return Simulation.model_validate(
@@ -167,9 +175,11 @@ def invalidate(session, simulation_id):
         )
     )
     session.execute(
-        update(results)
+        update(runs)
         .where(
-            results.c.simulation_id == simulation_id,
+            runs.c.simulation_id == simulation_id,
+            runs.c.is_latest,
+            runs.c.status.in_(("queued", "in_progress")),
         )
         .values(status="outdated", progress=None, lease_token=None, lease_expires_at=None)
     )
@@ -190,19 +200,12 @@ def list_simulations(farm_id, email):
             .where(setups.c.farm_id == farm_id)
             .order_by(setups.c.created_at)
         ).all()
+        summary = optimization_state.summary
         summaries = {
             r.simulation_id: SimulationResultSummary.model_validate(dict(r._mapping))
             for r in session.execute(
-                select(
-                    results.c.simulation_id,
-                    *[results.c[name] for name in SimulationResultSummary.model_fields],
-                    views.c.data["comparison_availability"].label("comparison_availability"),
-                )
-                .select_from(
-                    results.join(setups).outerjoin(
-                        views, views.c.simulation_id == results.c.simulation_id
-                    )
-                )
+                select(summary)
+                .join(setups, setups.c.id == summary.c.simulation_id)
                 .where(setups.c.farm_id == farm_id)
             )
         }
@@ -232,13 +235,16 @@ def get_result(farm_id, simulation_id, email, *, include_output=True):
     with repository.SessionLocal() as session:
         if _row(session, farm_id, simulation_id, email) is None:
             return None
-        columns = (
-            list(results.c) if include_output else [c for c in results.c if c.name != "output"]
+        return current_result(session, simulation_id, include_output=include_output)
+
+
+def current_result(session, simulation_id, *, include_output=True):
+    row = session.execute(
+        optimization_state.state_columns(details=True, output=include_output).where(
+            setups.c.id == simulation_id
         )
-        row = session.execute(
-            select(*columns).where(results.c.simulation_id == simulation_id)
-        ).one()
-        return read_result(row)
+    ).one()
+    return read_result(row)
 
 
 def _fields(session, simulation_id):
@@ -249,7 +255,7 @@ def _fields(session, simulation_id):
             results.c.output["response"]["fields"],
             results.c.result_revision,
         )
-        .join(results)
+        .select_from(setups.outerjoin(results))
         .where(setups.c.id == simulation_id)
     ).one()
     return project_fields(
@@ -273,7 +279,7 @@ def _field(session, simulation_id, field_id):
     )
     row = session.execute(
         select(setup, previous, results.c.result_revision)
-        .select_from(setups.join(results))
+        .select_from(setups.outerjoin(results))
         .where(setups.c.id == simulation_id)
     ).first()
     if row is None or row[0] is None:
@@ -340,7 +346,7 @@ def selected_evaluations(farm_id, simulation_id, email):
             return fields, {}
         row = session.execute(
             select(setups.c.fields, results.c.output["selected_candidates"])
-            .join(results)
+            .select_from(setups.outerjoin(results))
             .where(setups.c.id == simulation_id)
         ).one()
         selected = row[1] or {}
@@ -378,7 +384,7 @@ def _selected_candidate(session, simulation_id, field_id, rotation_id):
         ]
     )
     value = session.execute(
-        select(chosen).select_from(setups.join(results)).where(setups.c.id == simulation_id)
+        select(chosen).select_from(setups.outerjoin(results)).where(setups.c.id == simulation_id)
     ).scalar_one_or_none()
     return RotationCandidateEvaluation.model_validate(value) if value else None
 

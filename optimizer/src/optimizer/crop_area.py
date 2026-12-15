@@ -9,6 +9,7 @@ from app.domain.simulation import CropAreaLimit
 from app.services.scenario.candidate_evaluator import START_CALENDAR_YEAR
 from optimizer.infeasibility import number
 from optimizer.models import OptimizationInput, YearlyOptimizationInput, YearlyRotationOption, scale
+from optimizer.stop import check_stop
 
 
 def add_crop_area_limits(
@@ -38,6 +39,7 @@ def add_crop_area_limits(
     for fixed in input.fixed_fields:
         count_rotation(fixed.crop_codes_by_year, scale(fixed.area_ha))
     for field in input.fields:
+        check_stop()
         area = scale(field.area_ha)
         for option in field.options:
             if isinstance(option, YearlyRotationOption):

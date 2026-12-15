@@ -20,6 +20,7 @@ from test_optimizer_lifecycle import (
     large_candidates,
     replace_cached_candidates,
     results,
+    runs,
     setups,
 )
 
@@ -201,12 +202,18 @@ class CompactExecutionTests(DatabaseTests):
             )
             session.execute(update(setups).values(fields=fields))
             session.execute(
-                update(results).values(
+                runs.insert().values(simulation_id="sim", run_id="original", status="completed")
+            )
+            session.execute(
+                results.insert().values(
+                    simulation_id="sim",
+                    run_id="original",
+                    result_revision=0,
                     output={
                         "selected_candidates": {
                             "field-b": rich_candidate(500).model_dump(mode="json")
                         }
-                    }
+                    },
                 )
             )
             full = fixture_candidates(session, "sim")
@@ -239,7 +246,7 @@ class CompactExecutionTests(DatabaseTests):
             }
         )
         with self.sessions.begin() as session:
-            session.execute(update(results).values(output=None))
+            session.execute(results.delete())
             replace_cached_candidates(
                 session,
                 {
@@ -304,10 +311,16 @@ class CompactExecutionTests(DatabaseTests):
             fields["field-b"]["fixed_candidate"] = fixed.model_dump(mode="json")
             session.execute(update(setups).values(fields=fields))
             session.execute(
-                update(results).values(
+                runs.insert().values(simulation_id="sim", run_id="original", status="completed")
+            )
+            session.execute(
+                results.insert().values(
+                    simulation_id="sim",
+                    run_id="original",
+                    result_revision=0,
                     output={
                         "selected_candidates": {f: previous.model_dump(mode="json") for f in fields}
-                    }
+                    },
                 )
             )
             # Saved chosen evaluations suffice even if unselected full data is unreadable.

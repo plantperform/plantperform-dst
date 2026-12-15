@@ -26,6 +26,7 @@ from app.data import optimization_store, read_model_store, repository, simulatio
 from app.data.db import farm_read_model_table as farm_views
 from app.data.db import farm_table, field_table
 from app.data.db import field_historical_detail_table as details
+from app.data.db import optimization_run_table as runs
 from app.data.db import simulation_read_model_table as views
 from app.data.db import simulation_result_table as results
 from app.data.db import simulation_table as setups
@@ -1506,6 +1507,9 @@ class ReadModelTests(DatabaseTests):
     def test_missing_summary_reports_only_current_active_optimization(self):
         with self.sessions.begin() as session:
             session.execute(delete(views))
+            session.execute(
+                runs.insert().values(simulation_id="sim", run_id="run", status="queued")
+            )
         for result_status, revision, expected in (
             ("queued", 0, "queued"),
             ("in_progress", 0, "running"),
@@ -1516,7 +1520,7 @@ class ReadModelTests(DatabaseTests):
             with self.subTest(status=result_status, revision=revision):
                 with self.sessions.begin() as session:
                     session.execute(
-                        update(results).values(status=result_status, input_revision=revision)
+                        update(runs).values(status=result_status, input_revision=revision)
                     )
                 for include_data in (True, False):
                     view = read_model_store.get_simulation_view(

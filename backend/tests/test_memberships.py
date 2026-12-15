@@ -217,8 +217,16 @@ class MembershipTests(DatabaseTests):
                 )
             )
             session.execute(
-                update(db.simulation_result_table).values(
-                    output={"rotation_groups": {self.group_id: {}}}
+                db.optimization_run_table.insert().values(
+                    simulation_id="sim", run_id="run", status="completed"
+                )
+            )
+            session.execute(
+                db.simulation_result_table.insert().values(
+                    simulation_id="sim",
+                    run_id="run",
+                    result_revision=0,
+                    output={"rotation_groups": {self.group_id: {}}},
                 )
             )
 

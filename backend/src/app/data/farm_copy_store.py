@@ -3,7 +3,7 @@
 from collections import defaultdict
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
-from sqlalchemy import insert, or_, select, update
+from sqlalchemy import and_, insert, select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.data import farm_copy_definitions, read_model_store, repository
@@ -13,6 +13,7 @@ from app.data.db import (
     farm_table,
     field_historical_detail_table,
     field_table,
+    optimization_run_table,
     simulation_quota_value_table,
     simulation_read_model_table,
     simulation_result_table,
@@ -82,15 +83,16 @@ def preview(request: FarmCopyLookup) -> FarmCopyPreview:
         states = session.execute(
             select(
                 simulation_table.c.creation_status,
-                simulation_result_table.c.status,
-                or_(
-                    simulation_result_table.c.output["response"].astext.is_not(None),
-                    simulation_read_model_table.c.data["saved_result"].astext.is_not(None),
-                ).label("has_saved_result"),
+                optimization_run_table.c.status,
+                simulation_result_table.c.run_id.is_not(None).label("has_saved_result"),
             )
             .select_from(
                 simulation_table.outerjoin(simulation_result_table).outerjoin(
-                    simulation_read_model_table
+                    optimization_run_table,
+                    and_(
+                        optimization_run_table.c.simulation_id == simulation_table.c.id,
+                        optimization_run_table.c.is_latest,
+                    ),
                 )
             )
             .where(simulation_table.c.farm_id == farm_id)
@@ -152,12 +154,14 @@ def _restore_captured_economics(state):
         row["simulation_id"]: (row["data"] or {}).get("saved_result") or {}
         for row in state[simulation_read_model_table]
     }
-    for row in state[simulation_result_table]:
-        output = row["output"] or {}
+    outputs = {
+        (r["simulation_id"], r["run_id"]): r["output"] for r in state[simulation_result_table]
+    }
+    for row in state[optimization_run_table]:
+        output = outputs.get((row["simulation_id"], row["run_id"]), {})
         captured = (row["parameters"] or {}).get("simulation_settings")
         if captured is not None:
-            # Job inputs can outlive the run that produced the displayed result.
-            # Bind the copy's captured economics to the available result or setup.
+            # Use the economics available to the member making the copy.
             simulation_id = row["simulation_id"]
             applied = (
                 output.get("economics_snapshot")
@@ -169,44 +173,24 @@ def _restore_captured_economics(state):
             captured["economics_module_id"] = applied.get("source_id") or STANDARD_ID
 
 
-def _reset_result(result, saved):
-    output = result.get("output") or {}
-    if output.get("response") is None and saved:
-        output = result["output"] = {
-            key: saved[key]
-            for key in (
-                "run_id",
-                "result_revision",
-                "response",
-                "fields_before",
-                "economics_snapshot",
-                "rotation_groups",
-            )
-            if key in saved
+def _copied_producers(session, condition):
+    """Only copy the submission that explains the displayed figures, never a live job."""
+    rows = session.execute(
+        select(optimization_run_table).join(simulation_result_table).where(condition)
+    ).mappings()
+    return [
+        {
+            **row,
+            "is_latest": True,
+            "requested_by": None,
+            "published_at": None,
+            "lease_token": None,
+            "lease_expires_at": None,
+            "attempts": 0,
+            "stop_requested": False,
         }
-    if output.get("response") is not None:
-        output.setdefault(
-            "run_id", (saved or {}).get("run_id") or result.get("run_id") or str(uuid4())
-        )
-        output.setdefault("result_revision", result.get("result_revision") or 0)
-    result.update(
-        lease_token=None, lease_expires_at=None, attempts=0, requested_by=None, published_at=None
-    )
-    if result["status"] in ("queued", "in_progress"):
-        has_saved = output.get("response") is not None
-        result.update(
-            status="outdated" if has_saved else "not_started",
-            progress=None,
-            run_id=output.get("run_id") if has_saved else None,
-            input_revision=output.get("result_revision") if has_saved else None,
-            result_revision=output.get("result_revision") if has_saved else None,
-            parameters={},
-            queued_at=None,
-            started_at=None,
-            finished_at=None,
-            error=None,
-        )
-    return result
+        for row in rows
+    ]
 
 
 def _farm_history(farm, fields, view):
@@ -240,10 +224,13 @@ def _load_state(session, source):
         (field_historical_detail_table, field_historical_detail_table.c.field_id.in_(fields)),
         (farm_read_model_table, farm_read_model_table.c.farm_id == farm_id),
         (simulation_table, simulation_table.c.farm_id == farm_id),
-        (simulation_result_table, simulation_result_table.c.simulation_id.in_(simulations)),
-        (simulation_read_model_table, simulation_read_model_table.c.simulation_id.in_(simulations)),
     ):
         state[table] = _rows(session, table, condition)
+    state[optimization_run_table] = _copied_producers(
+        session, simulation_result_table.c.simulation_id.in_(simulations)
+    )
+    for table in (simulation_result_table, simulation_read_model_table):
+        state[table] = _rows(session, table, table.c.simulation_id.in_(simulations))
     return state
 
 
@@ -254,8 +241,7 @@ def copy_simulation_contents(
 
     Everything keeps its content under the copy's own ids, and completed quota
     value curves follow the result. No calculation is started or carried over: the
-    copy's result is outdated if the source's latest run is unfinished or failed,
-    or if the caller says it does not fit the copy. The caller locks the source.
+    saved plan remains current unless the copy's settings differ. The caller locks the source.
     """
     ids = defaultdict(
         lambda: str(uuid4()),
@@ -272,24 +258,15 @@ def copy_simulation_contents(
             revision=source["revision"],
         )
     )
-    [result] = _rows(
-        session, simulation_result_table, simulation_result_table.c.simulation_id == source_id
-    )
-    saved = session.scalar(
-        select(simulation_read_model_table.c.data["saved_result"]).where(
-            simulation_read_model_table.c.simulation_id == source_id
-        )
-    )
-    _reset_result(result, saved)
-    if (result["output"] or {}).get("response") is None:
+    source_plan = simulation_result_table.c.simulation_id == source_id
+    plans = _rows(session, simulation_result_table, source_plan)
+    if not plans:
         return
-    if outdated or result["status"] != "completed":
-        result.update(status="outdated", error=None)
-    session.execute(
-        update(simulation_result_table)
-        .where(simulation_result_table.c.simulation_id == copy_id)
-        .values(**_remap(result, ids))
-    )
+    [result] = plans
+    [producer] = _copied_producers(session, source_plan)
+    result["outdated"] |= outdated
+    session.execute(insert(optimization_run_table).values(**_remap(producer, ids)))
+    session.execute(insert(simulation_result_table).values(**_remap(result, ids)))
     curves = simulation_quota_value_table.c
     for curve in _rows(
         session,
@@ -332,24 +309,17 @@ def _copy_snapshot(session, source, destination_id, email, *, member_copy=False)
     history = next(iter(state[farm_read_model_table]), None)
     state[farm_read_model_table] = [_farm_history(farm, state[field_table], history)]
 
-    results = {row["simulation_id"]: row for row in state[simulation_result_table]}
     views = {row["simulation_id"]: row for row in state[simulation_read_model_table]}
     rebuild = []
     for simulation in state[simulation_table]:
         simulation_id = simulation["id"]
         view = views.get(simulation_id)
-        saved = (view.get("data") or {}).get("saved_result") if view else None
-        result = results.setdefault(
-            simulation_id, {"simulation_id": simulation_id, "status": "not_started"}
-        )
-        _reset_result(result, saved)
         if view is None or view["data"] is None or view["input_revision"] != simulation["revision"]:
             rebuild.append(simulation_id)
         if view:
             view.update(
                 status="done" if view["data"] is not None else "failed", generation=0, error=None
             )
-    state[simulation_result_table] = list(results.values())
 
     for table, rows in state.items():
         for row in rows:

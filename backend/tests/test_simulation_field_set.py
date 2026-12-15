@@ -10,7 +10,7 @@ from app import main
 from app.auth import AuthenticatedUser, current_user
 from app.data import repository
 from app.data.db import farm_table, field_table
-from app.data.db import simulation_result_table as results
+from app.data.db import optimization_run_table as runs
 from app.data.db import simulation_table as setups
 from app.domain.read_model import SimulationView
 
@@ -79,8 +79,7 @@ class SimulationFieldSetTests(DatabaseTests):
             ).one()
 
     def result_status(self):
-        with self.sessions() as session:
-            return session.execute(select(results.c.status)).scalar_one()
+        return self.result().status
 
     def save(self, section, **values):
         with self.sessions.begin() as session:
@@ -244,7 +243,9 @@ class SimulationFieldSetTests(DatabaseTests):
 
     def test_fields_wait_for_a_running_optimization(self):
         with self.sessions.begin() as session:
-            session.execute(update(results).values(status="in_progress"))
+            session.execute(
+                runs.insert().values(simulation_id="sim", run_id="run", status="in_progress")
+            )
 
         added = self.client.post(FIELDS, json=[new_field(7)])
         removed = self.remove("field-a")

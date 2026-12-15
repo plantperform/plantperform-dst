@@ -10,12 +10,14 @@ import { useOptimizationRunRetry } from '@/components/farm/optimization-run-retr
 import { Button } from '@/components/ui/button'
 import { LoadError } from '@/components/ui/load-error'
 import { Spinner } from '@/components/ui/spinner'
+import { StopOptimizationButton } from '@/components/farm/StopOptimizationButton'
 import { useElapsed } from '@/hooks/use-elapsed'
 import { formatFieldCount, isFieldCalculated } from '@/lib/field-domain'
 import {
   formatElapsed,
   infeasibleRunHeading,
   optimizationProgressLabel,
+  STOPPED_WITHOUT_PLAN,
   optimizationRunName,
   type OptimizationKind,
 } from '@/lib/optimization-run'
@@ -83,13 +85,23 @@ export const OptimizationBanner = ({
           </span>
           <span className="text-muted-foreground">
             {' '}
-            {RUN_PHASE_LABELS[run.phase]}.{' '}
+            {run.stopRequested ? 'stopper' : RUN_PHASE_LABELS[run.phase]}.{' '}
             {run.phase === 'in_progress' && `${optimizationProgressLabel(run.progress)} `}
             {fields && uncalculatedCount === fields.length
               ? 'Tallene nedenfor kommer, når kørslen er færdig.'
               : 'Tallene nedenfor er fra før kørslen.'}
           </span>
         </p>
+        <StopOptimizationButton key={run.id} run={run} />
+      </div>
+    )
+  }
+
+  if (run?.status === 'stopped') {
+    return (
+      <div role="status" className="flex items-center gap-2 text-sm">
+        <p>{STOPPED_WITHOUT_PLAN}</p>
+        {!readOnly && fields && <Button size="xs" variant="outline" onClick={retry}>Kør igen</Button>}
       </div>
     )
   }

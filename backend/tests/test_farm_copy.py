@@ -26,6 +26,7 @@ from app.data.db import (
     field_historical_detail_table,
     field_table,
     metadata,
+    optimization_run_table,
     simulation_quota_value_table,
     simulation_read_model_table,
     simulation_result_table,
@@ -182,6 +183,7 @@ class FarmCopyDatabaseTests(unittest.TestCase):
                 field_historical_detail_table,
                 farm_read_model_table,
                 simulation_table,
+                optimization_run_table,
                 simulation_result_table,
                 simulation_quota_value_table,
                 simulation_read_model_table,
@@ -293,14 +295,21 @@ class FarmCopyDatabaseTests(unittest.TestCase):
                 )
             )
             session.execute(
-                insert(simulation_result_table).values(
+                insert(optimization_run_table).values(
                     simulation_id="scenario",
                     status="completed",
                     run_id="saved-run",
                     input_revision=2,
+                    kind="yearly",
+                    parameters={"run_id": "saved-run", "expected_revision": 2},
+                )
+            )
+            session.execute(
+                insert(simulation_result_table).values(
+                    simulation_id="scenario",
+                    run_id="saved-run",
                     result_revision=2,
                     output=self.output,
-                    parameters={"run_id": "saved-run", "expected_revision": 2},
                 )
             )
             session.execute(
@@ -376,7 +385,7 @@ class FarmCopyDatabaseTests(unittest.TestCase):
         hidden = {**self.snapshot, "revision": 9, "overrides": {"prices": {"crop:1": 999}}}
         with self.sessions.begin() as session:
             session.execute(
-                update(simulation_result_table).values(
+                update(optimization_run_table).values(
                     parameters={
                         "simulation_settings": {"economics_snapshot": hidden},
                     }
@@ -385,7 +394,7 @@ class FarmCopyDatabaseTests(unittest.TestCase):
 
         store.duplicate_farm("source", uuid4(), CREATOR)
 
-        result = self.copied_row(simulation_result_table, "simulation_id", "scenario")
+        result = self.copied_row(optimization_run_table, "simulation_id", "scenario")
         self.assertEqual(
             result["parameters"]["simulation_settings"]["economics_snapshot"], self.snapshot
         )
@@ -788,10 +797,12 @@ class FarmCopyDatabaseTests(unittest.TestCase):
         self.assertEqual(copies[0].id, copies[1].id)
         self.assertEqual(len(self.rows(farm_table)), 2)
 
-    def test_active_run_keeps_previous_result_as_outdated(self):
+    def test_copy_keeps_previous_result_and_its_producer_during_an_active_run(self):
         with self.sessions.begin() as session:
+            session.execute(update(optimization_run_table).values(is_latest=False))
             session.execute(
-                update(simulation_result_table).values(
+                insert(optimization_run_table).values(
+                    simulation_id="scenario",
                     status="in_progress",
                     run_id="active-run",
                     lease_token="source-lease",
@@ -801,33 +812,26 @@ class FarmCopyDatabaseTests(unittest.TestCase):
 
         self.copy()
         result = self.copied_row(simulation_result_table, "simulation_id", "scenario")
-
+        producer = self.copied_row(optimization_run_table, "simulation_id", "scenario")
         self.assertEqual(
-            (result["status"], result["lease_token"], result["attempts"]), ("outdated", None, 0)
+            (producer["status"], producer["lease_token"], producer["attempts"]),
+            ("completed", None, 0),
         )
+        self.assertEqual(result["run_id"], producer["run_id"])
+        self.assertFalse(result["outdated"])
         self.assertEqual(result["run_id"], result["output"]["run_id"])
 
     def test_active_run_without_output_is_not_started(self):
         with self.sessions.begin() as session:
-            session.execute(update(simulation_result_table).values(status="queued", output=None))
+            session.execute(delete(simulation_result_table))
+            session.execute(update(optimization_run_table).values(status="queued"))
             session.execute(delete(simulation_read_model_table))
 
         self.copy()
-        result = self.copied_row(simulation_result_table, "simulation_id", "scenario")
-
-        self.assertEqual((result["status"], result["run_id"]), ("not_started", None))
-
-    def test_active_run_preserves_result_available_only_in_view(self):
-        with self.sessions.begin() as session:
-            session.execute(
-                update(simulation_result_table).values(status="in_progress", output=None)
-            )
-
-        self.copy()
-        result = self.copied_row(simulation_result_table, "simulation_id", "scenario")
-
-        self.assertEqual(result["status"], "outdated")
-        self.assertEqual(result["output"]["response"]["objective_db2"], 100)
+        self.assertEqual(self.rows(simulation_result_table), [])
+        self.assertEqual(
+            [row["simulation_id"] for row in self.rows(optimization_run_table)], ["scenario"]
+        )
 
     def test_copy_rebuilds_missing_scenario_display_from_saved_values(self):
         with self.sessions.begin() as session:
@@ -869,7 +873,7 @@ class FarmCopyDatabaseTests(unittest.TestCase):
 
     def test_pending_preview_reports_unfinished_calculation(self):
         with self.sessions.begin() as session:
-            session.execute(update(simulation_result_table).values(status="queued"))
+            session.execute(update(optimization_run_table).values(status="queued"))
 
         preview = store.preview(FarmCopyLookup.model_validate(LOOKUP))
 

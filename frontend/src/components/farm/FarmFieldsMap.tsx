@@ -1225,8 +1225,8 @@ export const FarmFieldsMap = ({
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border bg-muted shadow-xs @container">
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start gap-2 p-2">
-        {search ? <div className="pointer-events-auto">{search}</div> : null}
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-wrap items-start gap-2 p-2">
+        {search ? <div className="pointer-events-auto contents">{search}</div> : null}
         <div className="pointer-events-auto flex h-7 min-w-0 items-center gap-2 rounded-md border bg-card pl-2 shadow-sm focus-within:ring-2 focus-within:ring-ring">
           <span className="hidden shrink-0 text-xs text-muted-foreground @md:inline">
             Farvelæg

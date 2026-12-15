@@ -3,6 +3,7 @@ import { useFieldAliases } from '@/api/field-aliases'
 import { applyFieldAliases, EMPTY_FIELD_ALIASES } from '@/lib/field-aliases'
 import { ProgressBar } from '@/components/ui/progress-bar'
 import { Spinner } from '@/components/ui/spinner'
+import { StopOptimizationButton } from '@/components/farm/StopOptimizationButton'
 import { useElapsed } from '@/hooks/use-elapsed'
 import {
   fieldTitle,
@@ -17,6 +18,7 @@ import {
   formatElapsed,
   formatFieldNameList,
   optimizationProgressLabel,
+  STOPPED_WITHOUT_PLAN,
   optimizationRunName,
   infeasibleRunHeading,
   optimizationStatusLabel,
@@ -59,7 +61,9 @@ const RunningDetails = ({
   return (
     <>
       <p className="text-base font-semibold">
-        {run.phase === 'submitting'
+        {run.stopRequested
+          ? 'Stopper optimeringen…'
+          : run.phase === 'submitting'
           ? 'Starter optimeringen...'
           : run.phase === 'queued'
             ? 'Venter i kø...'
@@ -69,6 +73,7 @@ const RunningDetails = ({
         {formatElapsed(elapsed)}
       </p>
       <ProgressBar className="mx-auto w-48" />
+      <StopOptimizationButton key={run.id} run={run} />
       {run.phase === 'in_progress' && (
         <p className="text-sm tabular-nums">{optimizationProgressLabel(run.progress)}</p>
       )}
@@ -209,6 +214,7 @@ export const OptimizationRunProgress = ({
   run,
 }: OptimizationRunProgressProps) => {
   const succeeded = run.status === 'succeeded'
+  if (run.status === 'stopped') return <p role="status">{STOPPED_WITHOUT_PLAN}</p>
   if (run.status === 'infeasible') {
     return (
       <div role="status" className="space-y-1 py-6 text-center">

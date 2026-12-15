@@ -32,10 +32,11 @@ from optimizer.models import (
 from optimizer.search import (
     OptimizationUnknownError,
     ProgressReporter,
-    optimality_gap_pct,
+    objective_gap_pct,
     search,
     set_rotation_hint,
 )
+from optimizer.stop import OptimizationStopped, check_stop
 
 logger = logging.getLogger(__name__)
 # A cap variable's domain when its opland has no cap in a solve. Far above any
@@ -173,6 +174,7 @@ class YearlyModel:
         choice_vars = self.choice_vars
 
         for field in input.fields:
+            check_stop()
             field_choice_vars = []
             for option in field.options:
                 variable = model.NewBoolVar(f"field_{field.id}_option_{option.key}")
@@ -189,6 +191,7 @@ class YearlyModel:
         )
         fen_terms_by_year: list[list] = [[] for _ in range(NUM_YEARS)]
         for field in input.fields:
+            check_stop()
             year_terms = n_load_terms_by_kystvand_year[field.kystvand_id]
             kvotegivende_year_terms = (
                 kvotegivende_n_load_terms_by_kystvand_year[field.kystvand_id]
@@ -476,10 +479,11 @@ class YearlyModel:
                 objective_units_per_dkk_year=SCALE * NUM_YEARS,
                 on_progress=on_progress,
             )
-        except (OptimizationUnknownError, OptimizationDeadlineError):
+        except (OptimizationUnknownError, OptimizationDeadlineError, OptimizationStopped):
             if verified is None:
                 raise
             solver, status = verified, cp_model.FEASIBLE
+        bound = solver.best_objective_bound if solver is not verified else math.nan
         if verified is not None and (
             status == cp_model.UNKNOWN
             or (
@@ -487,10 +491,11 @@ class YearlyModel:
                 and verified.value(self.net_db2) > solver.value(self.net_db2)
             )
         ):
+            if status == cp_model.UNKNOWN:
+                bound = math.nan
             solver, status = verified, cp_model.FEASIBLE
         # The objective sums the scaled DB2 of every year, less any quota
         # payments; total_db2 is the unscaled yearly average.
-        bound = solver.best_objective_bound if solver is not verified else math.nan
         db2_upper_bound = bound / (SCALE * NUM_YEARS) if math.isfinite(bound) else None
 
         if status == cp_model.OPTIMAL:
@@ -542,9 +547,8 @@ class YearlyModel:
                     total_fen_value += option.fen
                     break
 
-        total_db2_by_year_value = tuple(
-            solver.Value(self.total_db2_by_year[y]) / SCALE for y in range(NUM_YEARS)
-        )
+        scaled_db2_by_year = tuple(solver.value(total) for total in self.total_db2_by_year)
+        saved_net_db2 = sum(scaled_db2_by_year)
         total_n_load_by_year_value = tuple(
             solver.Value(self.total_n_load_by_year[y]) / SCALE for y in range(NUM_YEARS)
         )
@@ -567,6 +571,10 @@ class YearlyModel:
             quota_trades[kystvand_id] = (
                 (max(needed),) * NUM_YEARS if trade.same_each_year else needed
             )
+            saved_net_db2 -= sum(
+                kg * _scale(trade.buy_price_kr_per_kg if kg >= 0 else trade.sell_price_kr_per_kg)
+                for kg in quota_trades[kystvand_id]
+            )
 
         return YearlyOptimizationOutput(
             status=output_status,
@@ -575,9 +583,9 @@ class YearlyModel:
             total_n_load_kg=total_n_load_value,
             total_leaching_kg=total_leaching_value,
             total_fen=total_fen_value,
-            total_db2_by_year=total_db2_by_year_value,
+            total_db2_by_year=tuple(db2 / SCALE for db2 in scaled_db2_by_year),
             total_n_load_by_year=total_n_load_by_year_value,
             quota_trades=quota_trades,
             db2_upper_bound=db2_upper_bound,
-            optimality_gap_pct=optimality_gap_pct(solver) if solver is not verified else None,
+            optimality_gap_pct=objective_gap_pct(bound, saved_net_db2),
         )

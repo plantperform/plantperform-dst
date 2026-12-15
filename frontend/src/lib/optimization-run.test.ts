@@ -30,16 +30,30 @@ describe('optimizationStatusLabel', () => {
     expect(label).toContain('højst 2,4 %')
   })
 
-  it('shows the measured gap for an early success', () => {
-    const label = optimizationStatusLabel({ status: 'OPTIMAL', optimalityGapPct: 0.15 })
-
-    expect(label).toContain('højst 0,2 %')
+  it('compares the raw gap to the saved tolerance before rounding', () => {
+    const result = { status: 'OPTIMAL' as const, gapLimitPct: 1 }
+    expect(optimizationStatusLabel({ ...result, optimalityGapPct: 0.999 })).toBe('Optimal løsning')
+    expect(optimizationStatusLabel({ ...result, optimalityGapPct: 1 })).toContain('højst 1 %')
+    expect(optimizationStatusLabel({ status: 'OPTIMAL', optimalityGapPct: 0.299 })).toBe('Optimal løsning')
   })
 
-  it('keeps the original status text for a saved plan without a gap', () => {
-    const label = optimizationStatusLabel({ status: 'FEASIBLE' })
+  it('distinguishes a manual stop and leaves an unknown gap unknown', () => {
+    const result = { status: 'FEASIBLE' as const, stoppedEarly: true }
+    expect(optimizationStatusLabel(result)).toBe('Stoppet tidligt – bedste fundne løsning er gemt. Afstand til optimum ukendt')
+    expect(optimizationStatusLabel({ ...result, optimalityGapPct: 0.2 })).toContain('Optimal løsning')
+    expect(optimizationStatusLabel({ status: 'OPTIMAL' })).toBe('Afstand til optimum ukendt')
+  })
 
-    expect(label).toBe('brugbar løsning, tidsgrænsen blev nået')
+  it('shows the saved upper bound beside the field search after an early stop', () => {
+    const result = { status: 'FEASIBLE' as const, stoppedEarly: true, gapLimitPct: 0.5 }
+    const label = (optimalityGapPct: number | null) =>
+      optimizationStatusLabel({ ...result, optimalityGapPct }, 'compact')
+
+    expect(label(1.21)).toBe('Stoppet tidligt · Højst 1,3 % fra optimum')
+    expect(label(0.5)).toBe('Stoppet tidligt · Højst 0,5 % fra optimum')
+    expect(label(0.499)).toBe('Optimal løsning')
+    expect(label(null)).toBe('Stoppet tidligt · Afstand til optimum ukendt')
+    expect(optimizationStatusLabel({ status: 'OPTIMAL' }, 'compact')).toBe('Afstand til optimum ukendt')
   })
 })
 

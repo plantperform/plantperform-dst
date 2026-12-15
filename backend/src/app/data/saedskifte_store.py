@@ -5,6 +5,7 @@ from uuid import NAMESPACE_URL, uuid4, uuid5
 from sqlalchemy import delete, func, insert, literal, select, update
 
 from app.data import membership, repository, simulation_store
+from app.data.db import optimization_run_table as runs
 from app.data.db import saedskifte_rotation_group_member_table as members
 from app.data.db import saedskifte_rotation_group_table as groups
 from app.data.db import simulation_result_table as results
@@ -135,8 +136,10 @@ def update_group(group_id, request, email):
         # Do not invalidate a running job's setup revision or captured inputs.
         session.execute(
             update(results)
-            .where(results.c.simulation_id.in_(selecting), results.c.status == "completed")
-            .values(status="outdated")
+            .where(
+                results.c.simulation_id.in_(selecting),
+            )
+            .values(outdated=True)
         )
         return _model(row)
 
@@ -167,8 +170,8 @@ def delete_group(group_id, email):
             .with_for_update()
         ).all()
         states = session.execute(
-            select(results.c.status)
-            .where(results.c.simulation_id.in_([row.id for row in selecting]))
+            select(runs.c.status)
+            .where(runs.c.simulation_id.in_([row.id for row in selecting]), runs.c.is_latest)
             .with_for_update()
         ).scalars()
         if any(row.creation_status in ("queued", "running") for row in selecting) or any(
@@ -212,7 +215,10 @@ def snapshots_outdated(session, snapshots):
         return False
     revisions = dict(
         session.execute(
-            select(groups.c.id, groups.c.revision).where(groups.c.id.in_(snapshots))
+            select(groups.c.id, groups.c.revision)
+            .where(groups.c.id.in_(snapshots))
+            .order_by(groups.c.id)
+            .with_for_update(read=True)
         ).all()
     )
     return any(revisions.get(key) != value["revision"] for key, value in snapshots.items())

@@ -11,7 +11,7 @@ from sqlalchemy import select
 
 from app.data import optimization_store
 from app.data.db import SessionLocal
-from app.data.db import simulation_result_table as results
+from app.data.db import optimization_run_table as runs
 from app.data.db import simulation_table as setups
 
 
@@ -21,14 +21,14 @@ def recover(args):
             select(
                 setups.c.farm_id,
                 setups.c.revision,
-                results.c.run_id,
-                results.c.input_revision,
-                results.c.status,
-                results.c.lease_token,
-                results.c.lease_expires_at,
+                runs.c.run_id,
+                runs.c.input_revision,
+                runs.c.status,
+                runs.c.lease_token,
+                runs.c.lease_expires_at,
             )
-            .join(results)
-            .where(setups.c.id == args.simulation_id)
+            .join(runs)
+            .where(setups.c.id == args.simulation_id, runs.c.is_latest)
         ).one()
     if row.run_id != args.run_id or row.input_revision != row.revision:
         raise ValueError("Run was replaced or its simulation inputs changed; refusing recovery")

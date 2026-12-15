@@ -82,6 +82,7 @@ from app.services.optimization.jobs import (
     SimulationNotFoundError,
     SubmissionConflictError,
     is_production,
+    request_stop,
     submit,
 )
 from app.services.optimization.local import execute_quota_value_when_ready
@@ -385,6 +386,18 @@ def post_farm_simulation_yearly_optimization(
     background_tasks: BackgroundTasks,
 ) -> SimulationResult:
     return _submit_optimization(farm_id, simulation_id, user, "yearly", request, background_tasks)
+
+
+@router.post("/{simulation_id}/optimization-runs/{run_id}/stop", response_model=SimulationResult)
+def stop_farm_simulation_optimization(
+    farm_id: str, simulation_id: str, run_id: str, user: CurrentUser
+):
+    try:
+        return request_stop(farm_id, simulation_id, user.email, run_id)
+    except SimulationNotFoundError as error:
+        raise HTTPException(status_code=404, detail="Simulering ikke fundet") from error
+    except (SubmissionConflictError, CreationNotReadyError) as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
 
 
 @router.post("/{simulation_id}/quota-value", response_model=QuotaValueResult, status_code=202)

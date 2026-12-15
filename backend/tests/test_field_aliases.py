@@ -20,6 +20,7 @@ from app.data.db import (
     farm_read_model_table,
     farm_table,
     field_table,
+    optimization_run_table,
     simulation_read_model_table,
     simulation_result_table,
     simulation_table,
@@ -184,12 +185,17 @@ class FieldAliasTests(DatabaseTests):
             farm_table,
             field_table,
             simulation_table,
+            optimization_run_table,
             simulation_result_table,
             farm_read_model_table,
             simulation_read_model_table,
         )
         with self.sessions.begin() as session:
-            session.execute(update(simulation_result_table).values(status="in_progress"))
+            session.execute(
+                optimization_run_table.insert().values(
+                    simulation_id="sim", run_id="run", status="in_progress"
+                )
+            )
         with self.sessions() as session:
             before = [
                 session.execute(select(table).order_by(*table.primary_key)).all()

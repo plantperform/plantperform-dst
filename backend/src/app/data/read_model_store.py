@@ -3,7 +3,13 @@
 from sqlalchemy import bindparam, select, update
 from sqlalchemy.dialects.postgresql import JSONB, insert
 
-from app.data import creation_store, repository, saedskifte_store, simulation_store
+from app.data import (
+    creation_store,
+    optimization_state,
+    repository,
+    saedskifte_store,
+    simulation_store,
+)
 from app.data.db import farm_member_table, farm_table, field_historical_detail_table, field_table
 from app.data.db import farm_read_model_table as farm_views
 from app.data.db import simulation_read_model_table as simulation_views
@@ -165,12 +171,15 @@ def get_simulation_view(farm_id, simulation_id, email, *, include_data=True):
         ).label("has_view_data"),
     ]
     columns.extend(
-        results.c[name].label(f"result_{name}") for name in SimulationResultSummary.model_fields
+        optimization_state.summary.c[name].label(f"result_{name}")
+        for name in SimulationResultSummary.model_fields
     )
     if include_data:
         columns.append(simulation_views.c.data.label("view_data"))
     source = setups.join(farm_member_table, farm_member_table.c.farm_id == setups.c.farm_id)
-    source = source.outerjoin(results, results.c.simulation_id == setups.c.id)
+    source = source.join(
+        optimization_state.summary, optimization_state.summary.c.simulation_id == setups.c.id
+    )
     source = source.outerjoin(simulation_views, simulation_views.c.simulation_id == setups.c.id)
     with repository.SessionLocal() as session:
         row = session.execute(
@@ -368,8 +377,14 @@ def build_simulation(session, simulation_id, *, rotation_groups=None):
     """Build displays from selected results and cheap library sequences only."""
     fields = simulation_store._fields(session, simulation_id)
     setup = session.execute(
-        select(setups.c.data, setups.c.fields, results.c.output)
-        .join(results)
+        select(
+            setups.c.data,
+            setups.c.fields,
+            results.c.output,
+            results.c.run_id,
+            results.c.result_revision,
+        )
+        .select_from(setups.outerjoin(results))
         .where(setups.c.id == simulation_id)
     ).one()
     simulation = Simulation.model_validate(setup.data)
@@ -429,8 +444,8 @@ def build_simulation(session, simulation_id, *, rotation_groups=None):
         }
         response = read_models.saved_response(output["response"], repriced, field_years)
         saved = {
-            "run_id": output.get("run_id") or f"legacy:{simulation_id}",
-            "result_revision": output.get("result_revision", 0),
+            "run_id": setup.run_id,
+            "result_revision": setup.result_revision,
             "response": response,
             "fields_before": output.get("fields_before", []),
             "economics_snapshot": snapshot.model_dump(mode="json"),
