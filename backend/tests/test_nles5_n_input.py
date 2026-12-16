@@ -5,19 +5,21 @@ import unittest
 
 from app.services.nles5.engine import N_func
 
-# Parameter name -> value in use. All are as printed in tabel 12 except
-# beta_f1: tabel 12 prints 0,025499 for (F1+F2)/2, SGAV's Parametre og
-# konstanter sheet has 0,0265 and the NLES5 report's table 3.2 has 0,026499
-# (the same estimate and SE as beta_m1_M), so the sheet's value is kept until
-# SGAV has answered. The G1+G2 row is labelled βm1 in tabel 12 but carries
-# 0,0265, the sheet's B_g1.
+# Parameter name -> value in use. All are as printed in tabel 12 except:
+# beta_udb and beta_f0, which tabel 12 and SGAV's Parametre og konstanter
+# sheet swap relative to the NLES5 report's table 3.2 (0,016314 and 0,038245
+# there); the report's values are used (decided 2026-12-16, asked at SGAV).
+# beta_f1: tabel 12 prints 0,025499 for (F1+F2)/2, the sheet has 0,0265 and
+# the report 0,026499 (the same estimate and SE as beta_m1_M), so the
+# sheet's value is kept until SGAV has answered. The G1+G2 row is labelled
+# βm1 in tabel 12 but carries 0,0265, the sheet's B_g1.
 COEFFICIENTS = {
     "beta_t": 0.456793,
     "beta_CS": 0.04957,
     "beta_CA": 0.157044,
-    "beta_udb": 0.016314,
+    "beta_udb": 0.038245,
     "beta_m1_M": 0.026499,
-    "beta_f0": 0.038245,
+    "beta_f0": 0.016314,
     "beta_f1": 0.0265,
     "beta_g0": 0.014099,
     "beta_g1": 0.0265,
@@ -37,6 +39,12 @@ class NInputCoefficientTests(unittest.TestCase):
             if parameter.default is not inspect.Parameter.empty
         }
         self.assertEqual(defaults, COEFFICIENTS)
+
+    def test_n_fixation_of_the_crop_enters_with_the_report_beta_f0(self) -> None:
+        # F0 × βf0: the report's 0,016314, not tabel 12's 0,038245 (its βudb).
+        n = N_func(**{**ZERO_INPUTS, "F0": 197.0}, WC=1)
+        self.assertAlmostEqual(n, 0.016314 * 197.0, places=9)
+        self.assertNotAlmostEqual(n, 0.038245 * 197.0, places=6)
 
     def test_forfrugt_n_fixation_keeps_the_sheet_beta_f1_pending_sgav(self) -> None:
         # (F1+F2)/2 × βf1: the sheet's 0,0265, not tabel 12's 0,025499.
