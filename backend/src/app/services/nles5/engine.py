@@ -171,24 +171,31 @@ def N_func(NT,
            beta_t=0.456793,
            beta_CS=0.04957,
            beta_CA=0.157044,
-           beta_udb=0.016314,
+           beta_udb=0.038245,
            beta_m1_M=0.026499,
-           beta_f0=0.038245,
+           beta_f0=0.016314,
            beta_f1=0.0265,
            beta_g0=0.014099,
            beta_g1=0.0265,
            theta_2=1.205144):
     """Nitrogen effect Ntheta based on mineral, fixation, organic, and historical N.
 
-    Beta values are those of BEK 1231/2026, bilag 2, tabel 12, except beta_f1:
-    tabel 12 prints 0.025499 for (F1+F2)/2 where SGAV's Parametre og
-    konstanter_pr_11_09_2026.xlsx has 0.0265 and the NLES5 report's table 3.2
-    has 0.026499 (equal to beta_m1_M), so the printed value looks like a typo;
-    the sheet's 0.0265 is kept until SGAV has answered. beta_g1 is the 0.0265
-    that tabel 12 (labelled βm1 there) and the sheet share, a constant of its
-    own rather than beta_m1_M reused for the G-term. Tabel 12 and the sheet
-    also swap beta_udb and beta_f0 relative to the report (0.038245 and
-    0.016314 there); they are followed as printed.
+    Beta values are those of BEK 1231/2026, bilag 2, tabel 12, with two
+    exceptions where the NLES5 report (DCA rapport 163, table 3.2) is followed
+    instead, both asked at SGAV in December 2026:
+
+    - beta_udb and beta_f0 are swapped in tabel 12 and in SGAV's Parametre og
+      konstanter_pr_11_09_2026.xlsx relative to the report (tabel 12: 0.016314
+      and 0.038245). The report's assignment is used: N fixed by the crop
+      leaches less per kg than mineral N, grazing deposits more. MNudb is
+      always 0 in this app, so only beta_f0 has an effect: N-fixing main crops
+      and the FOx bonus leach 2-20 kg N/ha less than with tabel 12's value.
+    - beta_f1 for (F1+F2)/2 is 0.025499 in tabel 12, 0.0265 in the sheet and
+      0.026499 in the report (equal to beta_m1_M); the printed value looks
+      like a typo and the sheet's 0.0265 is kept.
+
+    beta_g1 is the 0.0265 that tabel 12 (labelled βm1 there) and the sheet
+    share, a constant of its own rather than beta_m1_M reused for the G-term.
     """
     N = (
         beta_t * NT

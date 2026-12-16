@@ -16,8 +16,9 @@ Alle henvisninger i dette dokument er til filer i:
 - **Parametre og konstanter** (`Parametre og konstanter_pr_11_09_2026.xlsx`)
   — den autoritative tabel over selve tal-værdierne (λ, η, θ, β, τ, μ, κ, ρ
   m.fl.), som PUMR-specen henviser til som "stamdataordningen 'Konstanter
-  og parameterværdier'". Hvor arket og BEK 1231's bilag 2 tabel 12 er uenige
-  (βf1), beholder motoren arket, til SGAV har svaret (se afsnittet 2026-12-11).
+  og parameterværdier'". Hvor arket og BEK 1231's bilag 2 tabel 12 afviger fra
+  NLES5-rapporten, følger motoren rapporten for βudb/βf0 og arket for βf1, til
+  SGAV har svaret (se afsnittet 2026-12-11).
 - **Afgrødetabel 2027** (`Afgrødetabel2027_07092026_Udkast_3_pr_10_9_2026.xlsx`,
   ark "Afgrødetabel 2027") — kilden til selve kategori-koderne (M/W/MP/WP)
   pr. afgrøde, samt "NUAR ekstrakolonne 1-4"-flagene der styrer
@@ -219,8 +220,16 @@ eller lucerne (950 af bibliotekets 3.578 positioner, median −0,1 kg N/ha).
 Arkets 0,0265 beholdes, til SGAV har svaret (spurgt december 2026);
 `test_nles5_n_input.py` låser koefficienterne. Tabel 12 og arket bytter
 desuden βudb (0,016314) og βf0 (0,038245) om i forhold til rapportens tabel
-3.2 (βudb 0,038245, βf0 0,016314); de følges som trykt, og MNudb er altid 0
-i appen. βg1 for (G1+G2)/2 er tabel 12's 0,0265 (mærket βm1 dér) som i
+3.2 (βudb 0,038245, βf0 0,016314). Det ligner en klar fejl, og motoren
+følger rapporten fra 2026-12-16 (brugerens beslutning, også spurgt hos
+SGAV): kvælstof fikseret af afgrøden udvasker mindre pr. kg end mineralsk N,
+afsætning fra græssende dyr mere. MNudb er altid 0 i appen, så kun βf0 har
+virkning: N-fikserende hovedafgrøder og FOx-tillægget udvasker 2–20 kg N/ha
+mindre end med tabel 12's tal (662 af bibliotekets 3.578 positioner i 267
+sædskifter; median −2,3 kg N/ha på JB1 og −1,0 på JB6, størst for
+hestebønner). Indtil SGAV retter sin beregning, viser appen derfor lavere
+udvaskning end SGAV for marker med ærter, hestebønner, kløvergræs eller
+lucerne. βg1 for (G1+G2)/2 er tabel 12's 0,0265 (mærket βm1 dér) som i
 arket.
 
 Endnu ikke indarbejdet fra den endelige bekendtgørelse: § 28, stk. 2 (faktor

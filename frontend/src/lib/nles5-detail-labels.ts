@@ -60,15 +60,16 @@ export const WP_P: Record<number, number> = {
 export const WP_FALLBACK = 7.2595
 
 // Coefficients (beta values) for the N-theta formula and the theta2 correction;
-// mirrors engine.py's N_func (BEK 1231/2026, bilag 2, tabel 12, except bf1, where
-// SGAV's sheet's 0.0265 is kept until SGAV has answered on tabel 12's 0.025499).
+// mirrors engine.py's N_func: BEK 1231/2026, bilag 2, tabel 12, except budb and
+// bf0, which follow the NLES5 report (tabel 12 swaps them), and bf1, where SGAV's
+// sheet's 0.0265 is kept until SGAV has answered on tabel 12's 0.025499.
 export const NTHETA_COEFFICIENTS = {
   bt: 0.456793,
   bCS: 0.04957,
   bCA: 0.157044,
-  budb: 0.016314,
+  budb: 0.038245,
   bm1M: 0.026499,
-  bf0: 0.038245,
+  bf0: 0.016314,
   bf1: 0.0265,
   bg0: 0.014099,
   bg1: 0.0265,
