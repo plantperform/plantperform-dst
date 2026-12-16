@@ -16,7 +16,8 @@ Alle henvisninger i dette dokument er til filer i:
 - **Parametre og konstanter** (`Parametre og konstanter_pr_11_09_2026.xlsx`)
   — den autoritative tabel over selve tal-værdierne (λ, η, θ, β, τ, μ, κ, ρ
   m.fl.), som PUMR-specen henviser til som "stamdataordningen 'Konstanter
-  og parameterværdier'".
+  og parameterværdier'". Hvor arket og BEK 1231's bilag 2 tabel 12 er uenige
+  (βf1), beholder motoren arket, til SGAV har svaret (se afsnittet 2026-12-11).
 - **Afgrødetabel 2027** (`Afgrødetabel2027_07092026_Udkast_3_pr_10_9_2026.xlsx`,
   ark "Afgrødetabel 2027") — kilden til selve kategori-koderne (M/W/MP/WP)
   pr. afgrøde, samt "NUAR ekstrakolonne 1-4"-flagene der styrer
@@ -208,11 +209,24 @@ Det betyder for reglerne ovenfor:
   bilag 6; masterarket beholder Ja og M11 efter aftale med Anders (ingen
   koder slettes).
 
-Endnu ikke indarbejdet fra den endelige bekendtgørelse: tabel 12's βf1 =
-0,025499 mod motorens 0,0265, § 28, stk. 2 (faktor 0,3) og
-basisudvaskningsgrænsen. WP9/WP10 fra tabel 9 og efterafgrødens effekt efter
-høstdato (§§ 43-44) er indarbejdet 2026-12-16 (se opdateringen under WP og
-afsnittet om EEA under W).
+Tabel 12's β-koefficienter (gennemgået 2026-12-16): motoren bruger tabel
+12's tal, bortset fra βf1 for N-fikseringen fra forfrugt og forforfrugt,
+(F1+F2)/2. Tabel 12 har 0,025499 (høring og endelig), SGAV's ark «Parametre
+og konstanter» 0,0265 og NLES5-rapportens tabel 3.2 0,026499 (samme estimat
+og SE som βm1), så bekendtgørelsens tal ligner en tastefejl, der giver
+0,05–0,55 kg N/ha lavere udvaskning efter ærter, hestebønner, kløvergræs
+eller lucerne (950 af bibliotekets 3.578 positioner, median −0,1 kg N/ha).
+Arkets 0,0265 beholdes, til SGAV har svaret (spurgt december 2026);
+`test_nles5_n_input.py` låser koefficienterne. Tabel 12 og arket bytter
+desuden βudb (0,016314) og βf0 (0,038245) om i forhold til rapportens tabel
+3.2 (βudb 0,038245, βf0 0,016314); de følges som trykt, og MNudb er altid 0
+i appen. βg1 for (G1+G2)/2 er tabel 12's 0,0265 (mærket βm1 dér) som i
+arket.
+
+Endnu ikke indarbejdet fra den endelige bekendtgørelse: § 28, stk. 2 (faktor
+0,3), basisudvaskningsgrænsen og SGAV's svar om βf1. WP9/WP10 fra tabel 9 og efterafgrødens
+effekt efter høstdato (§§ 43-44) er indarbejdet 2026-12-16 (se opdateringen
+under WP og afsnittet om EEA under W).
 
 ## MP — Forfrugt-effekt (ηmp)
 

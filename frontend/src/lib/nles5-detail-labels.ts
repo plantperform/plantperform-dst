@@ -59,7 +59,9 @@ export const WP_P: Record<number, number> = {
 // (matches engine.py's WP_FALLBACK, the fixed 2027 "WP" constant).
 export const WP_FALLBACK = 7.2595
 
-// Coefficients (beta values) for the N-theta formula and the theta2 correction.
+// Coefficients (beta values) for the N-theta formula and the theta2 correction;
+// mirrors engine.py's N_func (BEK 1231/2026, bilag 2, tabel 12, except bf1, where
+// SGAV's sheet's 0.0265 is kept until SGAV has answered on tabel 12's 0.025499).
 export const NTHETA_COEFFICIENTS = {
   bt: 0.456793,
   bCS: 0.04957,
