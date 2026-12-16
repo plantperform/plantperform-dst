@@ -180,9 +180,15 @@ def N_func(NT,
            theta_2=1.205144):
     """Nitrogen effect Ntheta based on mineral, fixation, organic, and historical N.
 
-    Beta values are from Bilag 2, table 9, cross-checked against
-    Parametre og konstanter_pr_11_09_2026.xlsx (B_f1, B_g1 - two distinct
-    constants, not the same value as beta_m1_M reused for the G-term).
+    Beta values are those of BEK 1231/2026, bilag 2, tabel 12, except beta_f1:
+    tabel 12 prints 0.025499 for (F1+F2)/2 where SGAV's Parametre og
+    konstanter_pr_11_09_2026.xlsx has 0.0265 and the NLES5 report's table 3.2
+    has 0.026499 (equal to beta_m1_M), so the printed value looks like a typo;
+    the sheet's 0.0265 is kept until SGAV has answered. beta_g1 is the 0.0265
+    that tabel 12 (labelled βm1 there) and the sheet share, a constant of its
+    own rather than beta_m1_M reused for the G-term. Tabel 12 and the sheet
+    also swap beta_udb and beta_f0 relative to the report (0.038245 and
+    0.016314 there); they are followed as printed.
     """
     N = (
         beta_t * NT
