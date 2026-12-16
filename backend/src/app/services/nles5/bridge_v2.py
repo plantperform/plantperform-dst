@@ -10,11 +10,12 @@ The W calculation is ported from c:\\plantperform-nles\\streamlit_app.py
 hence on the NEXT position's afgrøde rather than only the current afgrøde. MP
 for a position is the PREVIOUS position's own MP field (the forfrugt's
 category). WP is the winter cover between the forfrugt and the current
-afgrøde: the forfrugt's sekundær afgrøde, an autumn-sown current afgrøde, an
-overwintering forfrugt, or else bare soil (see _resolve_wp).
+afgrøde: vintersæd after græs or frøgræs (WP9), the forfrugt's sekundær
+afgrøde, an autumn-sown current afgrøde, a vårsået afgrøde after ploughed græs
+(WP10), an overwintering forfrugt, or else bare soil (see _resolve_wp).
 
-M, W and MP all shift around a langvarig afgrøde (græs, kløvergræs, frøgræs or
-brak - see _LANGVARIG_FORFRUGT_KODER), but in three different years:
+M, W, MP and WP all shift around a langvarig afgrøde (græs, kløvergræs, frøgræs
+or brak - see _LANGVARIG_FORFRUGT_KODER), but in three different years:
 - M shifts the year AFTER it, when the forfrugt was langvarig: the afgrøde gets
   an afgrøde-specific category (M10/M11/M12, see _FORFRUGT_M_OVERRIDE and
   _resolve_m).
@@ -25,6 +26,10 @@ brak - see _LANGVARIG_FORFRUGT_KODER), but in three different years:
 - MP shifts two years after it, when the FORFORFRUGT was langvarig: the fixed
   MP4, but only for the 161 forfrugt-afgrøder in _MP4_BERETTIGET_KODER (see
   _resolve_mp).
+- WP shifts the year AFTER it like M, but with Bilag 2, tabel 9's own lists:
+  vintersæd after græs or frøgræs (not brak) is WP9, and a vårsået afgrøde
+  after one of the græs codes in tabel 9's WP10 column is WP10 (see
+  _resolve_wp).
 Source: Afgrøde beslutningstræ_pr_11_06_27.xlsx, ark M/W/MP, and PUMR 2027
 kravspec, Tabel A, felt A59-A61 (docs/nles5-kategorier.md).
 
@@ -176,6 +181,7 @@ _UDL_WP_MAPPING: dict[int, int | None] = {
     # _UDL_W_MAPPING above). BEK 1231 af 03/12/2026, bilag 2, tabel 9 lists
     # 921 under WP5 (Frøgræs og brak) although tabel 8 defines WP2 as bar jord;
     # the table is followed (decided 2026-12-11) and the master sheet agrees.
+    # Before vintersæd after græs or frøgræs, WP9 wins (see _resolve_wp).
     921: 5,
     0: None,    # Explicitly no udlæg
 }
@@ -365,31 +371,87 @@ _MAJS_KARTOFFEL_KODER: frozenset[int] = frozenset({
 # WP1-10, so engine.py's C_func applies its fixed WP_FALLBACK value.
 _WP_UKENDT = 11
 
+# Bilag 2, tabel 9's two columns for a ploughed græs (BEK 1231 af 03/12/2026).
+# Column 4, WP9 "Vintersæd efter ompløjning af græs eller frøgræs", stands on
+# the 25 vintersæd rows: the hovedafgrøder that get WP9 when the forfrugt was
+# græs or frøgræs. Column 5, WP10 "Græs ompløjet forud for en vårsået
+# afgrøde", stands on 50 græs rows: the forfrugter that give WP10 before a
+# vårsået hovedafgrøde. Those rows are _LANGVARIG_FORFRUGT_KODER without
+# frøgræs and brak (310, 345) plus 270 and 299, so tabel 9 separates græs,
+# frøgræs and brak where tabel 4, 6 and 11 join them. The table does not list
+# which forfrugter are "græs eller frøgræs" for WP9: the græs rows plus SGAV's
+# frøgræs codes are used until SGAV answers (asked 2026-12-16).
+_WP9_VINTERSAED_KODER: frozenset[int] = frozenset({
+    9, 10, 11, 13, 14, 15, 16, 17, 35, 57, 70, 71, 72,
+    220, 221, 222, 223, 224, 235, 706, 707, 708, 709, 710, 711,
+})
+_WP10_GRAES_KODER: frozenset[int] = frozenset({
+    170, 171, 172, 173, 174, 236, 237, 247, 250, 251, 252, 254, 255, 256, 257,
+    259, 260, 261, 262, 263, 264, 266, 267, 268, 270, 271, 272, 273, 274, 276,
+    277, 278, 279, 284, 285, 286, 299, 305, 306, 312, 316, 326, 327, 328, 361,
+    362, 363, 596, 597, 598,
+})
+_FROEGRAES_KODER: frozenset[int] = frozenset({*range(101, 119), 126})
+_WP9_FORFRUGT_KODER: frozenset[int] = _WP10_GRAES_KODER | _FROEGRAES_KODER
+
+# M categories of græs (M4), frøgræs (M5) and brak (M6): a hovedafgrøde in one
+# of them continues the sward rather than being sown into ploughed græs.
+_GRAES_FROEGRAES_BRAK_M: frozenset[int] = frozenset({4, 5, 6})
+
 
 def _wp_category(params: dict) -> int | None:
     wp = params.get("WP")
     return wp if wp in _WP_CATEGORIES else None
 
 
+def _er_vaarsaaet(afgrode_kode: int, params: dict) -> bool:
+    """Whether a hovedafgrøde is "en vårsået afgrøde" (Bilag 2, tabel 9, column 5).
+
+    Decided 2026-12-16: every hovedafgrøde that is neither græs, frøgræs or
+    brak (_GRAES_FROEGRAES_BRAK_M, the brak flag, _FROEGRAES_KODER) nor a
+    permanent afgrøde. Autumn-sown afgrøder never reach this test (see
+    _resolve_wp). The afgrøde table's saamaaned confirms the split: 115 of the
+    119 vårsåede codes have månederne 2-7; 120 Kløverfrø, 127 Lucernefrø and
+    162 Blanding af industriafgrøder (month 0) and 180 Gul sennep (month 9,
+    from its use as efterafgrøde) are vårsåede by their M.
+    """
+    return not (
+        params.get("M") in _GRAES_FROEGRAES_BRAK_M
+        or params.get("brak")
+        or params.get("permanent")
+        or afgrode_kode in _FROEGRAES_KODER
+    )
+
+
 def _resolve_wp(
+    afgrode_kode: int,
+    this_params: dict,
     prev_afgrode_kode: int | None,
     prev_params: dict,
-    this_params: dict,
     prev_udlaeg_kode: int | None,
 ) -> int:
     """Resolve WP as the winter cover between the previous and current afgrøde.
 
     In order (docs/nles5-kategorier.md):
-    1. The forfrugt's sekundær afgrøde (prev_udlaeg_kode) stood in the WP
+    1. Vintersæd (tabel 9's WP9 column) after græs or frøgræs: WP9, whatever
+       the forfrugt's sekundær afgrøde says. The vintersæd is the cover the
+       landmand would report, as W7 beats W8 in _resolve_w.
+    2. The forfrugt's sekundær afgrøde (prev_udlaeg_kode) stood in the WP
        window: its own WP from the afgrøde table, or _UDL_WP_MAPPING for the
-       udlægskoder the table has no WP category for.
-    2. The current afgrøde is autumn-sown (WP1/WP8) and occupies the window.
+       udlægskoder the table has no WP category for. A reported 9xx code wins
+       as in SGAV's scheme (decided 2026-12-16), so græs with 921 Bar jord
+       before a vårsået afgrøde is WP5 and græs with an efterafgrøde WP4.
+    3. The current afgrøde is autumn-sown (WP1/WP8) and occupies the window.
        Without a WP category in the table, its M (M1/M9) decides instead; a
        spring-sown M overrules a WP1/WP8 in the table.
-    3. The forfrugt stood through the winter (WP3/WP5/WP6): its own WP.
-    4. Otherwise the soil was bare: WP7 after a WP7 forfrugt (majs, kartofler,
+    4. A græs of tabel 9's WP10 column before a vårsået afgrøde was ploughed
+       for it: WP10 (_er_vaarsaaet).
+    5. The forfrugt stood through the winter (WP3/WP5/WP6): its own WP.
+    6. Otherwise the soil was bare: WP7 after a WP7 forfrugt (majs, kartofler,
        planteskole, blomsterløg) or after majs/kartofler, else WP2.
     """
+    if afgrode_kode in _WP9_VINTERSAED_KODER and prev_afgrode_kode in _WP9_FORFRUGT_KODER:
+        return 9
     if prev_udlaeg_kode is not None:
         udlaeg_wp = _wp_category(afgroede_normer.lookup_crop_params(prev_udlaeg_kode))
         if udlaeg_wp is None:
@@ -404,6 +466,8 @@ def _resolve_wp(
         return this_wp
     if prev_afgrode_kode is None:
         return _WP_UKENDT
+    if prev_afgrode_kode in _WP10_GRAES_KODER and _er_vaarsaaet(afgrode_kode, this_params):
+        return 10
     prev_wp = _wp_category(prev_params)
     if prev_wp in _OVERWINTERING_WP:
         return prev_wp
@@ -446,7 +510,7 @@ def evaluate_leaching_position(
     m = _resolve_m(afgrode_kode, this_params, prev_afgrode_kode)
     wc = this_params.get("WC") or 1
     mp = _resolve_mp(prev_params, prev_afgrode_kode, prev_prev_afgrode_kode)
-    wp = _resolve_wp(prev_afgrode_kode, prev_params, this_params, prev_udlaeg_kode)
+    wp = _resolve_wp(afgrode_kode, this_params, prev_afgrode_kode, prev_params, prev_udlaeg_kode)
     w = _resolve_w(afgrode_kode, this_params, next_afgrode_kode, next_params, udlaeg_kode)
 
     # §24(7-9): N-fixing efterafgrøde (kvælstoffikserende renbestand/udlæg)
