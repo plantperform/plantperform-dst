@@ -100,8 +100,30 @@ den separate faktor `(1 − EEA·Fdato − EMA − ETS)` i Bilag 2, ligning 1-2.
 
 921 kan vælges efter græs i tabel 8 for alle driftsformer (aftalt med Anders).
 
-Effekten for udlæg i majs er 10 % (§ 44, stk. 2) og ikke 0,15 fra
-"Parametre og konstanter".
+Efterafgrødens effekt (EEA) følger §§ 43-44 i den endelige bekendtgørelse
+(indarbejdet 2026-12-16, beslutninger brugeren; `_efterafgroede_effekt` i
+`bridge_v2.py`):
+
+- **Udlæg i majs** (de seks Fmajs-koder 5, 19, 216, 218, 423, 425 med en
+  efterafgrøde): 28 % ved høst til og med 15/9, 19 % ved høst 16.-29/9,
+  10 % ved høst 30/9-12/10 og 0 % derefter (§ 43, stk. 3), uafhængigt af
+  efterafgrødedatoen og dagsbasis. Høstdatoen er en ny scenarieindstilling
+  «Høstdato for majs» (`majs_hoestdato`, standard 16.-29. september, typisk
+  for majshelsæd), der gælder alle år med majs og efterafgrøde og kun kan
+  redigeres, når et valgt sædskifte har majs. Før: fast 10 % ganget med
+  efterafgrødedatoens faktor. 0,15 fra «Parametre og konstanter» bruges
+  stadig ikke. Historikken 2024-2026 regner med standardintervallet, som den
+  regner med standard-efterafgrødedatoen.
+- **Efterafgrøde sået som udlæg** (953, 954, 970): efterafgrødedatoen læses
+  som hovedafgrødens høstdato med trappesatserne 45/42/40/33 % (§ 43,
+  stk. 2) og aldrig med bilag 8's dagskurve (§ 44, stk. 2), heller ikke når
+  dagsbasis er slået til i scenariet.
+- **968 og renbestand 950-952**: etableringsdato med trappesats eller, med
+  præcisionsteknologi, dagskurven som hidtil.
+
+I sædskiftebiblioteket har 148 majspositioner en efterafgrøde (968, 143 på
+216 og 5 på 5); deres effekt går fra 10 % til 19 % med standardintervallet.
+I registret 2026 har 4.773 majsmarker (36.857 ha) en indberettet 968.
 
 Frøgræs, der fortsætter efter høst (9680), regnes ikke som
 NUAR-efterafgrøde. Det er en almindelig NLES5-afgrøde uden EEA, uden egen W
@@ -186,10 +208,11 @@ Det betyder for reglerne ovenfor:
   bilag 6; masterarket beholder Ja og M11 efter aftale med Anders (ingen
   koder slettes).
 
-Endnu ikke indarbejdet fra den endelige bekendtgørelse: udlæg i majs 28/19/10 %
-efter høstdato (§ 43, stk. 3), tabel 12's βf1 = 0,025499 mod motorens 0,0265
-og basisudvaskningsgrænsen. WP9/WP10 fra tabel 9 er indarbejdet 2026-12-16
-(se opdateringen under WP).
+Endnu ikke indarbejdet fra den endelige bekendtgørelse: tabel 12's βf1 =
+0,025499 mod motorens 0,0265, § 28, stk. 2 (faktor 0,3) og
+basisudvaskningsgrænsen. WP9/WP10 fra tabel 9 og efterafgrødens effekt efter
+høstdato (§§ 43-44) er indarbejdet 2026-12-16 (se opdateringen under WP og
+afsnittet om EEA under W).
 
 ## MP — Forfrugt-effekt (ηmp)
 
