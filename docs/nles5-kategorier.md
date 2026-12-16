@@ -187,8 +187,9 @@ Det betyder for reglerne ovenfor:
   koder slettes).
 
 Endnu ikke indarbejdet fra den endelige bekendtgørelse: udlæg i majs 28/19/10 %
-efter høstdato (§ 43, stk. 3), WP9/WP10 for afgrøder efter græs (tabel 9),
-tabel 12's βf1 = 0,025499 mod motorens 0,0265 og basisudvaskningsgrænsen.
+efter høstdato (§ 43, stk. 3), tabel 12's βf1 = 0,025499 mod motorens 0,0265
+og basisudvaskningsgrænsen. WP9/WP10 fra tabel 9 er indarbejdet 2026-12-16
+(se opdateringen under WP).
 
 ## MP — Forfrugt-effekt (ηmp)
 
@@ -337,24 +338,75 @@ Tabel 10 dækker 260 koder, og `nuar_wp` er udfyldt fra den: 129 koder
 for tabellen beholder WP11 og dermed 7,2595. WP9/WP10 findes ikke i
 bekendtgørelsens tabel 9.
 
+### Opdatering 2026-12-16 — WP9/WP10 fra tabel 9's nye kolonner
+
+Den endelige bekendtgørelse (BEK 1231 af 3/12-2026) giver tabel 9 to nye
+kolonner og tabel 8 to nye kategorier: WP9 «Vintersæd efter ompløjning af
+græs eller frøgræs» (7,396) og WP10 «Græs ompløjet forud for en vårsået
+afgrøde» (10,975). Kolonne 4, «når forfrugten er græs eller frøgræs, og
+hovedafgrøden er en vintersæd», står med WP9 på de 25 vintersædsrækker
+(9-17, 35, 57, 70-72, 220-224, 235, 706-711). Kolonne 5, «når forfrugten er
+græs, og hovedafgrøden er en vårsået afgrøde», står med WP10 på 50
+græsrækker: de 43 WP3-græskoder (inkl. 270 og 299), udtagning 312, 316,
+326-328 (WP5) og 271/361 (WP2). De 50 koder er SGAV's 69-kodeliste (M12/
+MP4/W7) uden frøgræs (101-118, 126) og brak (310, 345), plus 270 og 299 -
+tabel 9 skelner altså mellem græs, frøgræs og brak, hvor tabel 4, 6 og 11
+slår dem sammen. Beslutninger (brugeren, 2026-12-16):
+
+1. **WP9's forfrugter** er de 50 græskoder plus frøgræs 101-118 og 126;
+   brak udløser ikke WP9 (brak → vintersæd bliver WP1). Foreløbigt: SGAV er
+   spurgt, hvilke koder der udløser kolonnerne i tabel 4, 6, 9 og 11.
+2. **«Vårsået afgrøde»** er enhver hovedafgrøde, der hverken er
+   efterårssået (WP9-listen og vinterraps), græs/frøgræs/brak (M4-M6,
+   brak-flaget, frøgræslisten) eller permanent (`er_permanent_afgroede`):
+   119 koder. Arkets «Normal såmåned» (`afgroede.saamaaned`) bekræfter 115
+   af dem; 120 Kløverfrø, 127 Lucernefrø og 162 (måned 0) og 180 Gul sennep
+   (måned 9) er vårsåede efter deres M. Græs → græs/brak/frøgræs/permanent
+   kultur bliver WP3, græs → vinterraps WP8.
+3. **En sekundær 9xx-kode på forfrugten vinder** som i SGAV's skema, hvor
+   det indberettede vinterplantedække slås op i tabel 9: græs + 921 Bar jord
+   → vårsæd er WP5, græs + efterafgrøde er WP4. Undtagelsen er vintersæd
+   efter græs/frøgræs, hvor den såede afgrøde er det dække, landmanden ville
+   indberette: græs + 921 → vinterhvede er WP9 (før WP5), som W7 vinder over
+   W8 i W-reglen. Biblioteket har ingen sekundær afgrøde på græs, og 921
+   bruges kun på korn, raps og lupin før en vårafgrøde, så valget rammer kun
+   brugernes egne sædskifter.
+4. **Listerne bor i koden** (`_WP9_VINTERSAED_KODER`, `_WP10_GRAES_KODER`,
+   `_FROEGRAES_KODER` i `bridge_v2.py`) og spejles af to
+   dokumentationskolonner i masterarket (`nuar_wp_undtagelse_vintersaed`,
+   `nuar_wp_undtagelse_graes`, ikke indlæst), som en test holder op mod
+   listerne.
+
+Virkning (kg N/ha, 120 kg N, JB1 / JB6): græs → vinterhvede 41,1 / 19,8 →
+59,3 / 29,4 (WP1 → WP9); frøgræs → vinterhvede 46,2 / 22,5 → 65,1 / 32,5;
+græs → vårbyg 64,6 / 36,6 → 65,6 / 37,2 (WP3 → WP10); græs → majshelsæd
+147,4 / 101,7 → 148,8 / 102,6. I sædskiftebiblioteket flytter 12 græs- og
+120 frøgræspositioner før vintersæd til WP9 og 185 græspositioner før en
+vårafgrøde til WP10.
+
 ### Hvordan vælger koden WP i dag (uafhængigt af kilderne ovenfor)
 
 Dette er ikke hentet fra en kilde, men en beskrivelse af den faktiske kode,
 som en del af den efterfølgende kode-gennemgang — kun for WP, efter aftale.
 
-Aftalt med brugeren 2026-10-02. `bridge_v2.py`s `_resolve_wp` går
-igennem fire trin og bruger det første, der giver en kategori:
+Aftalt med brugeren 2026-10-02, udvidet med WP9/WP10 2026-12-16.
+`bridge_v2.py`s `_resolve_wp` går igennem seks trin og bruger det første,
+der giver en kategori:
 
-1. **Sekundær afgrøde året før** (`prev_udlaeg_kode`) → dens WP fra
+1. **Vintersæd efter græs eller frøgræs**: hovedafgrøden står i tabel 9's
+   WP9-kolonne (`_WP9_VINTERSAED_KODER`), og forfrugten er en af de 50
+   græskoder eller frøgræs (`_WP9_FORFRUGT_KODER`) → WP9, uanset forfrugtens
+   sekundære afgrøde.
+2. **Sekundær afgrøde året før** (`prev_udlaeg_kode`) → dens WP fra
    afgrødetabellen. Har tabellen ingen WP1-10 for koden (lookupens egne
    markører som 2000, og 960-966 der står på WP11), bruges
    `_UDL_WP_MAPPING`. Mellemafgrøde (9682/9684) og tidlig såning (9683) er
    virkemidler og ikke vinterplantedække. De giver ingen WP og går videre,
-   så den efterårssåede afgrøde efter dem afgør WP (trin 2), ligesom den
+   så den efterårssåede afgrøde efter dem afgør WP (trin 3), ligesom den
    afgør W (aftalt med Anders 2026-10-09; § 55, stk. 1, nr. 2, og PUMR's
    beslutningstræ: "Mellemafgrøder = W1"). Det flytter 146 positioner i
    sædskiftebiblioteket fra WP4 til WP1 og 4 fra WP4 til WP8 (vinterraps).
-2. **Beregningsårets hovedafgrøde er sået om efteråret** (WP1 eller WP8 i
+3. **Beregningsårets hovedafgrøde er sået om efteråret** (WP1 eller WP8 i
    tabellen) → WP1 hhv. WP8. Tabellens WP1/WP8 beskriver en afgrøde, der
    selv står i vinteren før sit eget høstår, ikke vinteren efter. Har
    afgrøden ingen WP-kategori i tabellen, afgør dens M i stedet: M1 → WP1,
@@ -362,22 +414,24 @@ igennem fire trin og bruger det første, der giver en kategori:
    35, 180 Gul sennep og 182, alle M13), fordi de kan indberettes som
    vinterplantedække; et M uden for M1/M9 tilsidesætter derfor tabellens
    WP1/WP8.
-3. **Hovedafgrøden året før står hen over vinteren** (WP3, WP5 eller WP6
+4. **Græs pløjet før en vårsået afgrøde**: forfrugten står i tabel 9's
+   WP10-kolonne (`_WP10_GRAES_KODER`), og hovedafgrøden er vårsået
+   (`_er_vaarsaaet`: hverken M4-M6, brak, frøgræs eller permanent) → WP10.
+5. **Hovedafgrøden året før står hen over vinteren** (WP3, WP5 eller WP6
    i tabellen) → dens WP.
-4. **Ellers har jorden været bar**: forfrugten har WP7 i tabellen (majs,
+6. **Ellers har jorden været bar**: forfrugten har WP7 i tabellen (majs,
    kartofler, planteskolekulturer, blomsterløg) eller er majs/kartofler →
    WP7, alt andet → WP2.
 
 Kendes forfrugten slet ikke, gives WP11, og `engine.py`s `C_func` bruger
 den faste værdi 7,2595 (`WP_FALLBACK`), som den gør for enhver WP uden for
-WP1-10. WP9/WP10 (græs pløjet forår/efterår) bruges ikke, da
-pløjetidspunktet ikke kendes; græs som forfrugt giver WP3 via trin 3.
+WP1-10.
 
 ## Udlægskode — sekundær afgrøde og pseudo-koder (2026-09-28)
 
 `udlaeg_kode` (sekundær afgrøde på samme position som hovedafgrøden,
 `RotationYear.udlaeg_kode`) bruges af både `_resolve_w` (W trin, denne
-positions egen udlæg) og `_resolve_wp` (WP trin 1, forrige positions
+positions egen udlæg) og `_resolve_wp` (WP trin 2, forrige positions
 udlæg). Feltet indeholder i dag en blanding af **rigtige** Afgrødetabel-
 koder og **6 syntetiske virkemiddel-markører**, portet fra det gamle
 `streamlit_app.py`, som ikke findes i Afgrødetabellen:
