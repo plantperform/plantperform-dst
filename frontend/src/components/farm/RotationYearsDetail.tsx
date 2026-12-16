@@ -34,6 +34,7 @@ import {
   WP_FALLBACK,
   WP_LABELS,
   WP_P,
+  maizeHarvestLabel,
 } from '@/lib/nles5-detail-labels'
 import {
   CATCH_CROP,
@@ -943,7 +944,9 @@ const LeachingDetailSection = ({
           rows={[
             {
               label: 'Efterafgrøde',
-              detail: `EEA=${fmt(num(detail.EEA), 2)} · Fdato=${fmt(num(detail.Fdato_factor), 3)}`,
+              detail: detail.majs_hoestdato
+                ? `EEA=${fmt(num(detail.EEA), 2)} · høstdato for majs: ${maizeHarvestLabel(String(detail.majs_hoestdato))}`
+                : `EEA=${fmt(num(detail.EEA), 2)} · Fdato=${fmt(num(detail.Fdato_factor), 3)}`,
               value: fmt(eeaRed, 4),
             },
             ...(wState?.cover === INTERMEDIATE_OR_EARLY_SOWING

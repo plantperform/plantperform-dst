@@ -277,6 +277,7 @@ export type Simulation = {
   fertiliser: FertiliserSettings
   catchCropSowingDate: string
   catchCropDailyBasis: boolean
+  maizeHarvestDate: string
   precisionFarming: boolean
   earlySowing: boolean
   intermediateCrop: boolean
@@ -337,6 +338,7 @@ export type CreateSimulationInput = {
   fertiliser?: FertiliserSettings
   catchCropSowingDate?: string
   catchCropDailyBasis?: boolean
+  maizeHarvestDate?: string
   precisionFarming?: boolean
   earlySowing?: boolean
   intermediateCrop?: boolean

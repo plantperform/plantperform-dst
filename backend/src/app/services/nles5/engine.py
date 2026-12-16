@@ -266,6 +266,15 @@ FDATO_STEP_RATES = [
 ]
 
 
+def _maaned_dag(value):
+    """Return (month, day) of a "d/m" date string, or None when it is not one."""
+    try:
+        day, month = str(value).strip().replace(' ', '').split('/')
+        return int(month), int(day)
+    except (TypeError, ValueError):
+        return None
+
+
 def fdato_step_factor(value):
     """Return the standard §37 EEA effect as a share of the full 45% rate.
 
@@ -273,23 +282,46 @@ def fdato_step_factor(value):
     precision technology (§38). With precision technology, the daily Bilag 8
     curve in `Fdato_factor` is used instead.
     """
-    if isinstance(value, str):
-        normalized = value.strip().replace(' ', '')
-        try:
-            day, month = normalized.split('/')
-            day, month = int(day), int(month)
-        except Exception:
-            return 1.0
-    else:
+    if not isinstance(value, str):
         try:
             return float(value)
         except (TypeError, ValueError):
             return 1.0
-
-    md = (month, day)
+    md = _maaned_dag(value)
+    if md is None:
+        return 1.0
     for (m_max, d_max), pct in FDATO_STEP_RATES:
         if md <= (m_max, d_max):
             return pct / 45.0
+    return 0.0
+
+
+# § 43, stk. 3 (BEK 1231/2026): an efterafgrøde sown as udlæg in majs takes its
+# effect from the harvest date of the majs, not from its own establishment
+# date, and has none when the majs is harvested after 12 October. The rates
+# are the effect itself, not a share of the 45 % rate, and neither the
+# efterafgrøde date nor the Bilag 8 daily curve plays a part (§ 44, stk. 2).
+MAJS_HOESTDATO_RATES = [
+    ((9, 15), 28),
+    ((9, 29), 19),
+    ((10, 12), 10),
+]
+# The interval a scenario starts with, typical for majshelsæd.
+MAJS_HOESTDATO_DEFAULT = "29/9"
+
+
+def majs_hoestdato_effekt(value):
+    """Return the EEA effect of an efterafgrøde sown as udlæg in majs harvested on `value`.
+
+    `value` is a "d/m" date. An unreadable one falls back to the default
+    interval, as fdato_step_factor falls back to the full rate.
+    """
+    md = _maaned_dag(value)
+    if md is None:
+        md = _maaned_dag(MAJS_HOESTDATO_DEFAULT)
+    for (m_max, d_max), pct in MAJS_HOESTDATO_RATES:
+        if md <= (m_max, d_max):
+            return pct / 100.0
     return 0.0
 
 

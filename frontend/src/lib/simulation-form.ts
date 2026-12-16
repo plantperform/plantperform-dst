@@ -17,9 +17,11 @@ import type {
   RotationOption,
   Simulation,
 } from '@/api/types'
+import { classifyCrop } from '@/lib/crop-groups'
 import { STANDARD_PROFILE_ID } from '@/lib/economics-profiles'
 import { formatFieldCount, formatNumber } from '@/lib/field-domain'
 import {
+  DEFAULT_MAIZE_HARVEST_DATE,
   NTHETA_COEFFICIENTS,
   SOWING_DATE_INTERVALS,
 } from '@/lib/nles5-detail-labels'
@@ -108,6 +110,7 @@ export type SimulationFormValues = {
   catchCropDailyBasis: boolean
   catchCropSowingInterval: string
   catchCropSowingDate: string
+  maizeHarvestDate: string
   precisionFarming: boolean
   earlySowing: boolean
   intermediateCrop: boolean
@@ -135,6 +138,7 @@ export const DEFAULT_SIMULATION_FORM_VALUES: SimulationFormValues = {
   catchCropDailyBasis: false,
   catchCropSowingInterval: SOWING_DATE_INTERVALS[0].date,
   catchCropSowingDate: '20/8',
+  maizeHarvestDate: DEFAULT_MAIZE_HARVEST_DATE,
   precisionFarming: false,
   earlySowing: true,
   intermediateCrop: true,
@@ -450,6 +454,7 @@ export const SIMULATION_FORM_STEPS = [
       catchCropDailyBasis: z.boolean(),
       catchCropSowingInterval: z.string().min(1),
       catchCropSowingDate: z.string().min(1),
+      maizeHarvestDate: z.string().min(1),
       precisionFarming: z.boolean(),
       earlySowing: z.boolean(),
       intermediateCrop: z.boolean(),
@@ -1056,6 +1061,15 @@ export const autumnAllocationLabel = (
         )
         .join(' · ')
 
+// The maize harvest date only matters when a chosen rotation grows maize.
+export const rotationsIncludeMaize = (
+  categories: RotationCategoryOption[],
+  rotationVariants: string[],
+): boolean =>
+  selectedRotations(categories, rotationVariants)
+    .flatMap(rotationCrops)
+    .some((crop) => classifyCrop(0, crop) === 'maize')
+
 export const catchCropSowingDateOf = (values: SimulationFormValues): string =>
   values.catchCropDailyBasis
     ? values.catchCropSowingDate
@@ -1108,6 +1122,7 @@ export const toCreateSimulationInput = (
     },
     catchCropSowingDate: catchCropSowingDateOf(values),
     catchCropDailyBasis: values.catchCropDailyBasis,
+    maizeHarvestDate: values.maizeHarvestDate,
     precisionFarming: values.precisionFarming,
     earlySowing: values.earlySowing,
     intermediateCrop: values.intermediateCrop,
@@ -1198,6 +1213,7 @@ export const simulationToFormValues = (
     catchCropSowingDate: catchCropDailyBasis
       ? catchCropSowingDate
       : DEFAULT_SIMULATION_FORM_VALUES.catchCropSowingDate,
+    maizeHarvestDate: simulation.maizeHarvestDate,
     precisionFarming: simulation.precisionFarming,
     earlySowing: simulation.earlySowing,
     intermediateCrop: simulation.intermediateCrop,

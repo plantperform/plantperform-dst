@@ -27,7 +27,11 @@ import { cropLabelByCode, cropLabelByName } from '@/lib/crop-label'
 import { effectiveRules, formatAreaLimit } from '@/lib/field-crop-rules'
 import { libraryRotationNumber } from '@/lib/rotation-overview'
 import { OPTIMIZATION_KIND_LABELS } from '@/lib/optimization-run'
-import { sowingDateEffectPercent } from '@/lib/nles5-detail-labels'
+import {
+  DEFAULT_MAIZE_HARVEST_DATE,
+  maizeHarvestLabel,
+  sowingDateEffectPercent,
+} from '@/lib/nles5-detail-labels'
 import { describeTradePrices } from '@/lib/quota-trade-result'
 import {
   CUSTOM_FERTILISER,
@@ -272,6 +276,12 @@ export const SimulationSummary = ({
               ),
             )}{' '}
             %
+          </p>
+          <p>
+            Høstdato for majs:{' '}
+            {maizeHarvestLabel(
+              input.maizeHarvestDate ?? DEFAULT_MAIZE_HARVEST_DATE,
+            )}
           </p>
           <p>
             Præcisionsjordbrug: {yesNo(Boolean(input.precisionFarming))} ·

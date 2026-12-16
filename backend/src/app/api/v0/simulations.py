@@ -643,6 +643,7 @@ def post_farm_simulation_field_preview_rotation(
             oeko_n_loft=godning.oeko_n_loft,
             fdato=simulation.eea_fdato,
             precision_dagsbasis=simulation.eea_precision_dagsbasis,
+            majs_hoestdato=simulation.majs_hoestdato,
             praecisionsjordbrug=simulation.praecisionsjordbrug,
             tidlig_saaning=simulation.tidlig_saaning,
             mellemafgrode=simulation.mellemafgrode,

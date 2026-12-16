@@ -45,6 +45,7 @@ const simulation = (
   },
   catchCropSowingDate: '20/8',
   catchCropDailyBasis: false,
+  maizeHarvestDate: '29/9',
   precisionFarming: false,
   earlySowing: true,
   intermediateCrop: true,
