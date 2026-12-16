@@ -1,3 +1,4 @@
+import type { OptimizationRun } from '@/api/optimization-runs'
 import type {
   FieldRecord,
   OptimizationProgress,
@@ -28,8 +29,12 @@ export const PERIOD_AVERAGE_OFFERED = false
 export const optimizationRunName = (kind: OptimizationKind) =>
   `Optimering (${OPTIMIZATION_KIND_LABELS[kind].toLowerCase()})`
 
-const formatGap = (gapPct: number) =>
-  `${(Math.ceil(gapPct * 10) / 10).toLocaleString('da-DK')} %`
+const gapFormatter = new Intl.NumberFormat('da-DK', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+  roundingMode: 'ceil',
+})
+const formatGap = (gapPct: number) => `${gapFormatter.format(gapPct)} %`
 
 export const optimizationProgressLabel = (progress?: OptimizationProgress | null) => {
   if (!progress) return 'Søger efter første løsning…'
@@ -44,7 +49,7 @@ export const optimizationStatusLabel = ({
   gapLimitPct = 0.3, // Results from older workers used a fixed 0.3% tolerance.
   stoppedEarly,
 }: Pick<OptimizeSimulationResponse, 'status' | 'optimalityGapPct' | 'gapLimitPct' | 'stoppedEarly'>, format: 'full' | 'compact' = 'full') => {
-  const withinTolerance = optimalityGapPct != null && optimalityGapPct < gapLimitPct
+  const withinTolerance = !stoppedEarly && optimalityGapPct != null && optimalityGapPct <= gapLimitPct
   if (format === 'compact') {
     if (withinTolerance) return 'Optimal løsning'
     const gap = optimalityGapPct == null
@@ -68,6 +73,25 @@ export const displayedOptimizationResponse = (
     return null
   }
   return saved.runId === (simulation.result.savedRunId ?? simulation.result.runId) ? saved.response : null
+}
+
+export const displayedOptimizationGap = (
+  simulation: Simulation,
+  run: OptimizationRun | undefined,
+  saved?: SavedResultView | null,
+  format: 'full' | 'compact' = 'full',
+) => {
+  if (run?.status === 'running') {
+    const gap = run.phase === 'in_progress' ? run.progress?.optimalityGapPct : null
+    return gap == null ? null : `Igangværende optimering: højst ${formatGap(gap)} fra optimum`
+  }
+  // The simulation summary can arrive before the first live run poll.
+  if (
+    simulation.result.runId !== run?.id &&
+    (simulation.result.status === 'queued' || simulation.result.status === 'in_progress')
+  ) return null
+  const response = displayedOptimizationResponse(simulation, saved)
+  return response && optimizationStatusLabel(response, format)
 }
 
 export const STOPPED_WITHOUT_PLAN = 'Optimeringen blev stoppet, før der blev fundet en ny løsning.'

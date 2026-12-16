@@ -939,6 +939,7 @@ class LifecycleTests(DatabaseTests):
 
         report(token, better)
         report(token, first)
+        report(token, better.model_copy(update={"optimality_gap_pct": None}))
         self.assertEqual(self.result().progress, better)
         optimization_store.finish("sim", run.run_id, token, 0, retry=True)
         self.assertIsNone(self.result().progress)
@@ -946,6 +947,28 @@ class LifecycleTests(DatabaseTests):
         report(replacement, first)
         report(token, better)
         self.assertEqual(self.result().progress, first)
+
+    def test_same_db2_progress_writes_only_a_first_or_visibly_smaller_gap(self):
+        run = self.submit()
+        _, _, token = optimization_store.claim("sim", run.run_id)
+        for db2, gap, expected_gap in [
+            (10, None, None),
+            (10, 0.238, 0.238),
+            (10, 0.231, 0.238),
+            (10, 0.23, 0.23),
+            (10, 0.075, 0.075),
+            (10, 0.07, 0.07),
+            (10, 0.09, 0.07),
+            (10, None, 0.07),
+            (10, 0, 0),
+            (11, 0.28, 0.28),
+        ]:
+            with self.subTest(db2=db2, gap=gap):
+                progress = OptimizationProgress(net_db2_dkk_per_year=db2, optimality_gap_pct=gap)
+                optimization_store.report_progress("sim", run.run_id, token, 0, progress)
+                polled = store.get_result("farm", "sim", EMAIL, include_output=False).progress
+                self.assertEqual(polled.net_db2_dkk_per_year, db2)
+                self.assertEqual(polled.optimality_gap_pct, expected_gap)
 
     def test_stop_only_targets_the_editors_current_run(self):
         from app.auth import AuthenticatedUser, current_user

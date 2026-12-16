@@ -54,6 +54,27 @@ def _candidate(key: str, codes: tuple[int, ...]) -> RotationCandidateEvaluation:
 
 
 class CropAreaPersistenceTests(unittest.TestCase):
+    def test_distinct_rotation_limit_is_optional_and_clearable(self) -> None:
+        from app.data.simulation_store import merge_constraints
+
+        self.assertIsNone(CreateSimulationRequest(name="Legacy").constraints.max_distinct_rotations)
+        for value in (0, 4):
+            request = CreateSimulationRequest.model_validate(
+                {"name": "Limit", "constraints": {"maxDistinctRotations": value}}
+            )
+            wire = request.model_dump(by_alias=True)["constraints"]
+            self.assertEqual(wire["maxDistinctRotations"], value)
+            saved = merge_constraints(request.constraints, OptimizationConstraints(min_fen=12), 1)
+            self.assertEqual(saved.max_distinct_rotations, value)
+            cleared = merge_constraints(
+                saved, OptimizationConstraints(max_distinct_rotations=None), 1
+            )
+            self.assertIsNone(cleared.max_distinct_rotations)
+            self.assertEqual(cleared.min_fen, 12)
+        for invalid in (-1, 1.5, True):
+            with self.subTest(invalid=invalid), self.assertRaises(ValidationError):
+                OptimizationConstraints.model_validate({"maxDistinctRotations": invalid})
+
     def test_validation_and_camel_case_wire_shape(self) -> None:
         request = CreateSimulationRequest.model_validate(
             {

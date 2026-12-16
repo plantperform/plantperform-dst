@@ -12,6 +12,7 @@ import {
   sameCapEveryYear,
 } from '@/components/farm/catchment-options'
 import { CropGroupChecklist } from '@/components/farm/CropGroupChecklist'
+import { DistinctRotationLimitInput } from '@/components/farm/DistinctRotationLimitInput'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { LoadError } from '@/components/ui/load-error'
@@ -265,6 +266,12 @@ export function SimulationOptimizationOptions({
           </label>
         ))}
       </div>
+      <DistinctRotationLimitInput
+        value={constraints.maxDistinctRotations}
+        onChange={(maxDistinctRotations) =>
+          onConstraintsChange({ ...constraints, maxDistinctRotations })
+        }
+      />
       <fieldset className="space-y-2 rounded-md border p-3">
         <legend className="px-1 text-sm font-medium">
           Arealgrænser for afgrøder (ha)

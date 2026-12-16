@@ -34,7 +34,7 @@ vi.mock('@/api/hooks', () => ({
   useQuotaValues: () => ({ data: undefined }),
 }))
 vi.mock('@/api/optimization-runs', () => ({
-  useOptimizationRun: () => undefined,
+  useOptimizationRun: () => run,
 }))
 vi.mock('@/api/field-aliases', () => ({
   useFieldAliases: () => ({ data: {} }),
@@ -115,8 +115,10 @@ const saved = (
 
 let fields: FieldRecord[]
 let savedResult: SavedResultView
+let run: OptimizationRun | undefined
 
 beforeEach(() => {
+  run = undefined
   fields = [field()]
   savedResult = saved([trade(-100)])
 })
@@ -228,7 +230,7 @@ describe('simulation DB2 summaries', () => {
     )
   })
 
-  it.each(['queued', 'in_progress', 'failed', 'infeasible', 'stopped'] as const)(
+  it.each(['failed', 'infeasible', 'stopped'] as const)(
     'reopens the retained plan with its net DB2 and gap while the latest run is %s',
     (status) => {
       savedResult = {
@@ -250,13 +252,34 @@ describe('simulation DB2 summaries', () => {
       }
       const html = renderCard(shown)
       expect(html).toContain('105 t.kr i alt')
-      expect(html).toContain('højst 1,3 %')
+      expect(html).toContain('højst 1,21 %')
       savedResult.response.optimalityGapPct = 0.29999
       const withinTolerance = renderCard(shown)
       expect(withinTolerance).toContain('Optimal løsning')
-      expect(withinTolerance).not.toContain('højst 0,3 %')
+      expect(withinTolerance).not.toContain('højst 0,30 %')
     },
   )
+
+  it('updates the live gap independently of the displayed saved plan and its DB2', () => {
+    savedResult = {
+      ...saved([trade(-100)]),
+      response: { ...succeededRun().response, quotaTrades: [trade(-100)], optimalityGapPct: 4.5 },
+    }
+    const shown = { ...simulation, result: { ...simulation.result, runId: 'new-run',
+      status: 'in_progress' as const, savedRunId: savedResult.runId } }
+    expect(renderCard(shown)).not.toContain('4,50 %')
+    run = { id: 'new-run', farmId: 'farm', simulationId: 'sim', kind: 'yearly', input: {},
+      startedAt: 0, status: 'running', phase: 'in_progress' }
+    for (const [gap, expected] of [[0.28, '0,28'], [0.2, '0,20']] as const) {
+      run.progress = { netDb2DkkPerYear: 110_000, optimalityGapPct: gap }
+      const html = renderCard(shown)
+      expect(html).toContain(`Igangværende optimering: højst ${expected} %`)
+      expect(html).not.toContain('4,50 %')
+      expect(html).toContain('105 t.kr i alt')
+    }
+    run.progress = { netDb2DkkPerYear: 110_000, optimalityGapPct: null }
+    expect(renderCard(shown)).not.toContain('fra optimum')
+  })
 
   it('keeps the trading contribution separate from the main net result', () => {
     const html = renderCard()

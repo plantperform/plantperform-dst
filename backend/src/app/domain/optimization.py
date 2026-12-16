@@ -2,6 +2,7 @@ import math
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 from enum import StrEnum
 from typing import Literal
 from uuid import UUID
@@ -305,6 +306,13 @@ class SimulationResultSummary(CamelModel):
 class OptimizationProgress(CamelModel):
     net_db2_dkk_per_year: float = Field(allow_inf_nan=False)
     optimality_gap_pct: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+
+    @property
+    def displayed_gap_pct(self) -> float | None:
+        """Match the frontend's two-decimal ceiling without rounding the stored gap."""
+        if self.optimality_gap_pct is None:
+            return None
+        return math.ceil(Decimal(str(self.optimality_gap_pct)) * 100) / 100
 
 
 class SimulationResult(SimulationResultSummary):

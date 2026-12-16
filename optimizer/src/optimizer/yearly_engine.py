@@ -13,7 +13,7 @@ from collections.abc import Mapping
 
 from ortools.sat.python import cp_model
 
-from app.domain.optimization import NUM_YEARS, OptimizationProgress
+from app.domain.optimization import NUM_YEARS
 from app.services.scenario.candidate_evaluator import START_CALENDAR_YEAR
 from optimizer.crop_area import add_crop_area_limits
 from optimizer.deadline import OptimizationDeadlineError, solver_time_limit
@@ -29,9 +29,12 @@ from optimizer.models import (
 from optimizer.models import (
     scale as _scale,
 )
+from optimizer.rotation_limit import add_rotation_limit
+from optimizer.rotation_trials import search_rotation_trials, use_rotation_trials
 from optimizer.search import (
     OptimizationUnknownError,
     ProgressReporter,
+    SearchBounds,
     objective_gap_pct,
     search,
     set_rotation_hint,
@@ -251,6 +254,7 @@ class YearlyModel:
         constraints = input.constraints
 
         add_crop_area_limits(model, input, choice_vars)
+        self.rotation_groups = add_rotation_limit(model, input, choice_vars)
 
         kvote_by_kystvand = constraints.kvote_by_kystvandopland
         self.trades = trades = {trade.kystvand_id: trade for trade in constraints.quota_trades}
@@ -456,34 +460,47 @@ class YearlyModel:
             if status == cp_model.INFEASIBLE:
                 return _infeasible_output("INFEASIBLE")
             time_limit_seconds = max(0, time_limit_seconds - elapsed)
+        verified_bounds = None
         if verified is None:
             set_rotation_hint(self.model, self.choice_vars, hint)
         else:
             # Include trade amounts and caps: this is a complete feasible hint.
-            if on_progress is not None:
-                on_progress(
-                    OptimizationProgress(
-                        net_db2_dkk_per_year=verified.value(self.net_db2) / (SCALE * NUM_YEARS)
-                    )
-                )
+            verified_bounds = SearchBounds(-math.inf, SCALE * NUM_YEARS, on_progress)
+            verified_bounds.update(math.inf, verified.value(self.net_db2))
             self.model.clear_hints()
             values = verified.response_proto.solution
             self.model.proto.solution_hint.vars.extend(range(len(values)))
             self.model.proto.solution_hint.values.extend(values)
+        active_gap = relative_gap_limit
         try:
-            solver, status = search(
-                self.model,
-                time_limit_seconds,
-                relative_gap_limit,
-                require_solution=require_solution,
-                objective_units_per_dkk_year=SCALE * NUM_YEARS,
-                on_progress=on_progress,
-            )
+            if use_rotation_trials(self.rotation_groups, require_solution):
+                solver, status, bound, active_gap = search_rotation_trials(
+                    self.model,
+                    input,
+                    self.choice_vars,
+                    self.rotation_groups,
+                    time_limit_seconds,
+                    relative_gap_limit,
+                    SCALE * NUM_YEARS,
+                    on_progress,
+                    verified_plan=(verified, verified.value(self.net_db2)) if verified else None,
+                )
+            else:
+                solver, status = search(
+                    self.model,
+                    time_limit_seconds,
+                    relative_gap_limit,
+                    require_solution=require_solution,
+                    objective_units_per_dkk_year=SCALE * NUM_YEARS,
+                    on_progress=on_progress,
+                    bounds=verified_bounds,
+                )
+                bound = solver.best_objective_bound
         except (OptimizationUnknownError, OptimizationDeadlineError, OptimizationStopped):
             if verified is None:
                 raise
             solver, status = verified, cp_model.FEASIBLE
-        bound = solver.best_objective_bound if solver is not verified else math.nan
+            bound = verified_bounds.bound
         if verified is not None and (
             status == cp_model.UNKNOWN
             or (
@@ -588,4 +605,5 @@ class YearlyModel:
             quota_trades=quota_trades,
             db2_upper_bound=db2_upper_bound,
             optimality_gap_pct=objective_gap_pct(bound, saved_net_db2),
+            gap_limit_pct=active_gap * 100,
         )

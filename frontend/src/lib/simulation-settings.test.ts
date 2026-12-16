@@ -111,6 +111,20 @@ describe('saved optimization settings', () => {
     ).toBeNull()
   })
 
+  it('accepts a blank or whole rotation limit, including zero', () => {
+    for (const maxDistinctRotations of [null, 0, 4, 1.5, -1]) {
+      const error = simulationLimitsError(DEFAULT_OPTIMIZATION_SETTINGS, {
+        ...DEFAULT_SIMULATION_CONSTRAINTS,
+        maxDistinctRotations,
+      })
+      if (maxDistinctRotations === 1.5 || maxDistinctRotations === -1) {
+        expect(error).toContain('helt tal')
+      } else {
+        expect(error).toBeNull()
+      }
+    }
+  })
+
   it('starts yearly caps from Regler or the kvote and keeps per-year caps', () => {
     const everyYear = (value: number) =>
       Object.fromEntries(ROTATION_CALENDAR_YEARS.map((year) => [year, value]))

@@ -18,6 +18,7 @@ export const DEFAULT_SIMULATION_CONSTRAINTS: OptimizationConstraints = {
   minFeedUnits: null,
   maxFeedUnits: null,
   maxFieldsWithNewRotation: null,
+  maxDistinctRotations: null,
   cropPercentages: [],
   cropAreaLimits: [],
   globallyAllowedRotationIds: null,
@@ -60,12 +61,23 @@ export const optimizationSettingsInput = (
     : {}),
 })
 
+export const distinctRotationLimitError = (
+  limit: number | null,
+): string | null =>
+  limit != null && (!Number.isSafeInteger(limit) || limit < 0)
+    ? 'Maks. antal forskellige sædskifter skal være et helt tal på mindst 0.'
+    : null
+
 export function simulationLimitsError(
   settings: OptimizationSettings,
   constraints: OptimizationConstraints,
 ): string | null {
   const settingsError = optimizationSettingsError(settings)
   if (settingsError) return settingsError
+  const rotationLimitError = distinctRotationLimitError(
+    constraints.maxDistinctRotations,
+  )
+  if (rotationLimitError) return rotationLimitError
   const limits = [
     constraints.minFeedUnits,
     constraints.maxFeedUnits,

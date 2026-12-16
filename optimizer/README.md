@@ -92,6 +92,47 @@ restriction. Supplying the map replaces it; `{}` clears all rules. Use farm
 field IDs before the first run and simulation field IDs after capture. Both
 optimizers apply the rules alongside the simulation-wide crop exclusions.
 
+With a distinct-rotation cap that leaves rotations to choose between, both
+optimizers share the original time budget across up to three search stages:
+
+| Stage | Available multi-crop rotations | Gap target |
+|---|---|---|
+| 1 | All eligible rotations | 0.3% |
+| 2 | The best plan's rotations plus up to five alternatives | 0.2% |
+| 3 | The latest best plan's rotations plus up to two alternatives from stage 2 | 0.1% |
+
+Each of the first two stages narrows after four minutes with the same set of
+counted rotations in the best feasible plan. A change to that set restarts the
+clock; improved DB2 alone does not. Any stage can finish at its own target.
+The best verified plan carries forward. To choose alternatives, both optimizers
+compare each actual field option with the plan's choice on that field. Higher
+crop DB2 and lower N load always count, with equal weight. If a feed minimum is
+set, higher feed output gets an equal third of the score. A feed maximum alone
+has no effect on ranking. In yearly mode the comparison uses DB2 summed across
+years and the largest annual improvement for N and feed.
+
+Each measure is scaled by the sum of the best positive gain available on each
+field in the current pool. Gains from different variants on the same field
+cannot be combined: each rotation gets its best single option's combined
+score there. Each pick adds the most score across fields beyond what the kept
+rotations (including exempt options) and earlier picks already offer. Ties
+favor the higher standalone score, then rotation ID. These scores choose the
+shortlist only; the solver still maximizes net DB2 under all farm constraints,
+including the rotation cap, single-crop exemptions, and locked fields.
+
+Live progress is written for the first feasible plan, each improvement in net
+DB2, and the first known gap. At unchanged DB2, tighter bounds trigger a write
+only when the gap rounded **up to two decimals** decreases (e.g. 0.24% to
+0.23%). Each write stores the unrounded gap. Across stage switches the frontend
+keeps the last report until one of these updates. When the run ends the worker
+saves the **final active stage's** actual gap, even if it never triggered a live update.
+Normal completion at the stage target shows “Optimal løsning”. A manual stop
+always shows the gap, or reports it as unknown if that stage had no bound yet.
+Quota-value curves use their usual full search.
+For an A/B test on the same simulation inputs, set `OPTIMIZER_ROTATION_TRIALS=0`
+in the worker environment for the original search (default: enabled).
+`rotation_trials_started` logs the stage and its allowed rotation groups at each switch.
+
 The first execution captures farm fields and registry/soil context. Subsequent
 runs retain field IDs, constraints, manual choices and captured context.
 Alternative candidates exist only in worker memory. Only winning reports,

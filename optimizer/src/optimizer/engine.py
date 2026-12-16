@@ -14,7 +14,9 @@ from optimizer.models import (
     OptimizationInput,
     OptimizationOutput,
 )
-from optimizer.search import ProgressReporter, optimality_gap_pct, search, set_rotation_hint
+from optimizer.rotation_limit import add_rotation_limit
+from optimizer.rotation_trials import search_rotation_trials, use_rotation_trials
+from optimizer.search import ProgressReporter, objective_gap_pct, search, set_rotation_hint
 from optimizer.stop import check_stop
 
 SCALE = 1000
@@ -90,6 +92,7 @@ def solve(
     constraints = input.constraints
 
     add_crop_area_limits(model, input, choice_vars)
+    rotation_groups = add_rotation_limit(model, input, choice_vars)
 
     for kystvand_id, cap in constraints.max_n_load_by_kystvandopland.items():
         n_load_for_kystvand = kvotegivende_n_load_by_kystvand.get(kystvand_id)
@@ -138,14 +141,28 @@ def solve(
             time.monotonic() - started,
         )
 
-    solver, status = search(
-        model,
-        input.time_limit_seconds,
-        RELATIVE_GAP_LIMIT,
-        require_solution=require_solution,
-        objective_units_per_dkk_year=SCALE,
-        on_progress=on_progress,
-    )
+    active_gap = RELATIVE_GAP_LIMIT
+    if use_rotation_trials(rotation_groups, require_solution):
+        solver, status, bound, active_gap = search_rotation_trials(
+            model,
+            input,
+            choice_vars,
+            rotation_groups,
+            input.time_limit_seconds,
+            RELATIVE_GAP_LIMIT,
+            SCALE,
+            on_progress,
+        )
+    else:
+        solver, status = search(
+            model,
+            input.time_limit_seconds,
+            RELATIVE_GAP_LIMIT,
+            require_solution=require_solution,
+            objective_units_per_dkk_year=SCALE,
+            on_progress=on_progress,
+        )
+        bound = solver.best_objective_bound
 
     if status == cp_model.OPTIMAL:
         output_status = "OPTIMAL"
@@ -202,5 +219,6 @@ def solve(
         total_n_load_kg=total_n_load_value,
         total_leaching_kg=total_leaching_value,
         total_fen=total_fen_value,
-        optimality_gap_pct=optimality_gap_pct(solver),
+        optimality_gap_pct=objective_gap_pct(bound, solver.objective_value),
+        gap_limit_pct=active_gap * 100,
     )

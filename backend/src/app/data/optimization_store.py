@@ -288,13 +288,19 @@ def report_progress(simulation_id, run_id, token, revision, progress: Optimizati
     with SessionLocal.begin() as session:
         if _execution_setup(session, simulation_id, run_id, token, revision) is None:
             return
-        # A verified yearly starting plan can beat the main search's first solution.
         best_db2 = runs.c.progress["net_db2_dkk_per_year"].as_float()
+        db2 = progress.net_db2_dkk_per_year
+        improved = best_db2.is_(None) | (best_db2 < db2)
+        displayed_gap = progress.displayed_gap_pct
+        if displayed_gap is not None:
+            saved_gap = runs.c.progress["optimality_gap_pct"].as_float()
+            # A raw gap above the new display ceiling was shown at least one hundredth higher.
+            improved |= (best_db2 == db2) & (saved_gap.is_(None) | (saved_gap > displayed_gap))
         session.execute(
             update(runs)
             .where(
                 runs.c.simulation_id == simulation_id,
-                best_db2.is_(None) | (best_db2 <= progress.net_db2_dkk_per_year),
+                improved,
                 runs.c.run_id == run_id,
             )
             .values(progress=progress.model_dump(mode="json"))

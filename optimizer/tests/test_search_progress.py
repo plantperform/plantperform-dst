@@ -12,7 +12,8 @@ class SearchProgressTests(unittest.TestCase):
     def setUp(self):
         self.reported = []
         self.progress = search._SearchProgress(
-            units_per_dkk_year=1000, on_progress=self.reported.append
+            units_per_dkk_year=1000,
+            bounds=search.SearchBounds(-math.inf, 1000, self.reported.append),
         )
 
     def solution(self, seconds, objective, bound=2200):
@@ -28,7 +29,7 @@ class SearchProgressTests(unittest.TestCase):
         with self.assertNoLogs(search.logger, level="INFO"):
             self.solution(599.99, 1000)
 
-    def test_reports_first_solution_and_only_improvements_from_the_start(self):
+    def test_reports_first_solution_then_first_known_gap_then_a_better_plan(self):
         self.solution(0.1, -1000, bound=math.inf)
         self.solution(0.2, -1000)
         self.solution(0.3, -1200)
@@ -37,6 +38,7 @@ class SearchProgressTests(unittest.TestCase):
             self.reported,
             [
                 OptimizationProgress(net_db2_dkk_per_year=-1),
+                OptimizationProgress(net_db2_dkk_per_year=-1, optimality_gap_pct=320),
                 OptimizationProgress(net_db2_dkk_per_year=2, optimality_gap_pct=10),
             ],
         )
@@ -85,3 +87,51 @@ class SearchProgressTests(unittest.TestCase):
             search.search(
                 model, 5, 0.003, require_solution=False, objective_units_per_dkk_year=1000
             )
+
+    def test_bound_callbacks_publish_only_visible_gap_decreases_at_unchanged_db2(self):
+        bounds = search.SearchBounds(-math.inf, 1000, self.reported.append)
+
+        def solve(solver, model, callback):
+            solver.best_bound_callback(100238)
+            self.assertFalse(self.reported)  # No assignment yet.
+            with patch.multiple(
+                cp_model.CpSolverSolutionCallback,
+                wall_time=0.1,
+                objective_value=100000,
+                best_objective_bound=100238,
+            ):
+                callback.on_solution_callback()
+            solver.best_bound_callback(100231)  # Still displays as 0.24%.
+            self.assertEqual(len(self.reported), 1)
+            for bound in (100230, 100225, 100075, 100070):
+                solver.best_bound_callback(bound)
+            self.assertEqual(
+                [p.optimality_gap_pct for p in self.reported], [0.238, 0.23, 0.075, 0.07]
+            )
+            with patch.multiple(
+                cp_model.CpSolverSolutionCallback,
+                wall_time=0.2,
+                objective_value=100001,  # Better plan, still displays as 0.07%.
+                best_objective_bound=100070,
+            ):
+                callback.on_solution_callback()
+            return cp_model.FEASIBLE
+
+        with patch.multiple(
+            cp_model.CpSolver,
+            solve=solve,
+            wall_time=1,
+            objective_value=100001,
+            best_objective_bound=100067,
+        ):
+            search.search(
+                cp_model.CpModel(),
+                5,
+                0.003,
+                require_solution=True,
+                objective_units_per_dkk_year=1000,
+                bounds=bounds,
+            )
+        self.assertEqual([p.net_db2_dkk_per_year for p in self.reported], [100] * 4 + [100.001])
+        self.assertEqual(self.reported[-1].optimality_gap_pct, 100 * 69 / 100001)
+        self.assertEqual(bounds.bound, 100067)

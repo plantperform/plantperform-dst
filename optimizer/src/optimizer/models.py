@@ -64,6 +64,7 @@ class FixedFieldContribution:
     crop_codes_by_year: tuple[int, ...] = ()
     udnyttet_n: float = 0.0
     harmoni_area_ha: float = 0.0
+    counted_rotation: str | None = None
 
 
 @dataclass(frozen=True)
@@ -80,6 +81,7 @@ class ConstraintsInput:
     # The økologisk arealstøtte's ceiling on the farm's average utilised N, in
     # kg per ha harmoniareal. None for a farm without one.
     max_udnyttet_n_per_harmoni_ha: float | None = None
+    max_distinct_rotations: int | None = None
 
 
 @dataclass(frozen=True)
@@ -110,6 +112,7 @@ class OptimizationOutput:
     total_leaching_kg: float
     total_fen: float
     optimality_gap_pct: float | None = None
+    gap_limit_pct: float = RELATIVE_GAP_LIMIT * 100
 
 
 # Phase 11, "Års-optimering": per-calendar-year udledning cap, DB fluctuation
@@ -164,6 +167,7 @@ class FixedYearlyFieldContribution:
     crop_codes_by_year: tuple[int, ...] = ()
     udnyttet_n_by_year: tuple[float, ...] = ()
     harmoni_area_by_year: tuple[float, ...] = ()
+    counted_rotation: str | None = None
 
 
 @dataclass(frozen=True)
@@ -179,6 +183,7 @@ class YearlyConstraintsInput:
     kvote_by_kystvandopland: dict[int, float] = field(default_factory=dict)
     # Held in every calendar year, like the udledning caps.
     max_udnyttet_n_per_harmoni_ha: float | None = None
+    max_distinct_rotations: int | None = None
 
 
 @dataclass(frozen=True)
@@ -203,7 +208,8 @@ class YearlyOptimizationOutput:
     # Net kg per year by kystvandopland: positive buys, negative sells.
     # total_db2 remains the crops' DB2, before quota payments.
     quota_trades: dict[int, tuple[int, ...]] = field(default_factory=dict)
-    # Proven upper bound on total_db2 (same units). It can be set without a
-    # solution (UNKNOWN), and is None when there is nothing to bound.
+    # Upper bound on net DB2 in the active search space. Quota curves always
+    # use the full space. Can be set even without a solution (UNKNOWN).
     db2_upper_bound: float | None = None
     optimality_gap_pct: float | None = None
+    gap_limit_pct: float = RELATIVE_GAP_LIMIT * 100

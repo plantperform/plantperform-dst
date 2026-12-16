@@ -6,7 +6,7 @@ import {
   useSimulationFields,
   useSimulationView,
 } from '@/api/hooks'
-import { useOptimizationRun } from '@/api/optimization-runs'
+import { type OptimizationRun, useOptimizationRun } from '@/api/optimization-runs'
 import type { FieldRecord, Simulation, SimulationQuotaTrade } from '@/api/types'
 import { useCatchmentLabel } from '@/components/farm/catchment-options'
 import { useEconomicsProfiles } from '@/components/farm/economics-profiles-state'
@@ -16,7 +16,7 @@ import { useFieldSetChanges } from '@/components/farm/field-set-changes'
 import { OptimizationRunElapsed } from '@/components/farm/OptimizationRunStatus'
 import { OptimizationRunProgress } from '@/components/farm/OptimizationRunProgress'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
-import { displayedOptimizationResponse, optimizationStatusLabel } from '@/lib/optimization-run'
+import { displayedOptimizationGap } from '@/lib/optimization-run'
 import { KeyFigure, OverviewCard } from '@/components/farm/OverviewCard'
 import { QuotaTradeFigures } from '@/components/farm/QuotaTradeFigures'
 import { CatchmentYearStatusIndicator } from '@/components/farm/QuotaStatusIndicator'
@@ -170,6 +170,7 @@ const CatchmentStatusList = ({
 type SimulationFiguresProps = {
   farmId: string
   simulation: Simulation
+  run?: OptimizationRun
   fields: FieldRecord[]
   totals: FieldTotals
   history: FarmQuota
@@ -178,6 +179,7 @@ type SimulationFiguresProps = {
 const SimulationFigures = ({
   farmId,
   simulation,
+  run,
   fields,
   totals,
   history,
@@ -189,7 +191,7 @@ const SimulationFigures = ({
   const profile = useEconomicsProfiles().appliedProfile(simulation)
   // Shares the view the card's fields come from, so this fetches nothing new.
   const view = useSimulationView(farmId, simulation.id)
-  const savedResponse = displayedOptimizationResponse(simulation, view.data?.data?.savedResult)
+  const gap = displayedOptimizationGap(simulation, run, view.data?.data?.savedResult)
   const quotaTrades = latestQuotaTrades(
     simulation,
     view.data?.data?.savedResult,
@@ -207,7 +209,7 @@ const SimulationFigures = ({
               : 'Dækningsbidrag pr. år'
           }
           figure={perHaFigure(db2PerHa, 'db2', formatCompactDkk(db2))}
-          note={savedResponse && optimizationStatusLabel(savedResponse)}
+          note={gap}
         >
           {profile.id === STANDARD_PROFILE_ID ? null : (
             <EconomicsChip
@@ -419,6 +421,7 @@ export const SimulationCard = ({
           <SimulationFigures
             farmId={farmId}
             simulation={simulation}
+            run={run}
             fields={summary.fields}
             totals={summary.totals}
             history={history}

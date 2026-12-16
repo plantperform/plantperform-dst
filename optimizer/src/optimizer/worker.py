@@ -30,7 +30,6 @@ from optimizer.deadline import (
     remaining_time,
 )
 from optimizer.memory import memory_observation
-from optimizer.models import RELATIVE_GAP_LIMIT
 from optimizer.orchestrator import (
     OptimizationInfeasibleError,
     run_optimization,
@@ -193,7 +192,7 @@ def execute(
             response = OptimizeSimulationResponse(
                 status="FEASIBLE" if interrupted.is_set() else solved.output.status,
                 stopped_early=interrupted.is_set(),
-                gap_limit_pct=RELATIVE_GAP_LIMIT * 100,
+                gap_limit_pct=solved.output.gap_limit_pct,
                 optimality_gap_pct=solved.output.optimality_gap_pct,
                 objective_db2=solved.output.total_db2,
                 total_n_load_kg=solved.output.total_n_load_kg,

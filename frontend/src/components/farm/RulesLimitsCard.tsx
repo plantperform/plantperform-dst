@@ -9,6 +9,7 @@ import {
   numberToInput,
 } from '@/components/farm/catchment-options'
 import { CropAreaLimits } from '@/components/farm/CropAreaLimits'
+import { DistinctRotationLimitInput } from '@/components/farm/DistinctRotationLimitInput'
 import { useFarmReadOnly } from '@/components/farm/farm-access-context'
 import type { RulesLimits } from '@/components/farm/rules-limits-state'
 import {
@@ -323,6 +324,28 @@ export const RulesLimitsCard = ({
       </div>
 
       <RulesQuotaTrades quotaTrades={quotaTrades} catchments={catchments} />
+
+      <div className="border-t">
+        <LimitsColumn title="Sædskifter">
+          {editing ? (
+            <DistinctRotationLimitInput
+              value={limits.maxDistinctRotations}
+              onChange={limits.editMaxDistinctRotations}
+            />
+          ) : (
+            <SummaryList>
+              <SummaryRow
+                label="Maks. antal forskellige sædskifter"
+                note="Marker med samme hovedafgrøde hvert år tæller ikke med."
+                value={
+                  <LimitValue amount={limitAmount(limits.maxDistinctRotations)} unit="" />
+                }
+                changed={limits.rotationLimitChanged}
+              />
+            </SummaryList>
+          )}
+        </LimitsColumn>
+      </div>
 
       <div className="flex min-h-15 flex-wrap items-center gap-2.5 rounded-b-lg border-t bg-muted/30 px-5 py-3">
         <div

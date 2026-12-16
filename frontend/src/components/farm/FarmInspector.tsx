@@ -49,7 +49,7 @@ import type {
   FarmViewSelection,
 } from '@/components/farm/types'
 import { OptimizationBanner } from '@/components/farm/OptimizationRunStatus'
-import { displayedOptimizationResponse, optimizationStatusLabel } from '@/lib/optimization-run'
+import { displayedOptimizationGap } from '@/lib/optimization-run'
 import { QuotaTradePanel } from '@/components/farm/QuotaTradePanel'
 import { useOverviewCollapsed } from '@/components/farm/overview-layout'
 import { OverviewCollapseToggle } from '@/components/farm/OverviewCollapseToggle'
@@ -336,8 +336,8 @@ export const FarmInspector = ({
   )
   // The same view as the summary, so this fetches nothing new.
   const simulationView = useSimulationView(farm.id, selectedSimulation?.id)
-  const savedResponse = selectedSimulation
-    ? displayedOptimizationResponse(selectedSimulation, simulationView.data?.data?.savedResult)
+  const gap = selectedSimulation
+    ? displayedOptimizationGap(selectedSimulation, optimizationRun, simulationView.data?.data?.savedResult, 'compact')
     : null
   const ownRotations = useOwnRotationDefinitions()
   useRefreshWhenChanged(
@@ -459,10 +459,10 @@ export const FarmInspector = ({
         loading={fieldsLoading}
         onSelectField={onSelectField}
       />
-      {isSimulationView && effectiveMode === 'values' && savedResponse && (
-        <AppTooltip content="Gælder den gemte plans samlede netto-DB2 pr. år.">
+      {isSimulationView && effectiveMode === 'values' && gap && (
+        <AppTooltip content="Gælder optimeringens samlede netto-DB2 pr. år.">
           <Badge variant="outline" className="min-h-7 bg-card whitespace-normal">
-            {optimizationStatusLabel(savedResponse, 'compact')}
+            {gap}
           </Badge>
         </AppTooltip>
       )}

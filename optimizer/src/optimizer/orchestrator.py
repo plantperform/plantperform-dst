@@ -42,6 +42,7 @@ from optimizer.models import (
     YearlyOptimizationOutput,
     YearlyRotationOption,
 )
+from optimizer.rotation_limit import counted_rotation
 from optimizer.search import ProgressReporter
 from optimizer.stop import check_stop
 from optimizer.yearly_engine import solve_yearly
@@ -194,6 +195,11 @@ def _locked_field_contribution(
     with_udnyttet_n: bool = False,
 ) -> FixedFieldContribution:
     """Use saved metrics, and the selected candidate's crops and N when needed."""
+    crop_codes = (
+        tuple(y.year.afgrode_kode for y in candidate.years[: candidate.active_len])
+        if candidate is not None
+        else ()
+    )
     udnyttet_n = harmoni_area_ha = 0.0
     if with_udnyttet_n and candidate is not None:
         n_by_year, harmoni_by_year = _udnyttet_n_and_harmoni_area_by_year(candidate, field.area_ha)
@@ -207,11 +213,8 @@ def _locked_field_contribution(
         fen=field.fen,
         kvotegivende=field.kvotegivende,
         area_ha=field.area_ha if candidate is not None else 0.0,
-        crop_codes_by_year=(
-            tuple(y.year.afgrode_kode for y in candidate.years[: candidate.active_len])
-            if candidate is not None
-            else ()
-        ),
+        crop_codes_by_year=crop_codes,
+        counted_rotation=counted_rotation(candidate.ref.to_id(), crop_codes) if candidate else None,
         udnyttet_n=udnyttet_n,
         harmoni_area_ha=harmoni_area_ha,
     )
@@ -483,7 +486,11 @@ def run_optimization(
         check_deadline()
         if field.allowed_rotation_ids:
             candidate = None
-            if simulation.constraints.crop_area_limits or n_ceiling is not None:
+            if (
+                simulation.constraints.crop_area_limits
+                or simulation.constraints.max_distinct_rotations is not None
+                or n_ceiling is not None
+            ):
                 candidate = selected_locked_candidate(
                     field,
                     candidates_by_field_id.get(field.id, []),
@@ -536,6 +543,7 @@ def run_optimization(
             fixed_fields=tuple(fixed_fields),
             constraints=ConstraintsInput(
                 max_n_load_by_kystvandopland=max_n_load,
+                max_distinct_rotations=simulation.constraints.max_distinct_rotations,
                 min_fen=simulation.constraints.min_fen,
                 max_fen=simulation.constraints.max_fen,
                 crop_area_limits=tuple(simulation.constraints.crop_area_limits),
@@ -808,6 +816,7 @@ def yearly_field_contribution(
     with_udnyttet_n: bool = False,
 ) -> FixedYearlyFieldContribution:
     """A mark's per-year contribution with this candidate, taken as it is."""
+    crop_codes = tuple(y.year.afgrode_kode for y in candidate.years)
     retention_factor = 1 - (field.retention or 0) / 100
     leaching_by_year = tuple(y.leaching_kg_n_ha * field.area_ha for y in candidate.years)
     udnyttet_n_by_year, harmoni_area_by_year = (
@@ -824,7 +833,10 @@ def yearly_field_contribution(
         fen_by_year=_fen_by_year(candidate, field.area_ha),
         kvotegivende=field.kvotegivende,
         area_ha=field.area_ha,
-        crop_codes_by_year=tuple(y.year.afgrode_kode for y in candidate.years),
+        crop_codes_by_year=crop_codes,
+        counted_rotation=counted_rotation(
+            candidate.ref.to_id(), crop_codes[: candidate.active_len]
+        ),
         udnyttet_n_by_year=udnyttet_n_by_year,
         harmoni_area_by_year=harmoni_area_by_year,
     )
@@ -955,6 +967,7 @@ def build_yearly_input(
             fixed_fields=(*fixed_fields, *extra_fixed_fields),
             constraints=YearlyConstraintsInput(
                 max_n_load_by_kystvandopland_and_year=max_n_load_by_year,
+                max_distinct_rotations=simulation.constraints.max_distinct_rotations,
                 db2_swing_pct=db2_swing_pct,
                 min_fen=simulation.constraints.min_fen,
                 max_fen=simulation.constraints.max_fen,

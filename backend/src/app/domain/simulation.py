@@ -127,6 +127,7 @@ class OptimizationConstraints(CamelModel):
     max_n_load_by_kystvandopland: list[KystvandoplandNLoadCap] = Field(default_factory=list)
     min_fen: float | None = Field(default=None, ge=0)
     max_fen: float | None = Field(default=None, ge=0)
+    max_distinct_rotations: int | None = Field(default=None, ge=0, strict=True)
     max_fields_with_new_rotation: int | None = Field(default=None, ge=0)
     crop_percentages: list[CropPercentageConstraint] = Field(default_factory=list)
     crop_area_limits: list[CropAreaLimit] = Field(default_factory=list)

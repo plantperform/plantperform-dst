@@ -139,6 +139,7 @@ class LocalExecutionTests(unittest.TestCase):
                 output=SimpleNamespace(
                     status="FEASIBLE",
                     optimality_gap_pct=3.25,
+                    gap_limit_pct=0.1,
                     total_db2=1,
                     total_n_load_kg=0,
                     total_leaching_kg=0,
@@ -166,4 +167,5 @@ class LocalExecutionTests(unittest.TestCase):
         self.assertNotIn("error", finish.call_args.kwargs)
         response = finish.call_args.kwargs["output"]["response"]
         self.assertEqual((response["status"], response["optimality_gap_pct"]), ("FEASIBLE", 3.25))
+        self.assertEqual(response["gap_limit_pct"], 0.1)
         self.assertIsNone(remaining_time.get())

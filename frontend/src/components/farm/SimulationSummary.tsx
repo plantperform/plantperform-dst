@@ -354,6 +354,10 @@ export const SimulationSummary = ({
             Min. foderenheder: {capLabel(constraints.minFeedUnits, 'FE')} ·
             Maks. foderenheder: {capLabel(constraints.maxFeedUnits, 'FE')}
           </p>
+          <p>
+            Maks. antal forskellige sædskifter:{' '}
+            {constraints.maxDistinctRotations ?? 'Ingen grænse'}
+          </p>
           {constraints.cropAreaLimits.length === 0 ? (
             <p>Arealgrænser for afgrøder: Ingen grænser</p>
           ) : (

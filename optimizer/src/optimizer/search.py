@@ -4,6 +4,7 @@ import logging
 import math
 import os
 from collections.abc import Callable, Mapping
+from threading import Lock
 
 from ortools.sat.python import cp_model
 
@@ -16,11 +17,53 @@ PROGRESS_AFTER_SECONDS = 10 * 60
 ProgressReporter = Callable[[OptimizationProgress], None]
 
 
+class SearchBounds:
+    """Best feasible score and upper bound in one search space, in solver units."""
+
+    def __init__(self, score: float, units: int, on_progress: ProgressReporter | None):
+        self.score = score
+        self.bound = math.inf
+        self.units = units
+        self.on_progress = on_progress
+        self.last_displayed_gap = math.inf
+        self.lock = Lock()
+
+    def start_stage(self, score: float):
+        # A shortlist keeps the last live report, but calculates its own bound.
+        with self.lock:
+            self.score = score
+            self.bound = math.inf
+
+    def update(self, bound: float, score: float = -math.inf):
+        with self.lock:
+            better_plan = score > self.score
+            if not better_plan and bound >= self.bound:
+                return
+            self.bound = min(self.bound, bound)
+            self.score = max(self.score, score)
+            if self.on_progress is None or not math.isfinite(self.score):
+                return
+            progress = OptimizationProgress(
+                net_db2_dkk_per_year=self.score / self.units,
+                optimality_gap_pct=objective_gap_pct(self.bound, self.score),
+            )
+            displayed = progress.displayed_gap_pct
+            if better_plan or (displayed is not None and displayed < self.last_displayed_gap):
+                self.on_progress(progress)
+                self.last_displayed_gap = math.inf if displayed is None else displayed
+
+
 class _SearchProgress(cp_model.CpSolverSolutionCallback):
-    def __init__(self, units_per_dkk_year: int, on_progress: ProgressReporter | None = None):
+    def __init__(
+        self,
+        units_per_dkk_year: int,
+        bounds: SearchBounds | None = None,
+        on_improvement: Callable[[cp_model.CpSolverSolutionCallback], None] | None = None,
+    ):
         super().__init__()
         self.units_per_dkk_year = units_per_dkk_year
-        self.on_progress = on_progress
+        self.bounds = bounds
+        self.on_improvement = on_improvement
         self.best = -math.inf
         self.first_solution_seconds: float | None = None
 
@@ -28,16 +71,16 @@ class _SearchProgress(cp_model.CpSolverSolutionCallback):
         if self.first_solution_seconds is None:
             self.first_solution_seconds = self.wall_time
         objective = self.objective_value
+        if self.bounds is not None:
+            self.bounds.update(self.best_objective_bound, objective)
         if objective <= self.best:
             return
         self.best = objective
+        if self.on_improvement is not None:
+            self.on_improvement(self)
         elapsed = self.wall_time
         net_db2 = objective / self.units_per_dkk_year
         gap = optimality_gap_pct(self)
-        if self.on_progress is not None:
-            self.on_progress(
-                OptimizationProgress(net_db2_dkk_per_year=net_db2, optimality_gap_pct=gap)
-            )
         if elapsed >= PROGRESS_AFTER_SECONDS:
             logger.info(
                 "elapsed_seconds=%.1f net_db2_dkk_per_year=%s%s",
@@ -76,11 +119,18 @@ def search(
     require_solution: bool,
     objective_units_per_dkk_year: int | None = None,
     on_progress: ProgressReporter | None = None,
+    presolve: bool = False,
+    fix_hint: bool = False,
+    solver: cp_model.CpSolver | None = None,
+    on_improvement: Callable[[cp_model.CpSolverSolutionCallback], None] | None = None,
+    bounds: SearchBounds | None = None,
 ) -> tuple[cp_model.CpSolver, cp_model.CpSolverStatus]:
-    solver = cp_model.CpSolver()
+    if solver is None:
+        solver = cp_model.CpSolver()
     solver.parameters.num_search_workers = int(os.getenv("OPTIMIZER_SOLVER_THREADS", "2"))
     # Presolve spends most of its time comparing near-identical rotation options.
-    solver.parameters.cp_model_presolve = False
+    solver.parameters.cp_model_presolve = presolve
+    solver.parameters.fix_variables_to_their_hinted_value = fix_hint
     solver.parameters.relative_gap_limit = relative_gap
     # A simulation job must publish a plan or a reason. Quota analysis manages
     # its own per-point budgets and can use an UNKNOWN point's objective bound.
@@ -88,10 +138,16 @@ def search(
     if require_solution:
         seconds = solver_time_limit(seconds)
         if objective_units_per_dkk_year is not None:
-            progress = _SearchProgress(objective_units_per_dkk_year, on_progress)
+            if bounds is None and on_progress is not None:
+                bounds = SearchBounds(-math.inf, objective_units_per_dkk_year, on_progress)
+            progress = _SearchProgress(objective_units_per_dkk_year, bounds, on_improvement)
+    if bounds is not None:
+        solver.best_bound_callback = bounds.update
     solver.parameters.max_time_in_seconds = seconds
     with interruptible_search(solver):
         status = solver.solve(model, progress)
+        if bounds is not None and status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+            bounds.update(solver.best_objective_bound, solver.objective_value)
     if status == cp_model.UNKNOWN:
         check_stop()
     if progress is not None:

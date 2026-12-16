@@ -149,19 +149,39 @@ it('stops showing running when polling returns failure without saved output', as
   )
 })
 
+const RunningInspector = () => {
+  const { syncSimulations } = useOptimizationRunsContext()
+  useEffect(() => syncSimulations([simulation]), [syncSimulations])
+  return createElement(OptimizationBanner, {
+    farmId: 'farm', simulationId: 'sim', optimizationKind: 'optimize',
+    run: useOptimizationRun('sim'), fields: [], rotationOptionsError: null,
+  })
+}
+
+it('shows a tighter reported gap on the next poll even at unchanged DB2', async () => {
+  const poll = (db2: number, gap: number) => api.fetcher.mockResolvedValue({
+    ...active, progress: { netDb2DkkPerYear: db2, optimalityGapPct: gap },
+  })
+  poll(110_000, 0.28)
+  await act(async () => root.render(
+    createElement(OptimizationRunsProvider, { children: createElement(RunningInspector) }),
+  ))
+  expect(container.textContent).toContain('højst 0,28 %')
+  poll(110_000, 0.23)
+  await act(async () => vi.advanceTimersByTimeAsync(2000))
+  expect(container.textContent).toContain('110.000 kr./år.')
+  expect(container.textContent).toContain('højst 0,23 %')
+  poll(110_500, 0.2)
+  await act(async () => vi.advanceTimersByTimeAsync(2000))
+  expect(container.textContent).toContain('110.500 kr./år.')
+  expect(container.textContent).toContain('højst 0,20 %')
+})
+
 it('stops the displayed run and polls until the worker has finished', async () => {
   api.fetcher.mockResolvedValue(active)
   vi.mocked(stopSimulationOptimization).mockResolvedValue({ ...active, stopRequested: true })
-  const Inspector = () => {
-    const { syncSimulations } = useOptimizationRunsContext()
-    useEffect(() => syncSimulations([simulation]), [syncSimulations])
-    return createElement(OptimizationBanner, {
-      farmId: 'farm', simulationId: 'sim', optimizationKind: 'optimize',
-      run: useOptimizationRun('sim'), fields: [], rotationOptionsError: null,
-    })
-  }
   await act(async () => root.render(
-    createElement(OptimizationRunsProvider, { children: createElement(Inspector) }),
+    createElement(OptimizationRunsProvider, { children: createElement(RunningInspector) }),
   ))
   const button = container.querySelector('button')!
   expect(button.textContent).toBe('Stop optimering')

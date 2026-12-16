@@ -217,6 +217,7 @@ export type OptimizationConstraints = {
   minFeedUnits: number | null
   maxFeedUnits: number | null
   maxFieldsWithNewRotation: number | null
+  maxDistinctRotations: number | null
   cropPercentages: CropPercentageConstraint[]
   cropAreaLimits: CropAreaLimit[]
   globallyAllowedRotationIds: string[] | null

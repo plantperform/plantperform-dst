@@ -219,6 +219,7 @@ class QuotaTradeWorkerTests(unittest.TestCase):
             output=SimpleNamespace(
                 status="OPTIMAL",
                 optimality_gap_pct=0.0,
+                gap_limit_pct=0.2,
                 total_db2=1,
                 total_n_load_kg=0,
                 total_leaching_kg=0,
@@ -244,6 +245,7 @@ class QuotaTradeWorkerTests(unittest.TestCase):
         self.assertEqual(yearly.call_args.kwargs["quota_trades"], (TRADE,))
         response = finish.call_args.kwargs["output"]["response"]
         self.assertEqual(response["quota_trades"], [chosen.model_dump(mode="json")])
+        self.assertEqual(response["gap_limit_pct"], 0.2)
 
 
 if __name__ == "__main__":

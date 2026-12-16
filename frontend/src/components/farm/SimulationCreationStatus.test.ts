@@ -29,6 +29,7 @@ const simulation = (
     minFeedUnits: null,
     maxFeedUnits: null,
     maxFieldsWithNewRotation: null,
+    maxDistinctRotations: null,
     cropPercentages: [],
     cropAreaLimits: [],
     globallyAllowedRotationIds: null,

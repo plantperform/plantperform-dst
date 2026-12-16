@@ -31,6 +31,7 @@ import {
   totalFieldAreaHa,
   type CropAreaLimitInput,
 } from '@/lib/crop-area-limits'
+import { distinctRotationLimitError } from '@/lib/simulation-settings'
 
 type SaveState =
   | { kind: 'idle' }
@@ -83,6 +84,9 @@ export const useRulesLimits = (
   const [cropPickerOpen, setCropPickerOpen] = useState(false)
   const [minFeedUnits, setMinFeedUnits] = useState(constraints.minFeedUnits)
   const [maxFeedUnits, setMaxFeedUnits] = useState(constraints.maxFeedUnits)
+  const [maxDistinctRotations, setMaxDistinctRotations] = useState(
+    constraints.maxDistinctRotations ?? null,
+  )
   const [maxNLoadInputs, setMaxNLoadInputs] = useState(() =>
     buildMaxNLoadInputs(catchmentKeys, savedMaxNLoad),
   )
@@ -111,6 +115,8 @@ export const useRulesLimits = (
   )
   const minFeedUnitsChanged = minFeedUnits !== constraints.minFeedUnits
   const maxFeedUnitsChanged = maxFeedUnits !== constraints.maxFeedUnits
+  const rotationLimitChanged =
+    maxDistinctRotations !== (constraints.maxDistinctRotations ?? null)
   const cropDrafts = cropInputs.map((input) => hectareDraft(input, totalAreaHa))
   const cropAreaLimits = cropDrafts.map(cropAreaLimitFromDraft)
   const rangeByCode = new Map(
@@ -125,6 +131,7 @@ export const useRulesLimits = (
   const changedSections = [
     nLoadChangedKeys.size > 0 ? 'Udledning' : null,
     minFeedUnitsChanged || maxFeedUnitsChanged ? 'Foderenheder' : null,
+    rotationLimitChanged ? 'Sædskifter' : null,
     sameCropAreaLimits(cropAreaLimits, constraints.cropAreaLimits)
       ? null
       : 'Afgrøder',
@@ -156,9 +163,15 @@ export const useRulesLimits = (
     setCropInputs(inputs)
   }
 
+  const editMaxDistinctRotations = (value: number | null) => {
+    edited()
+    setMaxDistinctRotations(value)
+  }
+
   const discard = () => {
     setMinFeedUnits(constraints.minFeedUnits)
     setMaxFeedUnits(constraints.maxFeedUnits)
+    setMaxDistinctRotations(constraints.maxDistinctRotations ?? null)
     setMaxNLoadInputs(buildMaxNLoadInputs(catchmentKeys, savedMaxNLoad))
     setCropInputs(constraints.cropAreaLimits.map(inputFromCropAreaLimit))
     setShowCropAreaErrors(false)
@@ -166,6 +179,12 @@ export const useRulesLimits = (
   }
 
   const save = async (): Promise<boolean> => {
+    const rotationError = distinctRotationLimitError(maxDistinctRotations)
+    if (rotationError) {
+      setEditing(true)
+      setSaveState({ kind: 'error', message: rotationError })
+      return false
+    }
     if (hasCropAreaLimitErrors) {
       setShowCropAreaErrors(true)
       setEditing(true)
@@ -181,6 +200,7 @@ export const useRulesLimits = (
         ...constraints,
         minFeedUnits,
         maxFeedUnits,
+        maxDistinctRotations,
         maxNLoadByCatchment,
         cropAreaLimits,
       })
@@ -189,6 +209,7 @@ export const useRulesLimits = (
       })
       setMinFeedUnits(updated.constraints.minFeedUnits)
       setMaxFeedUnits(updated.constraints.maxFeedUnits)
+      setMaxDistinctRotations(updated.constraints.maxDistinctRotations ?? null)
       setMaxNLoadInputs(
         buildMaxNLoadInputs(
           catchmentKeys,
@@ -235,6 +256,9 @@ export const useRulesLimits = (
     setCropPickerOpen,
     minFeedUnits,
     maxFeedUnits,
+    maxDistinctRotations,
+    rotationLimitChanged,
+    editMaxDistinctRotations,
     maxNLoadInputs,
     cropInputs,
     showCropAreaErrors,
