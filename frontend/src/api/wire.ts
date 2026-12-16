@@ -39,6 +39,7 @@ const SHARED_NAMES: Record<string, string> = {
   fravalgteAfgrodeKoder: 'removedCropCodes',
   eeaFdato: 'catchCropSowingDate',
   eeaPrecisionDagsbasis: 'catchCropDailyBasis',
+  majsHoestdato: 'maizeHarvestDate',
   godning: 'fertiliser',
   fertiliser: 'fertiliserType',
   oekoNLoft: 'organicNCeiling',

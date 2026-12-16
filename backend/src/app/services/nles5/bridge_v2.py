@@ -61,7 +61,11 @@ from __future__ import annotations
 from functools import lru_cache
 
 from app.domain.soil import MissingSoilDataError, PercolationByKategori
-from app.services.nles5.engine import calculate_leaching
+from app.services.nles5.engine import (
+    MAJS_HOESTDATO_DEFAULT,
+    calculate_leaching,
+    majs_hoestdato_effekt,
+)
 from app.services.rotations import afgroede_normer, afstromning
 from app.services.virkemidler import praecisionsgoedskning_tilladt
 
@@ -225,14 +229,20 @@ _UDL_VIRKEMIDDEL: dict[int, dict[str, bool]] = {
 _NO_VIRKEMIDDEL: dict[str, bool] = {"eea": False, "ema": False, "ets": False}
 
 # Fixed NUAR EEA strength when efterafgrøde/udlæg is present (streamlit_app.py:
-# `EEA = 0.45 if eea_on else 0.0`). The lower majs rate applies to the same 6
-# majs-hovedafgrødekoder as Fmajs (PUMR, Tabel A: "Majs" er her defineret ved
-# værdien 3 i Afgrødetabel 2027's kolonne "Praec.goedsk.eff.", som er
-# nøjagtig samme 6 koder). It is the bekendtgørelse's 10 % (§ 44, stk. 2 in the
-# supplerende høring), not the 0.15 "EffektUdlaegMajs" in SGAV's Parametre og
-# konstanter.
+# `EEA = 0.45 if eea_on else 0.0`), scaled by the establishment date (§ 43,
+# stk. 1, engine.fdato_step_factor) or the Bilag 8 daily curve (§ 44). In majs
+# the strength is instead 28/19/10 % by the harvest date of the majs (§ 43,
+# stk. 3, engine.majs_hoestdato_effekt), on the same 6 majs-hovedafgrødekoder
+# as Fmajs (PUMR, Tabel A: "Majs" er her defineret ved værdien 3 i
+# Afgrødetabel 2027's kolonne "Praec.goedsk.eff.", som er nøjagtig samme 6
+# koder); not the 0.15 "EffektUdlaegMajs" in SGAV's Parametre og konstanter.
 _EEA_STRENGTH = 0.45
-_EEA_STRENGTH_MAJS = 0.10
+# Efterafgrøder sown as udlæg in the hovedafgrøde. § 43, stk. 2 gives them the
+# steps by the harvest date of the hovedafgrøde, which the scenario's one
+# efterafgrøde date stands in for, and § 44, stk. 2 keeps them off the daily
+# curve. 968 "pligtige" and the renbestand codes 950-952 are sown after
+# harvest and keep the establishment-date rules.
+_UDLAEG_EFTERAFGROEDE_KODER: frozenset[int] = frozenset({953, 954, 970})
 _EMA_STRENGTH = 0.20
 _ETS_STRENGTH = 0.20
 _PRAECISIONSJORDBRUG_EPJ = 0.04
@@ -474,6 +484,44 @@ def _resolve_wp(
     return 7 if prev_wp == 7 or prev_afgrode_kode in _MAJS_KARTOFFEL_KODER else 2
 
 
+def _efterafgroede_effekt(
+    afgrode_kode: int,
+    udlaeg_kode: int | None,
+    vk: dict[str, bool],
+    fdato: str,
+    precision_dagsbasis: bool,
+    majs_hoestdato: str,
+) -> dict:
+    """The EEA inputs of a position: strength, date and whether the daily curve applies.
+
+    - Udlæg in majs (§ 43, stk. 3): 28/19/10 % by the harvest date of the
+      majs, independent of the efterafgrøde date; Fdato 1.0 keeps the engine
+      from scaling it, and the daily curve never applies.
+    - Efterafgrøde sown as udlæg (953, 954, 970; § 43, stk. 2 and § 44,
+      stk. 2): the efterafgrøde date read as the harvest date of the
+      hovedafgrøde, always as the §43 steps.
+    - Any other efterafgrøde (§ 43, stk. 1 and § 44): the efterafgrøde date,
+      as the steps or, with precision technology, the daily curve.
+    """
+    if not vk["eea"]:
+        return {
+            "EEA": 0.0, "Fdato": fdato, "precision_dagsbasis": precision_dagsbasis,
+            "majs_hoestdato": None, "efterafgroede_som_udlaeg": False,
+        }
+    if afgrode_kode in _FMAJS_HOVEDAFGRODE_KODER:
+        return {
+            "EEA": majs_hoestdato_effekt(majs_hoestdato), "Fdato": 1.0,
+            "precision_dagsbasis": False,
+            "majs_hoestdato": majs_hoestdato, "efterafgroede_som_udlaeg": True,
+        }
+    som_udlaeg = udlaeg_kode in _UDLAEG_EFTERAFGROEDE_KODER
+    return {
+        "EEA": _EEA_STRENGTH, "Fdato": fdato,
+        "precision_dagsbasis": precision_dagsbasis and not som_udlaeg,
+        "majs_hoestdato": None, "efterafgroede_som_udlaeg": som_udlaeg,
+    }
+
+
 @lru_cache(maxsize=20_000)
 def evaluate_leaching_position(
     afgrode_kode: int,
@@ -497,6 +545,7 @@ def evaluate_leaching_position(
     irrigated: bool = False,
     fdato: str = "20/8",
     precision_dagsbasis: bool = False,
+    majs_hoestdato: str = MAJS_HOESTDATO_DEFAULT,
     praecisionsjordbrug: bool = False,
     percolation_by_kategori: PercolationByKategori | None = None,
     org_n_topsoil: float | None = None,
@@ -577,16 +626,12 @@ def evaluate_leaching_position(
         "Fmajs_anvendt": fmajs_anvendt,
         # EEA/EMA/ETS are derived from the rotation's udlægskode (see
         # _UDL_VIRKEMIDDEL above), not freely selected. Fdato/precision_dagsbasis
-        # is a scenarie-level Phase 8 setting applied equally to every year with
-        # efterafgrøde. Efterafgrøde in maize has the lower statutory
-        # 10 % effect (see _EEA_STRENGTH_MAJS); EMA and ETS each have a flat
-        # 20 % effect.
-        "EEA": (
-            (_EEA_STRENGTH_MAJS if afgrode_kode in _FMAJS_HOVEDAFGRODE_KODER else _EEA_STRENGTH)
-            if vk["eea"]
-            else 0.0
+        # and majs_hoestdato are scenarie-level settings applied equally to
+        # every year with efterafgrøde; _efterafgroede_effekt says which of
+        # them a position follows. EMA and ETS each have a flat 20 % effect.
+        **_efterafgroede_effekt(
+            afgrode_kode, udlaeg_kode, vk, fdato, precision_dagsbasis, majs_hoestdato,
         ),
-        "Fdato": fdato, "precision_dagsbasis": precision_dagsbasis,
         "EMA": _EMA_STRENGTH if vk["ema"] else 0.0,
         "ETS": _ETS_STRENGTH if vk["ets"] else 0.0,
         "EPJ": (

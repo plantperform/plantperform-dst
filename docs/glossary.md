@@ -144,6 +144,7 @@ field" column is the name on the wire.
 | tilvalgt og fravalgt afgrøde på en vandingsmark | `IrrigationException`, `irrigationExceptions`, `addedCropCodes`, `removedCropCodes` | `undtagelser`, `tilvalgteAfgrodeKoder`, `fravalgteAfgrodeKoder` | What one vandingsmark waters on top of, or leaves out of, the shared afgrøder. The field still follows later changes to the shared list |
 | F-dato for efterafgrøde | `catchCropSowingDate`, `sowingDate` | `eeaFdato` | |
 | dagsbasis | `catchCropDailyBasis` | `eeaPrecisionDagsbasis` | |
+| høstdato for majs | `maizeHarvestDate`, `MAIZE_HARVEST_INTERVALS`, `maizeHarvestLabel`, `maizeHarvestEffectPercent`, `rotationsIncludeMaize` | `majsHoestdato` | The harvest-date interval of the majs, which gives an efterafgrøde sown as udlæg in it its effect (§ 43, stk. 3): 28 % to 15/9, 19 % to 29/9, 10 % to 12/10, none later. One setting for every year with majs and efterafgrøde, independent of the F-dato and dagsbasis; editable only when a chosen rotation grows majs |
 
 ## Fertiliser
 

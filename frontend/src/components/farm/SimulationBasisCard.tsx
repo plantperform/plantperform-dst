@@ -8,6 +8,7 @@ import { useFarmReadOnly } from '@/components/farm/farm-access-context'
 import { Button } from '@/components/ui/button'
 import { cropLabelByCode } from '@/lib/crop-label'
 import { formatNumber } from '@/lib/field-domain'
+import { maizeHarvestLabel } from '@/lib/nles5-detail-labels'
 import {
   autumnAllocationLabel,
   catchCropSowingLabel,
@@ -83,6 +84,10 @@ const basisValues = (
         simulation.catchCropSowingDate,
         simulation.catchCropDailyBasis,
       ),
+    },
+    {
+      label: 'Høstdato for majs',
+      value: maizeHarvestLabel(simulation.maizeHarvestDate),
     },
     { label: 'Præcisionsjordbrug', value: yesNo(simulation.precisionFarming) },
     { label: 'Tidlig såning', value: yesNo(simulation.earlySowing) },

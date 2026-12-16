@@ -55,6 +55,7 @@ const buildCopyInput = (
   fertiliser: simulation.fertiliser,
   catchCropSowingDate: simulation.catchCropSowingDate,
   catchCropDailyBasis: simulation.catchCropDailyBasis,
+  maizeHarvestDate: simulation.maizeHarvestDate,
   includePrecedingCropValue: simulation.includePrecedingCropValue,
 }) satisfies CreateSimulationInput & Record<CopiedSetting, unknown>
 

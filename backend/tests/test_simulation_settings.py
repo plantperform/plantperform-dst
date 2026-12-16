@@ -145,6 +145,18 @@ class SimulationSettingsTests(DatabaseTests):
                 "farm", created.id, UpdateSimulationRequest(expected_revision=0, name="Lost"), EMAIL
             )
 
+    def test_majs_hoestdato_is_stored_and_counts_as_a_setting(self):
+        created = self.create(majs_hoestdato="15/9")
+        self.assertEqual(created.majs_hoestdato, "15/9")
+        edited = settings.update_settings(
+            "farm",
+            created.id,
+            UpdateSimulationRequest(expected_revision=0, majs_hoestdato="12/10"),
+            EMAIL,
+        )
+        self.assertEqual((edited.majs_hoestdato, edited.revision), ("12/10", 1))
+        self.assertEqual(self.create().majs_hoestdato, "29/9")
+
     def test_settings_can_be_saved_without_summary_before_optimization(self):
         from app.data import read_model_store
 

@@ -11,6 +11,10 @@ import type {
 } from '@/api/types'
 import { STANDARD_PROFILE_ID } from '@/lib/economics-profiles'
 import {
+  maizeHarvestEffectPercent,
+  maizeHarvestLabel,
+} from '@/lib/nles5-detail-labels'
+import {
   AUTUMN_N_EXTRA_LEACHING_PCT,
   autumnAllocationLabel,
   autumnCropGroups,
@@ -51,6 +55,7 @@ import {
   organicNCeilingLabel,
   ownRotationVariantsOf,
   precedingCropValueLabel,
+  rotationsIncludeMaize,
   selectedCountsByCategory,
   selectedInCategory,
   selectableRotationCategories,
@@ -765,6 +770,12 @@ describe('counting selected rotations', () => {
   it('ignores a selected variant that no category offers', () => {
     expect(selectedRotations(CATEGORIES, ['10', '999'])).toHaveLength(1)
   })
+
+  it('knows whether a chosen rotation grows maize', () => {
+    expect(rotationsIncludeMaize(CATEGORIES, ['10', '20'])).toBe(false)
+    expect(rotationsIncludeMaize(CATEGORIES, ['10', '11'])).toBe(true)
+    expect(rotationsIncludeMaize(CATEGORIES, [])).toBe(false)
+  })
 })
 
 describe('candidate count', () => {
@@ -853,6 +864,15 @@ describe('summary labels', () => {
       '21.-24. august (42%) · trappesats §37',
     )
     expect(catchCropSowingLabel('22/8', true)).toBe('22/8 · dagsbasis §38')
+  })
+
+  it('names the maize harvest interval and its effect', () => {
+    expect(maizeHarvestLabel('15/9')).toBe('Til og med 15. september (28%)')
+    expect(maizeHarvestLabel('13/10')).toBe('Efter 12. oktober (0%)')
+    expect(maizeHarvestLabel('1/1')).toBe('1/1')
+    expect(
+      ['15/9', '29/9', '12/10', '13/10', ''].map(maizeHarvestEffectPercent),
+    ).toEqual([28, 19, 10, 0, 19])
   })
 
   it('says whether the forfrugtsværdi counts', () => {
@@ -1053,6 +1073,7 @@ describe('toCreateSimulationInput', () => {
       },
       catchCropSowingDate: '20/8',
       catchCropDailyBasis: false,
+      maizeHarvestDate: '29/9',
       precisionFarming: false,
       earlySowing: true,
       intermediateCrop: true,
@@ -1210,6 +1231,7 @@ describe('simulationToFormValues', () => {
     fertiliser: kvaeggylle.fertiliser,
     catchCropSowingDate: '28/8',
     catchCropDailyBasis: false,
+    maizeHarvestDate: '12/10',
     precisionFarming: true,
     earlySowing: false,
     intermediateCrop: true,
@@ -1257,6 +1279,7 @@ describe('simulationToFormValues', () => {
       fertiliser: { ...kvaeggylle.fertiliser, autumnAllocations: [] },
       catchCropSowingDate: '28/8',
       catchCropDailyBasis: false,
+      maizeHarvestDate: '12/10',
       precisionFarming: true,
       earlySowing: false,
       intermediateCrop: true,

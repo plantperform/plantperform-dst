@@ -241,6 +241,11 @@ class Simulation(CamelModel):
     # §38 daily dates, depending on eea_precision_dagsbasis.
     eea_fdato: str = "20/8"
     eea_precision_dagsbasis: bool = False
+    # Harvest-date interval of the majs (§ 43, stk. 3), which gives an
+    # efterafgrøde sown as udlæg in it its effect: 28 % to 15/9, 19 % to 29/9,
+    # 10 % to 12/10, none later. One setting for every year with majs and
+    # efterafgrøde, independent of eea_fdato and eea_precision_dagsbasis.
+    majs_hoestdato: str = "29/9"
     praecisionsjordbrug: bool = False
     tidlig_saaning: bool = True
     mellemafgrode: bool = True
@@ -262,6 +267,7 @@ class CreateSimulationRequest(CamelModel):
     godning: GodningSettings = Field(default_factory=GodningSettings)
     eea_fdato: str = "20/8"
     eea_precision_dagsbasis: bool = False
+    majs_hoestdato: str = "29/9"
     praecisionsjordbrug: bool = False
     tidlig_saaning: bool = True
     mellemafgrode: bool = True
@@ -289,6 +295,7 @@ class UpdateSimulationRequest(CamelModel):
     godning: GodningSettings | None = None
     eea_fdato: str | None = None
     eea_precision_dagsbasis: bool | None = None
+    majs_hoestdato: str | None = None
     praecisionsjordbrug: bool | None = None
     tidlig_saaning: bool | None = None
     mellemafgrode: bool | None = None

@@ -66,8 +66,10 @@ import { AutumnAllocationFields } from '@/components/farm/AutumnAllocationFields
 import { STANDARD_PROFILE } from '@/lib/economics-profiles'
 import { formatNumber, formatWholeNumber } from '@/lib/field-domain'
 import {
+  MAIZE_HARVEST_INTERVALS,
   SOWING_DATE_OPTIONS,
   SOWING_DATE_INTERVALS,
+  maizeHarvestEffectPercent,
   sowingDateEffectPercent,
 } from '@/lib/nles5-detail-labels'
 import {
@@ -92,6 +94,7 @@ import {
   listedAutumnCrops,
   offersNoFertiliser,
   organicFertiliserChoice,
+  rotationsIncludeMaize,
   selectableRotationCategories,
   selectableRotationVariants,
   selectedRotations,
@@ -565,6 +568,10 @@ export const NewScenarioPanel = ({
   }
 
   const catchCropSowingDate = catchCropSowingDateOf(values)
+  const maizeInRotations = rotationsIncludeMaize(
+    categories,
+    values.rotationVariants,
+  )
   const presetModified = isPresetModified(values, fertiliserPresets)
 
   const saveSimulation = async () => {
@@ -1369,6 +1376,31 @@ export const NewScenarioPanel = ({
                   ? 'dagsbasis, §38'
                   : 'trappesats, §37'}
                 )
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Høstdato for majs</Label>
+              <p className="text-xs text-muted-foreground">
+                En efterafgrøde sået som udlæg i majs får sin effekt efter
+                majsens høstdato (§43, stk. 3), uanset etableringen ovenfor -
+                gælder for alle år med majs og efterafgrøde.
+              </p>
+              <select
+                className="w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
+                disabled={!maizeInRotations}
+                {...register('maizeHarvestDate')}
+              >
+                {MAIZE_HARVEST_INTERVALS.map((interval) => (
+                  <option key={interval.date} value={interval.date}>
+                    {interval.label}
+                  </option>
+                ))}
+              </select>
+              <p className="text-xs text-muted-foreground">
+                {maizeInRotations
+                  ? `NUAR EEA-effekt i majs: ${maizeHarvestEffectPercent(values.maizeHarvestDate)} %`
+                  : 'Ingen af de valgte sædskifter har majs.'}
               </p>
             </div>
 

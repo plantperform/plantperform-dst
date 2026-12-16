@@ -94,6 +94,24 @@ export const SOWING_DATE_INTERVALS: { label: string; date: string }[] = [
   { label: '29. august - 7. september (33%)', date: '7/9' },
 ]
 
+// Section 43(3): a catch crop undersown in maize takes its effect from the
+// harvest date of the maize, label -> representative date. After 12 October
+// there is no effect; the first day without one stands for that interval.
+export const MAIZE_HARVEST_INTERVALS: { label: string; date: string }[] = [
+  { label: 'Til og med 15. september (28%)', date: '15/9' },
+  { label: '16.-29. september (19%)', date: '29/9' },
+  { label: '30. september - 12. oktober (10%)', date: '12/10' },
+  { label: 'Efter 12. oktober (0%)', date: '13/10' },
+]
+
+// The interval a scenario starts with, typical for majshelsæd (engine.py's
+// MAJS_HOESTDATO_DEFAULT).
+export const DEFAULT_MAIZE_HARVEST_DATE = '29/9'
+
+export const maizeHarvestLabel = (date: string): string =>
+  MAIZE_HARVEST_INTERVALS.find((interval) => interval.date === date)?.label ??
+  date
+
 // Section 38: Bilag 8's daily curve, tabulated only for 9/8-7/9 (the deadline in section 33(1)(2)).
 export const SOWING_DATE_OPTIONS: string[] = [
   '9/8', '10/8', '11/8', '12/8', '13/8', '14/8', '15/8', '16/8', '17/8', '18/8',
@@ -142,4 +160,23 @@ const EEA_STRENGTH = 0.45
 export const sowingDateEffectPercent = (sowingDate: string, precision: boolean): number => {
   const factor = precision ? (SOWING_DATE_EFFECT_BY_DATE[sowingDate] ?? 1) : sowingDateStepFactor(sowingDate)
   return EEA_STRENGTH * factor * 100
+}
+
+const MAIZE_HARVEST_STEP_RATES: { maxMonth: number; maxDay: number; pct: number }[] = [
+  { maxMonth: 9, maxDay: 15, pct: 28 },
+  { maxMonth: 9, maxDay: 29, pct: 19 },
+  { maxMonth: 10, maxDay: 12, pct: 10 },
+]
+
+// The EEA effect of a catch crop undersown in maize, as a percentage, for the
+// selected harvest-date interval (engine.py's majs_hoestdato_effekt). The
+// catch crop's own sowing date and the daily basis play no part.
+export const maizeHarvestEffectPercent = (harvestDate: string): number => {
+  const parsed = parseSowingDate(harvestDate)
+  if (!parsed) return maizeHarvestEffectPercent(DEFAULT_MAIZE_HARVEST_DATE)
+  const [month, day] = parsed
+  for (const { maxMonth, maxDay, pct } of MAIZE_HARVEST_STEP_RATES) {
+    if (month < maxMonth || (month === maxMonth && day <= maxDay)) return pct
+  }
+  return 0
 }
