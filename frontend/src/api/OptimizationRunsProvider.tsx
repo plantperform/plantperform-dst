@@ -36,7 +36,9 @@ import type {
   Simulation,
   SimulationResult,
 } from '@/api/types'
+import { useCatchmentLabels } from '@/components/farm/catchment-options'
 import { cropAreaViolationsFromDetail } from '@/lib/crop-area-limits'
+import { describeQuotaError, quotaErrorFromDetail } from '@/lib/optimization-quota-error'
 import {
   PERIOD_AVERAGE_OFFERED,
   summarizeOptimizationChanges,
@@ -123,6 +125,7 @@ export const OptimizationRunsProvider = ({
           ...base,
           status: result.status,
           errorCode: result.error?.code,
+          quotaError: quotaErrorFromDetail(result.error?.detail),
           error:
             result.error?.message ??
             (result.status === 'infeasible' ? 'Ingen løsning fundet.' : 'Optimeringen fejlede.'),
@@ -428,9 +431,30 @@ export const OptimizationRunsProvider = ({
     runsRef.current = next
     setRuns(next)
   }, [])
+  // Resolve labels at render time: names may arrive after the final poll.
+  const quotaFailures = useMemo(
+    () => Array.from(runs.values()).flatMap((run) =>
+      (run.status === 'failed' || run.status === 'infeasible') && run.quotaError
+        ? [{ run, detail: run.quotaError }]
+        : [],
+    ),
+    [runs],
+  )
+  const { catchmentLabel } = useCatchmentLabels(quotaFailures.length > 0)
+  const displayRuns = useMemo(() => {
+    if (quotaFailures.length === 0) return runs
+    const labeledRuns = new Map(runs)
+    for (const { run, detail } of quotaFailures) {
+      labeledRuns.set(run.simulationId, {
+        ...run,
+        error: describeQuotaError(detail, catchmentLabel),
+      })
+    }
+    return labeledRuns
+  }, [runs, quotaFailures, catchmentLabel])
   const value = useMemo(
     () => ({
-      runs,
+      runs: displayRuns,
       staleSince,
       startRun,
       stopRun,
@@ -438,7 +462,7 @@ export const OptimizationRunsProvider = ({
       markStale,
       syncSimulations,
     }),
-    [runs, staleSince, startRun, stopRun, dismissRun, markStale, syncSimulations],
+    [displayRuns, staleSince, startRun, stopRun, dismissRun, markStale, syncSimulations],
   )
   return (
     <OptimizationRunsContext.Provider value={value}>

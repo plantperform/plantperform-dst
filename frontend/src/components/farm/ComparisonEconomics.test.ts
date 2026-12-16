@@ -42,7 +42,6 @@ const statement: EconomicsStatement = {
 // 200 kg N bought at 40 kr in every year: 8.000 kr a year.
 const bought: SimulationQuotaTrade = {
   catchmentId: 1,
-  catchmentName: null,
   tradeKgByYear: Object.fromEntries(
     ROTATION_CALENDAR_YEARS.map((year) => [year, 200]),
   ),

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, createElement, useEffect } from 'react'
+import { act, createContext, createElement, useContext, useEffect } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
@@ -13,6 +13,7 @@ import {
 import { OptimizationRunsProvider } from '@/api/OptimizationRunsProvider'
 import { useOptimizationRun, useOptimizationRunsContext } from '@/api/optimization-runs'
 import type { Simulation, SimulationResult } from '@/api/types'
+import { fromWire } from '@/api/wire'
 import { OptimizationBanner } from '@/components/farm/OptimizationRunStatus'
 import {
   DEFAULT_OPTIMIZATION_SETTINGS,
@@ -27,8 +28,10 @@ vi.mock('@/lib/optimization-run', async (importOriginal) => ({
   },
 }))
 const api = vi.hoisted(() => ({ fetcher: vi.fn(), view: vi.fn() }))
+const CatchmentNames = createContext<Record<number, string | null>>({})
 vi.mock('@/api/client', () => ({ fetcher: api.fetcher, ApiError: class extends Error {} }))
 vi.mock('@/api/hooks', () => ({
+  useCatchmentNames: () => ({ data: useContext(CatchmentNames) }),
   fetchSimulationView: api.view,
   simulationsKey: () => '/simulations',
   isSimulationsFieldsKey: () => false,
@@ -225,5 +228,43 @@ it.each([
   expect(container.textContent).toContain(reason)
   expect(button?.textContent).toBe('Åbn regler')
   expect(onOpenRules).toHaveBeenCalledOnce()
+  expect(api.fetcher).toHaveBeenCalledTimes(1)
+})
+
+it.each([
+  {
+    status: 'failed', code: 'INVALID_INPUT',
+    detail: { kind: 'quota_trade_no_fields', kystvandId: 109 },
+    message: 'Kvotehandel er ikke mulig i Hejlsminde Nor: ingen kvotegivende marker.',
+  },
+  {
+    status: 'infeasible', code: 'INFEASIBLE',
+    detail: {
+      kind: 'quota_shortfall',
+      shortfalls: [
+        { kystvandId: 109, calendarYear: 2029, minimumLoadKgN: 4200.7, limitKgN: 3737.9 },
+        { kystvandId: 205, calendarYear: 2027, minimumLoadKgN: 60, limitKgN: 55 },
+        { kystvandId: null, calendarYear: null, minimumLoadKgN: 80, limitKgN: 70 },
+      ],
+    },
+    message: 'Med de valgte sædskifter kan udledningen ikke komme under grænsen i ' +
+      'Hejlsminde Nor i 2029 (mindst 4.201 kg N, grænse 3.737 kg N), ' +
+      'Kystvandopland 205 i 2027 (mindst 60 kg N, grænse 55 kg N) og ' +
+      'marker uden kystvandopland (mindst 80 kg N, grænse 70 kg N). ' +
+      'Vælg flere sædskifter, eller hæv maks. udledning under Grænser.',
+  },
+])('labels a $code quota error even when names arrive after the run', async (example) => {
+  api.fetcher.mockResolvedValue({
+    ...active, status: example.status, error: fromWire({
+      code: example.code, message: 'Fallback', detail: example.detail,
+    }),
+  })
+  const tree = createElement(OptimizationRunsProvider, { children: createElement(RunningInspector) })
+  await act(async () => root.render(createElement(CatchmentNames, { value: {} }, tree)))
+  expect(container.textContent).toContain('Kystvandopland 109')
+  await act(async () => root.render(
+    createElement(CatchmentNames, { value: { 109: 'Hejlsminde Nor', 205: null } }, tree),
+  ))
+  expect(container.textContent).toContain(example.message)
   expect(api.fetcher).toHaveBeenCalledTimes(1)
 })

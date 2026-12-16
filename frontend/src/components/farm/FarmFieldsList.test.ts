@@ -118,7 +118,6 @@ const trade = (
   )
   return {
     catchmentId,
-    catchmentName: null,
     tradeKgByYear: Object.fromEntries(
       ROTATION_CALENDAR_YEARS.map((year, index) => [year, amounts[index]]),
     ),

@@ -390,27 +390,23 @@ def _n_ceiling_shortfall_error(
     )
 
 
-def _kg(value: int) -> str:
-    return f"{value:,}".replace(",", ".")
+class UntradableQuotaError(ValueError):
+    def __init__(self, kystvand_id: int, reason: str):
+        super().__init__(
+            f"Kvotehandel er ikke mulig i kystvandopland {kystvand_id}: {reason.lower()}."
+        )
+        self.detail = {"kind": "quota_trade_no_fields", "kystvandId": kystvand_id}
 
 
-def _kystvand_names(farm_id: str, email: str) -> dict[int | None, str]:
-    return {
-        row.kystvand_id: row.kystvand_navn
-        for row in repository.get_farm_udledning_per_kystvandopland(farm_id, email) or []
-    }
-
-
-def _kystvand_name(names: dict[int | None, str], kystvand_id: int | None) -> str:
-    return names.get(kystvand_id) or (
-        f"kystvandopland {kystvand_id}" if kystvand_id is not None else "marker uden kystvandopland"
-    )
+class QuotaShortfallError(OptimizationInfeasibleError):
+    def __init__(self, shortfalls: list[dict]):
+        super().__init__("Med de valgte sædskifter kan udledningen ikke komme under grænsen.")
+        self.detail = {"kind": "quota_shortfall", "shortfalls": shortfalls}
 
 
 def _validate_quota_trades(
     fields: list[FieldRecord],
     quota_trades: tuple[QuotaTradeSetting, ...],
-    names: dict[int | None, str],
 ) -> None:
     """Check each kvotehandel against this run's marker.
 
@@ -421,39 +417,26 @@ def _validate_quota_trades(
     for trade in quota_trades:
         reason = untradable_quota_reason(trade.kystvand_id in kvotegivende)
         if reason is not None:
-            raise ValueError(
-                f"Kvotehandel er ikke mulig i {_kystvand_name(names, trade.kystvand_id)}: "
-                f"{reason.lower()}."
-            )
+            raise UntradableQuotaError(trade.kystvand_id, reason)
 
 
 def _quota_shortfall_error(
-    farm_id: str,
-    email: str,
     lowest: dict[NLoadKey, float],
     caps: dict[NLoadKey, float | None],
-) -> OptimizationInfeasibleError | None:
-    over = [
-        (key, value, cap)
-        for key, value in lowest.items()
-        if (cap := caps.get(key)) is not None and value > cap
+) -> QuotaShortfallError | None:
+    shortfalls = [
+        {
+            "kystvandId": catchment_id,
+            "calendarYear": (
+                None if year is None else candidate_evaluator.START_CALENDAR_YEAR + year
+            ),
+            "minimumLoadKgN": value,
+            "limitKgN": cap,
+        }
+        for (catchment_id, year), value in lowest.items()
+        if (cap := caps.get((catchment_id, year))) is not None and value > cap
     ]
-    if not over:
-        return None
-    names = _kystvand_names(farm_id, email)
-    parts = []
-    for (kystvand_id, year), value, cap in over:
-        name = _kystvand_name(names, kystvand_id)
-        when = "" if year is None else f" i {candidate_evaluator.START_CALENDAR_YEAR + year}"
-        parts.append(
-            f"{name}{when} (mindst {_kg(math.ceil(value))} kg N, "
-            f"grænse {_kg(math.floor(cap))} kg N)"
-        )
-    listed = parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} og {parts[-1]}"
-    return OptimizationInfeasibleError(
-        f"Med de valgte sædskifter kan udledningen ikke komme under grænsen i {listed}. "
-        "Vælg flere sædskifter, eller hæv maks. udledning under Grænser."
-    )
+    return QuotaShortfallError(shortfalls) if shortfalls else None
 
 
 @with_snapshot_rotations
@@ -555,8 +538,6 @@ def run_optimization(
 
     if output.status == "INFEASIBLE":
         error = _quota_shortfall_error(
-            farm_id,
-            email,
             _lowest_n_load_by_kystvandopland(field_inputs, fixed_fields),
             {(kystvand_id, None): cap for kystvand_id, cap in max_n_load.items()},
         )
@@ -1027,8 +1008,7 @@ def run_yearly_optimization(
     field_inputs = list(built.input.fields)
     fixed_fields = list(built.input.fixed_fields)
     n_ceiling = built.input.constraints.max_udnyttet_n_per_harmoni_ha
-    names = _kystvand_names(farm_id, email) if quota_trades else {}
-    _validate_quota_trades(fields, quota_trades, names)
+    _validate_quota_trades(fields, quota_trades)
     model = cp_model.CpModel()
     output = solve_yearly(
         built.input, hint, model=model, require_solution=True, on_progress=on_progress
@@ -1037,8 +1017,6 @@ def run_yearly_optimization(
     if output.status == "INFEASIBLE":
         traded = {trade.kystvand_id for trade in quota_trades}
         error = _quota_shortfall_error(
-            farm_id,
-            email,
             _lowest_n_load_by_kystvandopland_and_year(field_inputs, fixed_fields),
             {
                 (kystvand_id, year): cap
@@ -1085,7 +1063,6 @@ def run_yearly_optimization(
         quota_trades=tuple(
             SimulationQuotaTrade(
                 kystvand_id=trade.kystvand_id,
-                kystvand_navn=names.get(trade.kystvand_id),
                 trade_kg_by_year={
                     candidate_evaluator.START_CALENDAR_YEAR + y: kg
                     for y, kg in enumerate(output.quota_trades[trade.kystvand_id])

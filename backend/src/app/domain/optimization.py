@@ -236,7 +236,6 @@ class SimulationQuotaTrade(CamelModel):
     """A kvotehandel a run chose: per calendar year, > 0 buys and < 0 sells."""
 
     kystvand_id: int
-    kystvand_navn: str | None = None
     trade_kg_by_year: dict[int, int]
     buy_price_kr_per_kg: float
     sell_price_kr_per_kg: float

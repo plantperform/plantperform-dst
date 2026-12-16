@@ -239,7 +239,6 @@ def staging_values(row: object, imk_id: int) -> tuple:
         json.dumps(crop_history),
         clean_int(row.JB_Kode),
         clean_int(row.KystvandID),
-        clean_str(row.kystvand_navn),
         clean_float_rounded(row.RetTot, RETENTION_ROUND_DIGITS),
         udledningsgraense,
         clean_bool(row.oeko),
@@ -279,7 +278,6 @@ def load_staging(run: LoadRun, *, batch_size: int = DEFAULT_BATCH_SIZE) -> None:
             "kvotegivende",
             "omlaegningsplan_virkemiddel",
             "omlaegningsplan_status",
-            "kystvand_navn",
             "orgNtopsoil2024",
             "S_soil2024",
         ]
@@ -297,7 +295,7 @@ def load_staging(run: LoadRun, *, batch_size: int = DEFAULT_BATCH_SIZE) -> None:
                     imk_id bigint PRIMARY KEY, marknr text, markblok text, journalnr text, cvr text,
                     area_ha double precision, fradragsareal_ha double precision NOT NULL,
                     crop_history jsonb, jbnr smallint,
-                    kystvand_id integer, kystvand_navn text, retention double precision,
+                    kystvand_id integer, retention double precision,
                     udledningsgraense_kgn_ha double precision, oeko boolean,
                     oestoette boolean, hoejeste_hnv smallint, kvotegivende boolean,
                     omlaegningsplan_virkemiddel text, omlaegningsplan_status text,
@@ -338,7 +336,7 @@ def load_staging(run: LoadRun, *, batch_size: int = DEFAULT_BATCH_SIZE) -> None:
                 cursor.copy(
                     f"""COPY {STAGING_TABLE} (
                     imk_id, marknr, markblok, journalnr, cvr, area_ha, fradragsareal_ha,
-                    crop_history, jbnr, kystvand_id, kystvand_navn, retention,
+                    crop_history, jbnr, kystvand_id, retention,
                     udledningsgraense_kgn_ha,
                     oeko, oestoette, hoejeste_hnv, kvotegivende,
                     omlaegningsplan_virkemiddel, omlaegningsplan_status,
@@ -408,7 +406,7 @@ def finalize_registry_field(run: LoadRun) -> None:
                 imk_id, cvr, marknr, markblok, journalnr, area_ha, fradragsareal_ha,
                 crop_rotation, crop_history,
                 geom, centroid, sample_bucket, in_takeout_plan, udledningsgraense_kgn_ha,
-                udledningskvote_mark_kgn, jbnr, kystvand_id, kystvand_navn, retention,
+                udledningskvote_mark_kgn, jbnr, kystvand_id, retention,
                 oeko, oestoette, hoejeste_hnv, kvotegivende,
                 omlaegningsplan_virkemiddel, omlaegningsplan_status,
                 percolation_by_kategori, org_n_topsoil, s_soil, banned, secondary_crop_history
@@ -420,7 +418,7 @@ def finalize_registry_field(run: LoadRun) -> None:
                 COALESCE(omlaegningsplan_virkemiddel, 'nej'), udledningsgraense_kgn_ha,
                 ROUND((udledningsgraense_kgn_ha * GREATEST(area_ha - fradragsareal_ha, 0))::numeric,
                       {QUOTA_ROUND_DIGITS})::float,
-                jbnr, kystvand_id, kystvand_navn, retention, oeko, oestoette,
+                jbnr, kystvand_id, retention, oeko, oestoette,
                 hoejeste_hnv, kvotegivende, omlaegningsplan_virkemiddel,
                 omlaegningsplan_status, percolation_by_kategori, org_n_topsoil, s_soil, banned,
                 secondary_crop_history

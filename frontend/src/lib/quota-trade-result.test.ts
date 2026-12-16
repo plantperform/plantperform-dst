@@ -51,7 +51,6 @@ const byYear = (first: number, rest: number) => ({
 
 const buy: SimulationQuotaTrade = {
   catchmentId: 1,
-  catchmentName: 'Kolding Fjord, indre',
   tradeKgByYear: everyYear(120),
   buyPriceDkkPerKg: 35,
   sellPriceDkkPerKg: 30,
@@ -60,7 +59,6 @@ const buy: SimulationQuotaTrade = {
 }
 const sell: SimulationQuotaTrade = {
   catchmentId: 2,
-  catchmentName: null,
   tradeKgByYear: everyYear(-50),
   buyPriceDkkPerKg: 40,
   sellPriceDkkPerKg: 35.5,
@@ -78,7 +76,6 @@ describe('kvotehandel results', () => {
       quotaTrades: [
         {
           kystvandId: 1,
-          kystvandNavn: 'Kolding Fjord, indre',
           tradeKgByYear: everyYear(120),
           buyPriceKrPerKg: 35,
           sellPriceKrPerKg: 30,

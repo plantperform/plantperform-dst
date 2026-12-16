@@ -32,6 +32,8 @@ from optimizer.deadline import (
 from optimizer.memory import memory_observation
 from optimizer.orchestrator import (
     OptimizationInfeasibleError,
+    QuotaShortfallError,
+    UntradableQuotaError,
     run_optimization,
     run_yearly_optimization,
 )
@@ -40,6 +42,13 @@ from optimizer.search import OptimizationUnknownError
 from optimizer.stop import OptimizationStopped, watch_for_stop
 
 logger = logging.getLogger(__name__)
+
+
+def _result_error(code: str, error: Exception) -> dict[str, object]:
+    failure: dict[str, object] = {"code": code, "message": str(error)}
+    if isinstance(error, (QuotaShortfallError, UntradableQuotaError)):
+        failure["detail"] = error.detail
+    return failure
 
 
 @contextmanager
@@ -250,7 +259,7 @@ def execute(
             run_id,
             token,
             row["input_revision"],
-            error={"code": error.code, "message": str(error)},
+            error=_result_error(error.code, error),
         )
         outcome = saved or "stale"
     except Exception as error:
@@ -261,7 +270,7 @@ def execute(
         elif isinstance(error, OptimizationDeadlineError):
             failure = {"code": "TIMEOUT", "message": str(error)}
         elif isinstance(error, (MissingSoilDataError, ValueError)):
-            failure = {"code": "INVALID_INPUT", "message": str(error)}
+            failure = _result_error("INVALID_INPUT", error)
         else:
             failure = {"code": "WORKER_ERROR", "message": "Optimeringen fejlede. Prøv igen."}
         saved = optimization_store.finish(

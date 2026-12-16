@@ -15,10 +15,8 @@ from app.domain.rotation_candidate import (
 )
 from app.domain.simulation import Simulation
 from optimizer import orchestrator, worker
-from optimizer.orchestrator import _validate_quota_trades
 from optimizer.preparation import PreparedSnapshot
 
-NAMES = {1: "Limfjorden"}
 TRADE = QuotaTradeSetting(kystvand_id=1, buy_price_kr_per_kg=35, sell_price_kr_per_kg=30)
 
 
@@ -78,26 +76,7 @@ def _snapshot(catchments=(1,), kvotes=None, leaching_by_year=(150,) * NUM_YEARS)
     )
 
 
-class QuotaTradeInputTests(unittest.TestCase):
-    def test_an_opland_without_kvotegivende_marker_is_named(self):
-        fields = [_field(1, kvotegivende=False)]
-
-        with self.assertRaisesRegex(
-            ValueError, "Kvotehandel er ikke mulig i Limfjorden: ingen kvotegivende marker"
-        ):
-            _validate_quota_trades(fields, (TRADE,), NAMES)
-
-
 class QuotaTradeRunTests(unittest.TestCase):
-    def setUp(self):
-        self.enterContext(
-            patch.object(
-                orchestrator.repository,
-                "get_farm_udledning_per_kystvandopland",
-                return_value=[SimpleNamespace(kystvand_id=1, kystvand_navn="Limfjorden")],
-            )
-        )
-
     def run_optimization(self, trades=(TRADE,), caps=None, snapshot=None):
         return orchestrator.run_yearly_optimization(
             "farm",
@@ -114,7 +93,6 @@ class QuotaTradeRunTests(unittest.TestCase):
     def test_default_quota_produces_the_existing_trade_response(self):
         expected = {
             "kystvandId": 1,
-            "kystvandNavn": "Limfjorden",
             "tradeKgByYear": {str(2027 + y): 50 for y in range(NUM_YEARS)},
             "buyPriceKrPerKg": 35,
             "sellPriceKrPerKg": 30,
@@ -125,6 +103,10 @@ class QuotaTradeRunTests(unittest.TestCase):
         result = self.run_optimization()
 
         self.assertEqual(result.quota_trades[0].model_dump(mode="json", by_alias=True), expected)
+
+        # Older saved results can still be opened without migrating their JSON.
+        legacy = SimulationQuotaTrade.model_validate({**expected, "kystvandNavn": "Limfjorden"})
+        self.assertEqual(legacy, result.quota_trades[0])
 
     def test_selling_earns_the_sell_price(self):
         result = self.run_optimization(snapshot=_snapshot(kvotes={1: 200}))
@@ -185,6 +167,51 @@ class QuotaTradeRunTests(unittest.TestCase):
 
 
 class QuotaTradeWorkerTests(unittest.TestCase):
+    def test_persists_quota_error_details_without_changing_the_failure_code(self):
+        run_id = str(uuid4())
+        snapshot = _snapshot()
+        context = SimpleNamespace(get_remaining_time_in_millis=lambda: 70_000)
+        cases = [
+            (
+                {"quotaTrades": [{**TRADE.model_dump(by_alias=True), "kystvandId": 109}]},
+                "INVALID_INPUT",
+                {"kind": "quota_trade_no_fields", "kystvandId": 109},
+            ),
+            (
+                {"maxNLoadByKystvandopland": [{"kystvandId": 1, "maxNLoadByYear": {2028: 75}}]},
+                "INFEASIBLE",
+                {
+                    "kind": "quota_shortfall",
+                    "shortfalls": [
+                        {
+                            "kystvandId": 1,
+                            "calendarYear": 2028,
+                            "minimumLoadKgN": 150,
+                            "limitKgN": 75,
+                        }
+                    ],
+                },
+            ),
+        ]
+        for parameters, code, detail in cases:
+            row = {
+                "kind": "yearly",
+                "input_revision": 0,
+                "requested_by": "test@example.com",
+                "attempts": 0,
+                "parameters": {"expected_revision": 0, "run_id": run_id, **parameters},
+            }
+            with (
+                self.subTest(code=code),
+                patch.object(optimization_store, "claim", return_value=(row, "farm", "token")),
+                patch.object(optimization_store, "load_snapshot", return_value=snapshot),
+                patch.object(optimization_store, "finish", return_value=True) as finish,
+                patch.object(worker, "prepare", return_value=snapshot),
+            ):
+                worker.execute("sim", run_id, context)
+                error = finish.call_args.kwargs["error"]
+                self.assertEqual((error["code"], error["detail"]), (code, detail))
+
     def test_a_yearly_run_passes_the_trades_on_and_stores_the_chosen_ones(self):
         run_id = str(uuid4())
         row = {
@@ -208,7 +235,6 @@ class QuotaTradeWorkerTests(unittest.TestCase):
         )
         chosen = SimulationQuotaTrade(
             kystvand_id=1,
-            kystvand_navn="Limfjorden",
             trade_kg_by_year={2027 + y: -50 for y in range(NUM_YEARS)},
             buy_price_kr_per_kg=35,
             sell_price_kr_per_kg=30,

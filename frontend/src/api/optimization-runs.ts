@@ -9,6 +9,7 @@ import type {
   YearlyOptimizeSimulationInput,
 } from '@/api/types'
 import type { CropAreaViolation } from '@/lib/crop-area-limits'
+import type { OptimizationQuotaError } from '@/lib/optimization-quota-error'
 import type {
   OptimizationChanges,
   OptimizationKind,
@@ -43,6 +44,7 @@ export type OptimizationRun = OptimizationRunBase &
         status: 'failed' | 'infeasible'
         error: string
         errorCode?: string
+        quotaError?: OptimizationQuotaError
         cropAreaViolations: CropAreaViolation[]
       }
     | {

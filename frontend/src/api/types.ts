@@ -52,7 +52,6 @@ export type FarmCopyPreview = {
 
 export type CatchmentEmissions = {
   catchmentId: number | null
-  catchmentName: string | null
   totalNLoadQuotaKgN: number
   calculatedNLoadKgN: number
   withinQuota: boolean
@@ -136,7 +135,6 @@ export type RegistryField = {
   fieldBlock: string | null
   journalNumber: string | null
   catchmentId: number | null
-  catchmentName: string | null
   retention: number | null
   soilTypeNumber: number | null
   areaHa: number
@@ -154,7 +152,6 @@ export type RegistryFieldSummary = {
   cvr: string | null
   fieldNumber: string | null
   catchmentId: number | null
-  catchmentName: string | null
   retention: number | null
   areaHa: number
   cropRotation: string
@@ -427,7 +424,6 @@ export type OptimizeSimulationResponse = {
 // negative when the trade sells more than it buys.
 export type SimulationQuotaTrade = QuotaTradePrices & {
   catchmentId: number
-  catchmentName: string | null
   tradeKgByYear: Record<number, number>
   sameEachYear: boolean
   paymentDkkPerYear: number

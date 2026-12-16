@@ -38,7 +38,7 @@ field" column is the name on the wire.
 | Danish term | English name in code | API field | Note |
 | --- | --- | --- | --- |
 | kystvandopland | catchment | | |
-| kystvand-id, -navn | `catchmentId`, `catchmentName` | `kystvandId`, `kystvandNavn` | |
+| kystvand-id | `catchmentId` | `kystvandId` | `/api/v0/kystvandoplande/names` gives the national name for each ID. |
 | kystvandoplande (lag på kortet) | catchment overlay, `showCatchments`, `hoveredCatchment` | | Boundaries of every kystvandopland, on by default under Lag; served as tiles from the `kystvandopland` table |
 | vandopland (farvelæg) | `catchment` colour attribute | | |
 | udledning | `nLoad` | | N reaching the coastal water, kg N |

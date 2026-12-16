@@ -25,13 +25,12 @@ class KystvandoplandUdledning(CamelModel):
     a bedrift's udledningskvote and udledning per kystvandopland, not as a
     combined total. Surplus udledningskvote in one opland cannot cover excess
     udledning in another, so the values must never be added across oplande.
-    `kystvand_id` and `kystvand_navn` are None for marker without an associated
+    `kystvand_id` is None for marker without an associated
     kystvandopland, such as manually drawn marker without imk_id or the ~0.02% of the registry
     without an overlap.
     """
 
     kystvand_id: int | None
-    kystvand_navn: str | None
     udledningskvote_kg_n: float
     beregnet_udledning_kg_n: float
     overholder: bool

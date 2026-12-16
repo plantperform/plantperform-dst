@@ -1,6 +1,5 @@
 const SHARED_NAMES: Record<string, string> = {
   kystvandId: 'catchmentId',
-  kystvandNavn: 'catchmentName',
   maxNLoadByKystvandopland: 'maxNLoadByCatchment',
   udledningskvoteMarkKgn: 'nLoadQuotaKgN',
   udledningsgraenseKgnHa: 'nLoadLimitKgNHa',

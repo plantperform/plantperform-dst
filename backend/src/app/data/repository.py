@@ -173,7 +173,6 @@ def get_farm_udledning_per_kystvandopland(
                 """
                 SELECT
                     rf.kystvand_id,
-                    rf.kystvand_navn,
                     COALESCE(SUM(rf.udledningskvote_mark_kgn), 0) AS kvote,
                     COALESCE(
                         SUM((f.data->>'n_load')::float) FILTER (WHERE rf.kvotegivende),
@@ -182,8 +181,8 @@ def get_farm_udledning_per_kystvandopland(
                 FROM field f
                 JOIN registry_field rf ON rf.imk_id = (f.data->>'imk_id')::bigint
                 WHERE f.farm_id = :farm_id AND NOT rf.banned
-                GROUP BY rf.kystvand_id, rf.kystvand_navn
-                ORDER BY rf.kystvand_navn NULLS LAST, rf.kystvand_id NULLS LAST
+                GROUP BY rf.kystvand_id
+                ORDER BY rf.kystvand_id NULLS LAST
                 """
             ),
             {"farm_id": farm_id},
@@ -192,7 +191,6 @@ def get_farm_udledning_per_kystvandopland(
         return [
             KystvandoplandUdledning(
                 kystvand_id=row.kystvand_id,
-                kystvand_navn=row.kystvand_navn,
                 udledningskvote_kg_n=round(float(row.kvote), 1),
                 beregnet_udledning_kg_n=round(float(row.udledning), 1),
                 overholder=float(row.udledning) <= float(row.kvote),

@@ -10,27 +10,25 @@ import {
 
 const field = (
   catchmentId: number | null,
-  catchmentName: string | null,
   areaHa: number,
   nLoadQuotaKgN: number,
   quotaEligible = true,
-) => ({
+): LookupField => ({
   catchmentId,
-  catchmentName,
   areaHa,
   nLoadQuotaKgN,
   quotaEligible,
 })
 
 const FOUND = [
-  field(2, null, 20, 120),
-  field(1, 'Ældre navn', 30.4, 200),
-  field(1, 'Ældre navn', 5.5, 58),
-  field(2, null, 8.2, 44, false),
-  field(null, null, 3, 0),
+  field(2, 20, 120),
+  field(1, 30.4, 200),
+  field(1, 5.5, 58),
+  field(2, 8.2, 44, false),
+  field(null, 3, 0),
 ]
 
-const ONE_CATCHMENT = [field(1, 'Basnæs Nor', 79, 258)]
+const ONE_CATCHMENT = [field(1, 79, 258)]
 
 const names: Record<number, string> = {
   1: 'Basnæs Nor',
@@ -40,7 +38,7 @@ const summarize = (fields: LookupField[]) =>
   summarizeLookup(fields, (id) => describeCatchment(id, id === null ? null : names[id]))
 
 describe('summarizeLookup', () => {
-  it('sums fields by ID and orders them by the shared label even with stale or missing registry names', () => {
+  it('sums fields by ID and orders them by the shared label', () => {
     const summary = summarize(FOUND)
     expect(summary.fieldCount).toBe(5)
     expect(summary.areaHa).toBeCloseTo(67.1)

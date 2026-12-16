@@ -94,7 +94,6 @@ const simulation = {
 
 const trade = (kg: number): SimulationQuotaTrade => ({
   catchmentId: 1,
-  catchmentName: null,
   tradeKgByYear: Object.fromEntries(
     ROTATION_CALENDAR_YEARS.map((year) => [year, kg]),
   ),
