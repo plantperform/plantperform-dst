@@ -4,19 +4,17 @@ import { useRef, useState } from 'react'
 import MapView, {
   Layer,
   NavigationControl,
+  Popup,
   Source,
   type MapLayerMouseEvent,
 } from 'react-map-gl/maplibre'
 
 import type { FieldRecord } from '@/api/types'
+import { FieldTooltip, type HoveredField } from '@/components/farm/FieldTooltip'
 import { LockedFieldMarker } from '@/components/farm/LockedFieldMarker'
 import { loadMaplibre, MAP_STYLE_URL } from '@/components/farm/maplibre'
 import { BRAND_COLORS, UI_COLORS } from '@/lib/brand-colors'
-import {
-  fieldDisplayName,
-  formatNumber,
-  isFieldLocked,
-} from '@/lib/field-domain'
+import { fieldDisplayName, isFieldLocked } from '@/lib/field-domain'
 import { fieldsToFeatureCollection, getFieldsBounds } from '@/lib/geo'
 import { buildFillColor, COLOR_SPECS, legendEntries } from '@/lib/map-coloring'
 import { cn } from '@/lib/utils'
@@ -161,6 +159,7 @@ type FieldRestrictionsMapProps = {
   fields: FieldRecord[]
   colorBy: FieldRestrictionsColor
   stateOf: (field: FieldRecord) => FieldRestrictionState
+  describeField: (field: FieldRecord) => string[]
   onToggle: (fieldId: string) => void
 }
 
@@ -169,17 +168,39 @@ const fieldIdOf = (event: MapLayerMouseEvent): string | null => {
   return typeof id === 'string' ? id : null
 }
 
+const hoveredFieldOf = (
+  event: MapLayerMouseEvent,
+  fields: FieldRecord[],
+): HoveredField | null => {
+  const field = fields.find(({ id }) => id === fieldIdOf(event))
+  return field
+    ? {
+        longitude: event.lngLat.lng,
+        latitude: event.lngLat.lat,
+        primary: fieldDisplayName(field),
+        fieldId: field.id,
+        properties: event.features?.[0]?.properties ?? {},
+        registry: false,
+        hasRotation: false,
+        yearCrop: null,
+        yearNLoadKgHa: null,
+        yearQuotaStatus: null,
+      }
+    : null
+}
+
 export const FieldRestrictionsMap = ({
   fields,
   colorBy,
   stateOf,
+  describeField,
   onToggle,
 }: FieldRestrictionsMapProps) => {
   const [mapLib] = useState(loadMaplibre)
-  const [hoveredId, setHoveredId] = useState<string | null>(null)
+  const [hovered, setHovered] = useState<HoveredField | null>(null)
   const [bounds] = useState(() => getFieldsBounds(fields))
   const userMoved = useRef(false)
-  const hovered = fields.find((field) => field.id === hoveredId)
+  const hoveredField = fields.find((field) => field.id === hovered?.fieldId)
   const spec = colorSpecOf(colorBy)
   const stateById = new Map(fields.map((field) => [field.id, stateOf(field)]))
   const fieldData = fieldsToFeatureCollection(fields, false)
@@ -210,12 +231,19 @@ export const FieldRestrictionsMap = ({
           bounds,
           fitBoundsOptions: { padding: fitPadding() },
         }}
-        interactiveLayerIds={['field-restrictions-fill']}
-        cursor={hoveredId ? 'pointer' : 'grab'}
+        interactiveLayerIds={[
+          'field-restrictions-fill',
+          'field-restrictions-fixed',
+        ]}
+        cursor={
+          hoveredField && stateById.get(hoveredField.id) !== 'fixed'
+            ? 'pointer'
+            : 'grab'
+        }
         dragRotate={false}
         doubleClickZoom={false}
-        onMouseMove={(event) => setHoveredId(fieldIdOf(event))}
-        onMouseLeave={() => setHoveredId(null)}
+        onMouseMove={(event) => setHovered(hoveredFieldOf(event, fields))}
+        onMouseLeave={() => setHovered(null)}
         onMoveStart={(event) => {
           if (event.originalEvent) userMoved.current = true
         }}
@@ -304,15 +332,37 @@ export const FieldRestrictionsMap = ({
         {fields.filter(isFieldLocked).map((field) => (
           <LockedFieldMarker key={field.id} field={field} />
         ))}
+        {hovered && hoveredField ? (
+          <Popup
+            longitude={hovered.longitude}
+            latitude={hovered.latitude}
+            closeButton={false}
+            closeOnClick={false}
+            anchor="top"
+            offset={8}
+            maxWidth="none"
+            className="field-tooltip"
+          >
+            <FieldTooltip
+              hovered={hovered}
+              field={hoveredField}
+              rotationName={null}
+              colorBy={colorBy}
+              rotationSpec={null}
+              rotationCropSequence={null}
+              isSimulationView={false}
+              selectedCalendarYear={null}
+              yearValuesLoading={false}
+              compact
+            />
+            <ul className="max-w-72 space-y-0.5 border-t px-3 py-2 text-xs">
+              {describeField(hoveredField).map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </Popup>
+        ) : null}
       </MapView>
-      {hovered ? (
-        <p className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-md border bg-card/95 px-2 py-1 text-xs shadow-sm">
-          <span className="font-semibold">{fieldDisplayName(hovered)}</span>{' '}
-          <span className="text-muted-foreground">
-            {formatNumber(hovered.areaHa)} ha
-          </span>
-        </p>
-      ) : null}
     </div>
   )
 }

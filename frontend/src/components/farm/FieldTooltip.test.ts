@@ -52,7 +52,11 @@ const shares = summarizeRotationDistribution(
 const colors = rotationColorsOf(shares)
 const rotationSpec = buildRotationSpec(shares, colors)
 
-const render = (rotationId: string | null, colorBy: ColorAttribute) => {
+const render = (
+  rotationId: string | null,
+  colorBy: ColorAttribute,
+  compact = false,
+) => {
   const hovered: HoveredField = {
     longitude: 9,
     latitude: 55,
@@ -80,6 +84,7 @@ const render = (rotationId: string | null, colorBy: ColorAttribute) => {
       isSimulationView: true,
       selectedCalendarYear: null,
       yearValuesLoading: false,
+      compact,
     }),
   )
 }
@@ -119,6 +124,17 @@ describe('FieldTooltip with the Sædskifte colouring', () => {
     const html = render('999:1:80', 'rotation')
     expect(html).toContain('Sædskifte 999')
     expect(html).not.toContain('1. ')
+  })
+})
+
+describe('FieldTooltip in its short version', () => {
+  it('shows only retention, JB nr. and the row of the colouring', () => {
+    const html = render('315:4:80', 'nLoadLimitKgNHa', true)
+    expect(html).toContain('Retention')
+    expect(html).toContain('JB nr.')
+    expect(html).toContain('Udledningsgrænse')
+    expect(html).not.toContain('Udledning<')
+    expect(html).not.toContain('DB2')
   })
 })
 

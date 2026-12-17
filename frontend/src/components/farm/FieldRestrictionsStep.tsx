@@ -122,6 +122,29 @@ export const FieldRestrictionsStep = ({
     setSelected((current) => toggleValue(current, fieldId))
   }
 
+  const cropNames = (codes: number[]) =>
+    codes.map((code) => cropNameByCode(code, crops)).join(', ')
+  const rotationNames = (variants: string[]) =>
+    variants.map((variant) => describeRotation(options, variant)).join(', ')
+  const describeField = (field: FieldRecord): string[] => {
+    const reason = fixedReason(field)
+    if (reason !== null) return [`${reason}, kan ikke vælges`]
+    const rule = effective[field.id]
+    const forbidden = rule ? forbiddenCropCodes(rule, offeredCodes) : []
+    const lines = [
+      ...(forbidden.length > 0
+        ? [`Må ikke dyrkes: ${cropNames(forbidden)}`]
+        : []),
+      ...(rule?.allowedRotationVariants
+        ? [
+            `Tilladte sædskifter: ${rotationNames(rule.allowedRotationVariants)}`,
+          ]
+        : []),
+    ]
+    if (lines.length > 0) return lines
+    return [rule ? 'Har begrænsninger' : 'Uden begrænsninger']
+  }
+
   const groups = fieldsByRule(fields, rules)
   const smallIds = new Set(
     smallFields(fields, smallFieldRule?.areaBelowHa, crops).map(
@@ -158,6 +181,7 @@ export const FieldRestrictionsStep = ({
           fields={fields}
           colorBy={colorBy}
           stateOf={stateOf}
+          describeField={describeField}
           onToggle={toggle}
         />
       </div>
@@ -426,9 +450,7 @@ export const FieldRestrictionsStep = ({
                     <p className="text-muted-foreground">
                       Må ikke dyrkes:{' '}
                       <span className="text-foreground">
-                        {forbidden
-                          .map((code) => cropNameByCode(code, crops))
-                          .join(', ')}
+                        {cropNames(forbidden)}
                       </span>
                     </p>
                   ) : null}
@@ -436,9 +458,7 @@ export const FieldRestrictionsStep = ({
                     <p className="text-muted-foreground">
                       Tilladte sædskifter:{' '}
                       <span className="text-foreground">
-                        {rule.allowedRotationVariants
-                          .map((variant) => describeRotation(options, variant))
-                          .join(', ')}
+                        {rotationNames(rule.allowedRotationVariants)}
                       </span>
                     </p>
                   ) : null}
