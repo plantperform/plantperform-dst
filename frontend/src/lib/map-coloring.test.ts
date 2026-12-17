@@ -66,6 +66,16 @@ describe('buildFillColor', () => {
     ])
   })
 
+  it('gives retention ten steps with their own colours', () => {
+    const colors = legendEntries(COLOR_SPECS.retention).map(
+      (entry) => entry.color,
+    )
+    expect(new Set(colors).size).toBe(10)
+    expect(specColorFor(COLOR_SPECS.retention, 5)).not.toBe(
+      specColorFor(COLOR_SPECS.retention, 15),
+    )
+  })
+
   it('keeps the plain value on other numeric schemes', () => {
     expect(stepInput(COLOR_SPECS.retention)).toEqual(value('retention'))
   })
