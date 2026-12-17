@@ -16,9 +16,10 @@ Alle henvisninger i dette dokument er til filer i:
 - **Parametre og konstanter** (`Parametre og konstanter_pr_11_09_2026.xlsx`)
   — den autoritative tabel over selve tal-værdierne (λ, η, θ, β, τ, μ, κ, ρ
   m.fl.), som PUMR-specen henviser til som "stamdataordningen 'Konstanter
-  og parameterværdier'". Hvor arket og BEK 1231's bilag 2 tabel 12 afviger fra
-  NLES5-rapporten, følger motoren rapporten for βudb/βf0 og arket for βf1, til
-  SGAV har svaret (se afsnittet 2026-12-11).
+  og parameterværdier'". Hvor arket og BEK 1231's bilag 2 afviger fra
+  NLES5-rapporten (βudb/βf0, βf1, βg1, MP4), følger motoren rapporten; SGAV
+  bekræftede 2026-12-17, at bekendtgørelsens tal er forkerte (se afsnittet
+  2026-12-11).
 - **Afgrødetabel 2027** (`Afgrødetabel2027_07092026_Udkast_3_pr_10_9_2026.xlsx`,
   ark "Afgrødetabel 2027") — kilden til selve kategori-koderne (M/W/MP/WP)
   pr. afgrøde, samt "NUAR ekstrakolonne 1-4"-flagene der styrer
@@ -210,27 +211,34 @@ Det betyder for reglerne ovenfor:
   bilag 6; masterarket beholder Ja og M11 efter aftale med Anders (ingen
   koder slettes).
 
-Tabel 12's β-koefficienter (gennemgået 2026-12-16): motoren bruger tabel
-12's tal, bortset fra βf1 for N-fikseringen fra forfrugt og forforfrugt,
-(F1+F2)/2. Tabel 12 har 0,025499 (høring og endelig), SGAV's ark «Parametre
-og konstanter» 0,0265 og NLES5-rapportens tabel 3.2 0,026499 (samme estimat
-og SE som βm1), så bekendtgørelsens tal ligner en tastefejl, der giver
-0,05–0,55 kg N/ha lavere udvaskning efter ærter, hestebønner, kløvergræs
-eller lucerne (950 af bibliotekets 3.578 positioner, median −0,1 kg N/ha).
-Arkets 0,0265 beholdes, til SGAV har svaret (spurgt december 2026);
-`test_nles5_n_input.py` låser koefficienterne. Tabel 12 og arket bytter
-desuden βudb (0,016314) og βf0 (0,038245) om i forhold til rapportens tabel
-3.2 (βudb 0,038245, βf0 0,016314). Det ligner en klar fejl, og motoren
-følger rapporten fra 2026-12-16 (brugerens beslutning, også spurgt hos
-SGAV): kvælstof fikseret af afgrøden udvasker mindre pr. kg end mineralsk N,
-afsætning fra græssende dyr mere. MNudb er altid 0 i appen, så kun βf0 har
-virkning: N-fikserende hovedafgrøder og FOx-tillægget udvasker 2–20 kg N/ha
-mindre end med tabel 12's tal (662 af bibliotekets 3.578 positioner i 267
-sædskifter; median −2,3 kg N/ha på JB1 og −1,0 på JB6, størst for
-hestebønner). Indtil SGAV retter sin beregning, viser appen derfor lavere
-udvaskning end SGAV for marker med ærter, hestebønner, kløvergræs eller
-lucerne. βg1 for (G1+G2)/2 er tabel 12's 0,0265 (mærket βm1 dér) som i
-arket.
+Konstanterne (gennemgået 2026-12-16, afgjort 2026-12-17): motoren bruger
+NLES5-rapportens tabel 3.2 og 3.3 (DCA rapport 163) hele vejen. Bilag 2 og
+SGAV's ark «Parametre og konstanter» afviger fra rapporten fire steder, og
+SGAV bekræftede 2026-12-17, at bekendtgørelsens tal er forkerte, og at
+rapportens skal bruges; `test_nles5_n_input.py` låser dem:
+
+- βudb og βf0 er byttet om i tabel 12 og arket (0,016314 og 0,038245) i
+  forhold til rapporten (βudb 0,038245, βf0 0,016314). Med rapportens
+  fordeling udvasker kvælstof fikseret af afgrøden mindre pr. kg end
+  mineralsk N, afsætning fra græssende dyr mere. MNudb er altid 0 i appen,
+  så kun βf0 har virkning: N-fikserende hovedafgrøder og FOx-tillægget
+  udvasker 2–20 kg N/ha mindre end med tabel 12's tal (662 af bibliotekets
+  3.578 positioner i 267 sædskifter; median −2,3 kg N/ha på JB1 og −1,0 på
+  JB6, størst for hestebønner). Fulgt i motoren fra 2026-12-16.
+- βf1 for N-fikseringen fra forfrugt og forforfrugt, (F1+F2)/2, er 0,025499
+  i tabel 12 (høring og endelig) og 0,0265 i arket; rapporten har 0,026499
+  (samme estimat og SE som βm1). Tabel 12's tal ville give 0,05–0,55 kg N/ha
+  lavere udvaskning efter ærter, hestebønner, kløvergræs eller lucerne (950
+  positioner, median −0,1); forskellen mellem arket og rapporten er under
+  0,001 kg N/ha.
+- βg1 for (G1+G2)/2 er 0,0265 i tabel 12 (mærket βm1 dér) og arket;
+  rapporten dækker organisk N fra de to foregående år med βm1 = 0,026499.
+- MP4 (afgrøde efter græs) er 1,166 i tabel 10, 1,16 i arket og 1,160 i
+  rapportens tabel 3.3; forskellen er under 0,02 kg N/ha (vårbyg efter græs
+  −0,016 på JB1, −0,009 på JB6).
+
+Alle øvrige konstanter (βt, βCS, βCA, βm1, βg0, θ2, ζ, τ, μ, κ, ρ, δ/ν,
+M1–M13, W1–W8, WP1–WP10) er ens i rapport, ark og bilag 2.
 
 Bevidst ikke indarbejdet (besluttet 2026-12-17):
 
@@ -262,8 +270,9 @@ Bevidst ikke indarbejdet (besluttet 2026-12-17):
   kornarealet vil typisk overskride grænsen, så en plan kan overholde kvoten i
   appen og alligevel bryde §§ 16-23.
 
-Endnu ikke indarbejdet fra den endelige bekendtgørelse: SGAV's svar om βf1
-(tabel 12's 0,025499 mod motorens 0,0265). WP9/WP10 fra tabel 9 og efterafgrødens
+Udestående fra den endelige bekendtgørelse er alene SGAV's svar om
+udløserkoderne for græs, kløvergræs, frøgræs og brak i tabel 4, 6, 9 og 11
+(spurgt 2026-12-16; se WP9/WP10). WP9/WP10 fra tabel 9 og efterafgrødens
 effekt efter høstdato (§§ 43-44) er indarbejdet 2026-12-16 (se opdateringen
 under WP og afsnittet om EEA under W).
 
