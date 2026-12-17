@@ -99,6 +99,15 @@ mars_projekt_table = Table(
     Column("geom", Geometry(geometry_type="MULTIPOLYGON", srid=4326), nullable=False),
 )
 
+kystvandopland_table = Table(
+    "kystvandopland",
+    metadata,
+    Column("kystvand_id", Integer, primary_key=True),
+    Column("kystvand_navn", Text, nullable=True),
+    Column("farve_nr", SmallInteger, nullable=False, server_default="0"),
+    Column("geom", Geometry(geometry_type="MULTIPOLYGON", srid=4326), nullable=False),
+)
+
 saedskifte_rotation_table = Table(
     "saedskifte_rotation",
     metadata,
