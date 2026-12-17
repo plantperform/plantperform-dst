@@ -1145,6 +1145,7 @@ export const NewScenarioPanel = ({
                       <Input
                         type="number"
                         min="0"
+                        step="any"
                         aria-invalid={Boolean(errors.orgMineralN)}
                         aria-describedby={
                           errors.orgMineralN
