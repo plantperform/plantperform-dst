@@ -21,7 +21,6 @@ import {
   autumnDraftFor,
   catchCropSowingLabel,
   chosenCropsFor,
-  combinationCount,
   copiedNNormPercentages,
   cropsForFarmingSystem,
   CUSTOM_FERTILISER,
@@ -775,35 +774,6 @@ describe('counting selected rotations', () => {
     expect(rotationsIncludeMaize(CATEGORIES, ['10', '20'])).toBe(false)
     expect(rotationsIncludeMaize(CATEGORIES, ['10', '11'])).toBe(true)
     expect(rotationsIncludeMaize(CATEGORIES, [])).toBe(false)
-  })
-})
-
-describe('candidate count', () => {
-  it('multiplies rotations, N-norm levels and fields', () => {
-    expect(
-      combinationCount(
-        {
-          rotationVariants: ['10', '20', '1'],
-          nNormPercentages: ['80', '100'],
-        },
-        12,
-      ),
-    ).toBe(72)
-  })
-
-  it('is zero while one of the three is empty', () => {
-    expect(
-      combinationCount({ rotationVariants: [], nNormPercentages: ['100'] }, 12),
-    ).toBe(0)
-    expect(
-      combinationCount({ rotationVariants: ['10'], nNormPercentages: [] }, 12),
-    ).toBe(0)
-    expect(
-      combinationCount(
-        { rotationVariants: ['10'], nNormPercentages: ['100'] },
-        0,
-      ),
-    ).toBe(0)
   })
 })
 

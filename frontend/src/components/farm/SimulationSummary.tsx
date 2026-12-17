@@ -41,7 +41,6 @@ import {
   NO_FERTILISER,
   SIMULATION_FORM_STEPS,
   catchCropSowingLabel,
-  combinationCount,
   farmingSystemMismatchCount,
   farmingSystemMismatchMessage,
   irrigableSoilTypes,
@@ -171,7 +170,6 @@ export const SimulationSummary = ({
       : `${values.fertiliserChoice}${
           isPresetModified(values, fertiliserPresets) ? ' (tilpasset)' : ''
         }`
-  const combinations = combinationCount(values, fieldCount)
   const calendarYears = configuredCalendarYears(settings)
 
   return (
@@ -444,17 +442,6 @@ export const SimulationSummary = ({
           )}
         </Section>
       </div>
-
-      <p className="rounded-md border bg-muted/40 p-3 text-xs text-muted-foreground">
-        {rotationVariants.length} sædskifter × {nNormPercentages.length} N-norm-
-        {nNormPercentages.length === 1 ? 'niveau' : 'niveauer'} ×{' '}
-        {formatFieldCount(fieldCount)} ={' '}
-        <span className="font-medium text-foreground">
-          {combinations.toLocaleString('da-DK')} kombinationer
-        </span>
-        . Sædskifter med flere varianter giver flere kandidater. Alle beregnes i
-        baggrunden, når du kører optimeringen - det kan tage et øjeblik.
-      </p>
     </div>
   )
 }
