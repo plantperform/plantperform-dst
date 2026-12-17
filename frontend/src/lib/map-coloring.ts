@@ -304,9 +304,9 @@ const DB2: NumericSpec = {
   fallbackColor: NEUTRAL_FALLBACK,
 }
 
-// Catchment is a categorical id with ~107 unique values; we hash the id to
-// HSL with a tertiary lightness bucket so neighbouring catchments are easier
-// to distinguish even though the 4-colour problem is unsolved.
+// Catchment is a categorical id with ~108 unique values. Every id gets its
+// own colour, and the hue is chosen from the opland's colour class, so two
+// oplande that touch are always far apart in hue.
 const CATCHMENT: HashedSpec = {
   kind: 'hashed',
   label: 'Vandopland',
@@ -373,7 +373,11 @@ const FIELD_LOCKED: CategorySpec = {
   source: 'farm',
   property: 'fieldLocked',
   bins: [
-    { value: 1, color: BRAND_COLORS.soil, label: 'Låst - Optimér må ikke ændre' },
+    {
+      value: 1,
+      color: BRAND_COLORS.soil,
+      label: 'Låst - Optimér må ikke ændre',
+    },
     { value: 0, color: NEUTRAL_FALLBACK, label: 'Fri - Optimér vælger' },
   ],
   fallbackColor: NEUTRAL_FALLBACK,
@@ -503,18 +507,30 @@ export const registryPropertyFor = (spec: ColorSpec): string | null => {
   return mapped ?? null
 }
 
-// Known catchment ids in the registry (107 unique values, dumped from the GPKG
-// source). If the upstream dataset ever introduces a new id, polygons with
-// that id will render in the neutral fallback colour until this list is
-// updated.
-const CATCHMENT_IDS: readonly number[] = [
-  1, 2, 6, 16, 17, 18, 24, 25, 28, 29, 34, 35, 36, 37, 38, 44, 45, 46, 47, 48,
-  49, 56, 59, 62, 68, 72, 74, 80, 82, 83, 84, 85, 86, 87, 89, 90, 92, 93, 95,
-  96, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 113, 114, 119, 120,
-  121, 122, 123, 124, 125, 127, 128, 129, 130, 131, 132, 133, 136, 137, 138,
-  139, 140, 141, 142, 144, 145, 146, 147, 154, 157, 158, 159, 160, 165, 200,
-  201, 204, 206, 207, 208, 209, 212, 214, 216, 217, 219, 221, 222, 224, 225,
-  231, 232, 233, 234, 235, 236, 238,
+// The kystvandoplande by colour class, 0-4. Two oplande that touch, or lie
+// within about 100 m of each other across a narrow water, are never in the
+// same class. The classes are the farve_nr column of the kystvandopland table,
+// which backend/database/scripts/load_kystvandopland_graenser.py computes
+// from the opland polygons; paste them in again when that file changes. An
+// id not listed here renders in the neutral fallback colour.
+const CATCHMENT_IDS_BY_COLOR_CLASS: readonly (readonly number[])[] = [
+  [
+    2, 28, 44, 47, 56, 57, 68, 84, 86, 89, 93, 104, 108, 111, 121, 124, 136,
+    139, 141, 154, 160, 206, 208, 216, 219, 221, 231, 233, 238,
+  ],
+  [
+    6, 16, 17, 24, 29, 34, 35, 48, 59, 87, 96, 103, 114, 120, 122, 127, 132,
+    140, 142, 147, 158, 214, 217, 222, 232, 234,
+  ],
+  [
+    1, 37, 38, 46, 62, 72, 82, 90, 92, 101, 105, 106, 110, 119, 123, 125, 130,
+    137, 145, 146, 157, 204, 207, 212, 224, 225, 235, 236,
+  ],
+  [
+    18, 25, 36, 45, 49, 74, 80, 83, 85, 95, 102, 107, 109, 113, 128, 131, 133,
+    138, 144, 159, 165, 200, 201, 209,
+  ],
+  [129],
 ]
 
 const hslToHex = (h: number, s: number, l: number): string => {
@@ -531,17 +547,33 @@ const hslToHex = (h: number, s: number, l: number): string => {
   return `#${toHex(f(0))}${toHex(f(8))}${toHex(f(4))}`
 }
 
-// Deterministic per-id colour built once at module load. Golden-ratio hue
-// rotation distributes hues evenly; lightness varies by (id mod 3) so
-// neighbouring ids that happen to collide on hue still differ in luminance.
+// Base hue of each colour class, 72° apart: blue, red, green, purple,
+// yellow-green.
+const CATCHMENT_CLASS_HUES = [216, 0, 144, 288, 72]
+// The ids of a class spread this far to either side of its base hue, so the
+// oplande of one class differ too while staying well clear of the next class.
+const CATCHMENT_HUE_SPREAD = 20
+
+// Deterministic per-id colour built once at module load: the hue comes from
+// the colour class, with a small offset by the id's rank within the class;
+// lightness cycles with the rank so ids close in hue still differ in
+// luminance.
 const buildCatchmentColors = (): Map<number, string> => {
   const colors = new Map<number, string>()
-  const lightnessByMod3 = [45, 60, 75]
-  for (const id of CATCHMENT_IDS) {
-    const hue = (id * 137.508) % 360
-    const lightness = lightnessByMod3[id % 3]
-    colors.set(id, hslToHex(hue, 65, lightness))
-  }
+  const lightnessByRank = [42, 58, 72]
+  CATCHMENT_IDS_BY_COLOR_CLASS.forEach((ids, colorClass) => {
+    const sorted = [...ids].sort((a, b) => a - b)
+    sorted.forEach((id, rank) => {
+      const position =
+        sorted.length > 1 ? (rank / (sorted.length - 1)) * 2 - 1 : 0
+      const hue =
+        (CATCHMENT_CLASS_HUES[colorClass] +
+          position * CATCHMENT_HUE_SPREAD +
+          360) %
+        360
+      colors.set(id, hslToHex(hue, 65, lightnessByRank[rank % 3]))
+    })
+  })
   return colors
 }
 
@@ -593,12 +625,7 @@ export const buildFillColor = (
   const stepExpr: unknown[] = [
     'step',
     spec.quotaEligibleOnly
-      ? [
-          'case',
-          ['==', ['to-number', ['get', quotaProperty], 1], 0],
-          -1,
-          value,
-        ]
+      ? ['case', ['==', ['to-number', ['get', quotaProperty], 1], 0], -1, value]
       : value,
     spec.fallbackColor,
     0,
@@ -624,7 +651,7 @@ export const legendEntries = (
     })
   }
   if (spec.kind === 'hashed') {
-    return [{ color: NEUTRAL_FALLBACK, label: 'Kategorisk farvet på id' }]
+    return [{ color: NEUTRAL_FALLBACK, label: 'Én farve pr. vandopland' }]
   }
   return numericLegend(spec.bins, spec.aboveLabel, spec.aboveColor)
 }
