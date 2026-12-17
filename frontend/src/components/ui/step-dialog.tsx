@@ -150,6 +150,7 @@ type StepDialogProps = {
   // Blocks every way of closing and of changing step, while a request runs.
   locked?: boolean
   wide?: boolean
+  fullscreen?: boolean
   children: React.ReactNode
 }
 
@@ -166,6 +167,7 @@ export const StepDialog = ({
   footerMessage,
   locked = false,
   wide = false,
+  fullscreen = false,
   children,
 }: StepDialogProps) => {
   const bodyRef = React.useRef<HTMLDivElement>(null)
@@ -224,6 +226,8 @@ export const StepDialog = ({
         className={cn(
           'top-8 flex max-h-[calc(100dvh-4rem)] max-w-3xl translate-y-0 flex-col gap-0 overflow-hidden p-0 transition-[max-width] duration-200 ease-out motion-reduce:transition-none max-sm:top-4 max-sm:max-h-[calc(100dvh-2rem)]',
           wide && 'max-w-6xl',
+          fullscreen &&
+            'top-0 left-0 h-dvh max-h-dvh w-screen max-w-none translate-x-0 rounded-none border-0 max-sm:top-0 max-sm:max-h-dvh',
         )}
       >
         <DialogHeader className="space-y-4 border-b px-6 pt-6 pb-4">
@@ -249,8 +253,9 @@ export const StepDialog = ({
           className={cn(
             'min-h-0 shrink overflow-x-hidden transition-[height] duration-200 ease-out motion-reduce:transition-none',
             isGrowing ? 'overflow-y-hidden' : 'overflow-y-auto',
+            fullscreen && 'relative flex-1',
           )}
-          style={{ height: contentHeight }}
+          style={{ height: fullscreen ? undefined : contentHeight }}
         >
           <div ref={measureContent} className="px-6 py-5">
             {children}
