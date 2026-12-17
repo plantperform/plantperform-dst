@@ -547,6 +547,7 @@ class RunOptimizationTest(HarmoniStubTest):
             praecisionsjordbrug=False,
             tidlig_saaning=False,
             mellemafgrode=False,
+            efterafgrode=False,
             vanding=VandingSettings(),
             economics_snapshot=SimpleNamespace(overrides=SimpleNamespace(cache_key=lambda: "")),
         )

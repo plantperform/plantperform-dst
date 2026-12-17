@@ -85,10 +85,12 @@ const basisValues = (
     {
       label: 'Efterafgrøde',
       term: 'catchCrop',
-      value: catchCropSowingLabel(
-        simulation.catchCropSowingDate,
-        simulation.catchCropDailyBasis,
-      ),
+      value: simulation.catchCrop
+        ? catchCropSowingLabel(
+            simulation.catchCropSowingDate,
+            simulation.catchCropDailyBasis,
+          )
+        : 'Nej',
     },
     {
       label: 'Høstdato for majs',

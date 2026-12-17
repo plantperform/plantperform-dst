@@ -262,6 +262,7 @@ class Simulation(CamelModel):
     praecisionsjordbrug: bool = False
     tidlig_saaning: bool = True
     mellemafgrode: bool = True
+    efterafgrode: bool = True
     vanding: VandingSettings = Field(default_factory=VandingSettings)
 
 
@@ -284,6 +285,7 @@ class CreateSimulationRequest(CamelModel):
     praecisionsjordbrug: bool = False
     tidlig_saaning: bool = True
     mellemafgrode: bool = True
+    efterafgrode: bool = True
     vanding: VandingSettings = Field(default_factory=VandingSettings)
     # "Kopier som ny": a simulation of the same farm whose fields, with their locks
     # and manual rotations, and saved result the new one starts from.
@@ -312,6 +314,7 @@ class UpdateSimulationRequest(CamelModel):
     praecisionsjordbrug: bool | None = None
     tidlig_saaning: bool | None = None
     mellemafgrode: bool | None = None
+    efterafgrode: bool | None = None
     vanding: VandingSettings | None = None
     optimization_settings: OptimizationSettings | None = None
 

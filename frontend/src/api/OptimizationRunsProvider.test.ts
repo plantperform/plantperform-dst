@@ -58,7 +58,7 @@ const simulation: Simulation = {
     mineralSharePct: 100, onlyOrganic: false, nContentKgPerTon: 6,
     organicNCeiling: 107 },
   catchCropSowingDate: '20/8', catchCropDailyBasis: false, maizeHarvestDate: '29/9',
-  precisionFarming: false, earlySowing: false, intermediateCrop: false,
+  precisionFarming: false, earlySowing: false, intermediateCrop: false, catchCrop: false,
 }
 
 const Probe = () => {

@@ -153,7 +153,11 @@ def submit(
             )
             with (
                 custom.rotation_scope(rotation_groups, simulation.godning.driftsform),
-                custom.measure_scope(simulation.tidlig_saaning, simulation.mellemafgrode),
+                custom.measure_scope(
+                    simulation.tidlig_saaning,
+                    simulation.mellemafgrode,
+                    simulation.efterafgrode,
+                ),
             ):
                 custom.check_expansion(
                     simulation.rotation_saedskiftevarianter, simulation.rotation_n_norm_procenter

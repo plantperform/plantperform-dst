@@ -1448,12 +1448,16 @@ export const NewScenarioPanel = ({
             </div>
 
             <div className="space-y-2">
-              <Label>Tidlig såning og mellemafgrøde</Label>
+              <Label>Efterafgrøde, tidlig såning og mellemafgrøde</Label>
               <p className="text-xs text-muted-foreground">
-                Slået til som udgangspunkt. Når en mulighed slås fra, fjernes
-                kun den udlægstype fra rotationerne. Efterafgrøder påvirkes
-                ikke.
+                Når en mulighed slås fra, fjernes kun det virkemiddel fra
+                rotationerne. Efterafgrøde e. frøgræs er selve frøgræsset og
+                fjernes ikke.
               </p>
+              <label className="flex items-center gap-3 rounded-md border bg-background p-3 text-sm">
+                <input type="checkbox" {...register('catchCrop')} />
+                <span className="font-medium">Tillad efterafgrøde</span>
+              </label>
               <label className="flex items-center gap-3 rounded-md border bg-background p-3 text-sm">
                 <input type="checkbox" {...register('earlySowing')} />
                 <span className="font-medium">Tillad tidlig såning</span>

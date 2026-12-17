@@ -66,6 +66,7 @@ def prepare(simulation, fields, setup_fields, contexts, *, yearly=False):
                 request.n_norm_procenter,
                 request.tidlig_saaning,
                 request.mellemafgrode,
+                request.efterafgrode,
             )
             if excluded.isdisjoint(position[0] for position in item.rotation[:item.active_len])
         )

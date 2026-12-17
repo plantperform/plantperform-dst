@@ -575,6 +575,7 @@ def prepare_simulation_field(
                 praecisionsjordbrug=request.praecisionsjordbrug,
                 tidlig_saaning=request.tidlig_saaning,
                 mellemafgrode=request.mellemafgrode,
+                efterafgrode=request.efterafgrode,
                 real_history=real_history,
                 percolation_by_kategori=percolation,
                 org_n_topsoil=org_n_topsoil,

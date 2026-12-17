@@ -20,6 +20,7 @@ const SHARED_NAMES: Record<string, string> = {
   excludedAfgrodekoder: 'excludedCropCodes',
   afgrodeNormKgnHa: 'cropNormKgNHa',
   mellemafgrode: 'intermediateCrop',
+  efterafgrode: 'catchCrop',
   forfrugtsvaerdiKgnHa: 'precedingCropValueKgNHa',
   medregnForfrugtsvaerdi: 'includePrecedingCropValue',
   rotationSaedskiftevarianter: 'rotationVariants',
