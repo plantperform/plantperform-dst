@@ -71,6 +71,43 @@ describe('buildFillColor', () => {
   })
 })
 
+describe('Vandopland colours', () => {
+  const hueOf = (catchmentId: number) => {
+    const hex = specColorFor(COLOR_SPECS.catchment, catchmentId)!
+    const [r, g, b] = [1, 3, 5].map(
+      (start) => parseInt(hex.slice(start, start + 2), 16) / 255,
+    )
+    const max = Math.max(r, g, b)
+    const delta = max - Math.min(r, g, b)
+    const sector =
+      max === r
+        ? ((g - b) / delta + 6) % 6
+        : max === g
+          ? (b - r) / delta + 2
+          : (r - g) / delta + 4
+    return sector * 60
+  }
+  const hueDistance = (a: number, b: number) => {
+    const distance = Math.abs(hueOf(a) - hueOf(b))
+    return Math.min(distance, 360 - distance)
+  }
+
+  it('keeps oplande that touch far apart in hue', () => {
+    const randersInner = 136
+    const randersOuter = 137
+    const hjarbaek = 158
+    expect(hueDistance(randersInner, hjarbaek)).toBeGreaterThan(30)
+    expect(hueDistance(randersInner, randersOuter)).toBeGreaterThan(30)
+  })
+
+  it('gives every opland its own colour', () => {
+    const expression = buildFillColor(COLOR_SPECS.catchment) as unknown[]
+    const colors = expression.slice(2, -1).filter((_, index) => index % 2 === 1)
+    expect(colors.length).toBeGreaterThan(100)
+    expect(new Set(colors).size).toBe(colors.length)
+  })
+})
+
 describe('buildRotationSpec', () => {
   const sharesOf = (variants: (string | null)[]): RotationShare[] =>
     variants.map((rotationVariant) => ({
