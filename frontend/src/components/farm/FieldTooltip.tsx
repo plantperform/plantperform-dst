@@ -190,7 +190,7 @@ type FieldTooltipProps = {
   hovered: HoveredField
   field: FieldRecord | null
   rotationName: string | null
-  catchmentLabel: (catchmentId: number | null) => string
+  catchmentLabel?: (catchmentId: number | null) => string
   colorBy: ColorAttribute
   // The scheme of the Sædskifte colouring, which depends on the farm's fields.
   rotationSpec: ColorSpec | null
@@ -199,7 +199,10 @@ type FieldTooltipProps = {
   isSimulationView: boolean
   selectedCalendarYear: number | null
   yearValuesLoading: boolean
+  compact?: boolean
 }
+
+const COMPACT_ROWS = ['retention', 'soilTypeNumber']
 
 export const FieldTooltip = ({
   hovered,
@@ -212,6 +215,7 @@ export const FieldTooltip = ({
   isSimulationView,
   selectedCalendarYear,
   yearValuesLoading,
+  compact = false,
 }: FieldTooltipProps) => {
   const areaHa = field
     ? field.areaHa
@@ -219,14 +223,17 @@ export const FieldTooltip = ({
   const catchmentId = field
     ? field.catchmentId
     : toFiniteNumber(hovered.properties.kystvand_id)
+  const colourKey = colourRowKey(colorBy, selectedCalendarYear)
   const rows = buildRows(
     hovered,
     field,
     colorBy,
     isSimulationView,
     selectedCalendarYear,
+  ).filter(
+    (row) =>
+      !compact || row.key === colourKey || COMPACT_ROWS.includes(row.key),
   )
-  const colourKey = colourRowKey(colorBy, selectedCalendarYear)
   const rotationRaw =
     colorBy === 'rotation' && rotationSpec && field
       ? rawSpecValue(rotationSpec, hovered)
@@ -254,9 +261,11 @@ export const FieldTooltip = ({
             </span>
           ) : null}
         </div>
-        <div className="truncate text-muted-foreground">
-          {catchmentLabel(catchmentId)}
-        </div>
+        {catchmentLabel ? (
+          <div className="truncate text-muted-foreground">
+            {catchmentLabel(catchmentId)}
+          </div>
+        ) : null}
         {rotationName ? (
           <div className="truncate text-muted-foreground">
             Sædskifte: {rotationName}

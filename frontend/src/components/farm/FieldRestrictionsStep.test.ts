@@ -7,8 +7,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FieldCropRules, FieldRecord, SmallFieldRule } from '@/api/types'
 import { FieldRestrictionsStep } from '@/components/farm/FieldRestrictionsStep'
 
+const mapProps = vi.hoisted(() => ({
+  describeField: (() => []) as (field: FieldRecord) => string[],
+}))
 vi.mock('@/components/farm/FieldRestrictionsMap', () => ({
-  FieldRestrictionsMap: () => null,
+  FieldRestrictionsMap: (props: typeof mapProps) => {
+    mapProps.describeField = props.describeField
+    return null
+  },
   FieldRestrictionsLegend: () => null,
   RestrictionSwatch: () => null,
 }))
@@ -89,6 +95,17 @@ describe('FieldRestrictionsStep', () => {
         }),
       ),
     )
+
+  it('describes a field for the hover card on the map', async () => {
+    await renderStep({ rules })
+    expect(mapProps.describeField(field('3-0'))).toEqual([
+      'Må ikke dyrkes: Kartofler',
+    ])
+    expect(mapProps.describeField(field('1-0'))).toEqual([
+      expect.stringMatching(/^Tilladte sædskifter: .*Vinterhvede/),
+    ])
+    expect(mapProps.describeField(field('4-0'))).toEqual(['Uden begrænsninger'])
+  })
 
   const tickSecondRotationAndSave = async () => {
     const dialog = document.querySelector('[role="dialog"]')!
