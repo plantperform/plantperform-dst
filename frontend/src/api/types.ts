@@ -222,6 +222,9 @@ export type OptimizationConstraints = {
   maxNLoadByCatchment: CatchmentNLoadCap[]
   minFeedUnits: number | null
   maxFeedUnits: number | null
+  // Tonnes of husdyrgødning on the whole farm in a year.
+  minManureTons: number | null
+  maxManureTons: number | null
   maxFieldsWithNewRotation: number | null
   maxDistinctRotations: number | null
   cropPercentages: CropPercentageConstraint[]

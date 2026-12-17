@@ -427,7 +427,9 @@ class CompactCandidatesTest(HarmoniStubTest):
         )
 
     def compact(self, **godning):
-        simulation = SimpleNamespace(godning=GodningSettings(**godning))
+        simulation = SimpleNamespace(
+            godning=GodningSettings(**godning), constraints=OptimizationConstraints()
+        )
         return preparation.compact_candidates(simulation, self.full).candidates[0]
 
     def test_a_farm_with_a_ceiling_carries_the_utilised_n_of_each_year(self):

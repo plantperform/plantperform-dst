@@ -56,6 +56,8 @@ const SHARED_NAMES: Record<string, string> = {
   fen: 'feedUnits',
   minFen: 'minFeedUnits',
   maxFen: 'maxFeedUnits',
+  minHusdyrgodningTon: 'minManureTons',
+  maxHusdyrgodningTon: 'maxManureTons',
   totalFen: 'totalFeedUnits',
   avgFen: 'avgFeedUnits',
   fenFeHa: 'feedUnitsPerHa',

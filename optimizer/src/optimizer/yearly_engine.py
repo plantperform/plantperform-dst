@@ -361,6 +361,29 @@ class YearlyModel:
                     f"højst {number(constraints.max_fen)} foderenheder i {START_CALENDAR_YEAR + y}"
                 )
 
+        # The farm's husdyrgødning is bound by what its animals produce and what
+        # it can take in each year, so the tonnes hold in every calendar year too.
+        min_ton, max_ton = constraints.min_husdyrgodning_ton, constraints.max_husdyrgodning_ton
+        if min_ton is not None or max_ton is not None:
+            for y in range(input.planning_years):
+                chosen_ton = sum(
+                    _scale(option.husdyrgodning_ton_by_year[y])
+                    * choice_vars[(field.id, option.key)]
+                    for field in input.fields
+                    for option in field.options
+                )
+                total_ton = chosen_ton + sum(
+                    _scale(fixed.husdyrgodning_ton_by_year[y]) for fixed in input.fixed_fields
+                )
+                if min_ton is not None:
+                    model.Add(total_ton >= _scale(min_ton)).with_name(
+                        f"mindst {number(min_ton)} ton gylle i {START_CALENDAR_YEAR + y}"
+                    )
+                if max_ton is not None:
+                    model.Add(total_ton <= _scale(max_ton)).with_name(
+                        f"højst {number(max_ton)} ton gylle i {START_CALENDAR_YEAR + y}"
+                    )
+
         # total_db2 adds up all planning years, and each year's trade is paid in
         # that year. The swing limit above stays on the crops' DB2, also when the
         # trade varies by year: the limit is about the crops' income varying.

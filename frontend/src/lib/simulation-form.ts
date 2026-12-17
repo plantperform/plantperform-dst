@@ -1086,34 +1086,40 @@ export const catchCropSowingLabel = (date: string, dailyBasis: boolean) => {
   return `${interval?.label ?? date} · trappesats §37`
 }
 
+// The gødning the Kvælstof step's choices amount to.
+export const fertiliserSettingsOf = (
+  values: SimulationFormValues,
+): FertiliserSettings => {
+  const withoutFertiliser = values.fertiliserChoice === NO_FERTILISER
+  const capped = capsOrganicFertiliserN(values.farmingSystem)
+  return {
+    farmingSystem: values.farmingSystem,
+    orgMineralN: withoutFertiliser || !capped ? 0 : Number(values.orgMineralN),
+    mineralSharePct: withoutFertiliser ? 100 : Number(values.mineralSharePct),
+    // Økologisk never tops up with handelsgødning, whatever the draft holds.
+    onlyOrganic: values.farmingSystem === 'Økologisk' || values.onlyOrganic,
+    // Hidden without fertiliser, where whatever was typed earlier is ignored.
+    nContentKgPerTon: withoutFertiliser
+      ? Number(DEFAULT_SIMULATION_FORM_VALUES.nContentKgPerTon)
+      : Number(values.nContentKgPerTon),
+    autumnAllocations: autumnAllocationsOf(values),
+    // Konventionel has no ceiling, so an earlier økologisk choice is not kept.
+    organicNCeiling:
+      values.farmingSystem === 'Økologisk'
+        ? values.organicNCeiling
+        : DEFAULT_ORGANIC_N_CEILING,
+  }
+}
+
 // Expects values that passed simulationFormSchema.
 export const toCreateSimulationInput = (
   values: SimulationFormValues,
 ): CreateSimulationInput => {
-  const withoutFertiliser = values.fertiliserChoice === NO_FERTILISER
-  const capped = capsOrganicFertiliserN(values.farmingSystem)
   return {
     name: values.name.trim(),
     allowedRotationVariants: values.rotationVariants,
     allowedNNormPercentages: nNormPercentagesFor(values.nNormPercentages),
-    fertiliser: {
-      farmingSystem: values.farmingSystem,
-      orgMineralN:
-        withoutFertiliser || !capped ? 0 : Number(values.orgMineralN),
-      mineralSharePct: withoutFertiliser ? 100 : Number(values.mineralSharePct),
-      // Økologisk never tops up with handelsgødning, whatever the draft holds.
-      onlyOrganic: values.farmingSystem === 'Økologisk' || values.onlyOrganic,
-      // Hidden without fertiliser, where whatever was typed earlier is ignored.
-      nContentKgPerTon: withoutFertiliser
-        ? Number(DEFAULT_SIMULATION_FORM_VALUES.nContentKgPerTon)
-        : Number(values.nContentKgPerTon),
-      autumnAllocations: autumnAllocationsOf(values),
-      // Konventionel has no ceiling, so an earlier økologisk choice is not kept.
-      organicNCeiling:
-        values.farmingSystem === 'Økologisk'
-          ? values.organicNCeiling
-          : DEFAULT_ORGANIC_N_CEILING,
-    },
+    fertiliser: fertiliserSettingsOf(values),
     catchCropSowingDate: catchCropSowingDateOf(values),
     catchCropDailyBasis: values.catchCropDailyBasis,
     maizeHarvestDate: values.maizeHarvestDate,

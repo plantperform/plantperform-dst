@@ -1,6 +1,11 @@
-import type { OptimizationConstraints, OptimizationSettings } from '@/api/types'
+import type {
+  FertiliserSettings,
+  OptimizationConstraints,
+  OptimizationSettings,
+} from '@/api/types'
 import { cropAreaLimitError } from '@/lib/crop-area-limits'
 import { ROTATION_CALENDAR_YEARS } from '@/lib/field-domain'
+import { manureTonLimitsError, usesManure } from '@/lib/manure-ton-limits'
 import {
   measureAreaLimitsError,
   type MeasureChoices,
@@ -28,6 +33,8 @@ export const DEFAULT_SIMULATION_CONSTRAINTS: OptimizationConstraints = {
   maxNLoadByCatchment: [],
   minFeedUnits: null,
   maxFeedUnits: null,
+  minManureTons: null,
+  maxManureTons: null,
   maxFieldsWithNewRotation: null,
   maxDistinctRotations: null,
   cropPercentages: [],
@@ -85,6 +92,7 @@ export function simulationLimitsError(
   settings: OptimizationSettings,
   constraints: OptimizationConstraints,
   choices: MeasureChoices,
+  fertiliser: Pick<FertiliserSettings, 'farmingSystem' | 'orgMineralN'>,
 ): string | null {
   const settingsError = optimizationSettingsError(settings)
   if (settingsError) return settingsError
@@ -109,6 +117,11 @@ export function simulationLimitsError(
     constraints.minFeedUnits > constraints.maxFeedUnits
   )
     return 'Min. foderenheder er større end maks.'
+  // Without husdyrgødning the limits cannot be edited and do not apply.
+  if (usesManure(fertiliser)) {
+    const error = manureTonLimitsError(constraints)
+    if (error) return error
+  }
   for (const limit of constraints.cropAreaLimits) {
     const error = cropAreaLimitError({
       minHa: limit.minAreaHa === null ? '' : String(limit.minAreaHa),

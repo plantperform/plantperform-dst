@@ -66,6 +66,7 @@ import { StepDialog, type StepDialogStep } from '@/components/ui/step-dialog'
 import { AutumnAllocationFields } from '@/components/farm/AutumnAllocationFields'
 import { STANDARD_PROFILE } from '@/lib/economics-profiles'
 import { formatNumber, formatWholeNumber } from '@/lib/field-domain'
+import { storableManureTonLimits } from '@/lib/manure-ton-limits'
 import { storableMeasureAreaLimits } from '@/lib/measure-area-limits'
 import {
   MAIZE_HARVEST_INTERVALS,
@@ -101,6 +102,7 @@ import {
   selectableRotationVariants,
   selectedRotations,
   simulationFormSchema,
+  fertiliserSettingsOf,
   simulationToFormValues,
   stepFields,
   stepIndexOf,
@@ -367,10 +369,12 @@ export const NewScenarioPanel = ({
     )
     if (synced !== optimizationSettings) setOptimizationSettings(synced)
   }
+  const fertiliserSettings = fertiliserSettingsOf(values)
   const limitsError = simulationLimitsError(
     optimizationSettings,
     constraints,
     values,
+    fertiliserSettings,
   )
   const quotaTradeStepError = quotaTradeError(
     quotaTradeDraft,
@@ -587,6 +591,7 @@ export const NewScenarioPanel = ({
       ...toCreateSimulationInput(getValues()),
       constraints: {
         ...constraints,
+        ...storableManureTonLimits(constraints),
         measureAreaLimits: storableMeasureAreaLimits(
           constraints.measureAreaLimits,
         ),
@@ -1518,6 +1523,7 @@ export const NewScenarioPanel = ({
               settings={optimizationSettings}
               constraints={constraints}
               measureChoices={values}
+              fertiliser={fertiliserSettings}
               onSettingsChange={(next) => {
                 setOptimizationSettings(next)
                 setSettingsEdited(true)
