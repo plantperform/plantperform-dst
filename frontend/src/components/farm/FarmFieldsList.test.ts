@@ -130,7 +130,7 @@ const trade = (
   }
 }
 
-describe('quota trading in the field list', () => {
+describe('the field list', () => {
   let root: Root
   let container: HTMLDivElement
   let props: ComponentProps<typeof FarmFieldsList>
@@ -146,6 +146,7 @@ describe('quota trading in the field list', () => {
       'ResizeObserver',
       class {
         observe() {}
+        unobserve() {}
         disconnect() {}
       },
     )
@@ -472,5 +473,63 @@ describe('quota trading in the field list', () => {
     await render()
 
     expect(viewport.scrollToIndex).toHaveBeenCalledWith(4)
+  })
+
+  describe('the Gødning submenu under Kolonner', () => {
+    const menuItem = (text: string) =>
+      [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find(
+        (item) => item.textContent?.startsWith(text),
+      )
+    const click = (text: string) => act(async () => menuItem(text)!.click())
+    const storedColumns = (): Record<string, boolean> =>
+      JSON.parse(
+        window.localStorage.getItem('plantperform.farmColumns.simulation')!,
+      )
+    const openSubmenu = async () => {
+      await render()
+      const trigger = [...container.querySelectorAll('button')].find((button) =>
+        button.textContent?.startsWith('Kolonner'),
+      )!
+      await act(async () => {
+        trigger.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+        )
+      })
+      await click('Gødning')
+    }
+
+    it('shows the whole group with Vis alle', async () => {
+      await openSubmenu()
+      expect(menuItem('Gødning')?.textContent).toContain('0 af 4')
+
+      await click('Vis alle')
+
+      expect(storedColumns()).toMatchObject({
+        cropNorm: true,
+        precedingCropValue: true,
+        mineralFertiliser: true,
+        availableN: true,
+        manureUtilised: true,
+        manureTotalN: true,
+        manureTons: true,
+        autumnAllocated: true,
+      })
+      expect(menuItem('Gødning')?.textContent).toContain('4 af 4')
+      expect(menuItem('Skjul alle')).toBeTruthy()
+    })
+
+    it('hides one column from its own entry', async () => {
+      await openSubmenu()
+      await click('Vis alle')
+
+      await click('Forfrugt')
+
+      expect(storedColumns()).toMatchObject({
+        cropNorm: true,
+        precedingCropValue: false,
+      })
+      expect(menuItem('Gødning')?.textContent).toContain('3 af 4')
+      expect(menuItem('Vis alle')).toBeTruthy()
+    })
   })
 })
