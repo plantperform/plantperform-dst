@@ -468,6 +468,16 @@ brød reglen:
 vårbyg, vårhvede og vårhavre (`db_calculator._KALKULE_KODE`). 70 og 72 følger
 vårsædens udbytterespons. De har ingen økologiske normer.
 
+**Sædskiftelookuppen rettet 2026-12-17** (backup i
+`Legacy data/…BACKUP-before-majs-954-2026-12-17.csv`). Efterafgrøden efter
+majs stod som `968`, som skemaet ikke tillader efter majs (kun `953`/`954`, se
+ovenfor). De 118 positioner (114 på 216 Majshelsæd, 4 på 5 Majs til modenhed)
+er nu `954` "Efterafgr. - Ej kvælstoffikserende som udlæg"; ingen er lagt som
+kvælstoffikserende (`953`). Udvaskning, N og dækningsbidrag er uændrede: begge
+koder er efterafgrøde (W5, WP4, 21 kg N forfrugtsværdi), majseffekten følger
+hovedafgrøden, og `db_calculator._UDL_KOSTKATEGORI` prissætter 950-954 som
+`968`. Udgåede numre står ikke i filen og beholder `968`.
+
 Samme felter afklarer også `EEA`/`EMA`/`ETS`-navngivningen i
 `bridge_v2.py`: PUMR felt A77 "Virkemiddel" har det officielle 3-vejs-valg
 `0 = Efterafgrøder (EEA), 1 = Mellemafgrøder (EMA), 2 = Tidlig såning
