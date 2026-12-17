@@ -11,6 +11,7 @@ import {
 import { CropAreaLimits } from '@/components/farm/CropAreaLimits'
 import { DistinctRotationLimitInput } from '@/components/farm/DistinctRotationLimitInput'
 import { useFarmReadOnly } from '@/components/farm/farm-access-context'
+import { MeasureAreaLimitRules } from '@/components/farm/MeasureAreaLimitRules'
 import type { RulesLimits } from '@/components/farm/rules-limits-state'
 import {
   FieldLabel,
@@ -103,6 +104,10 @@ export const RulesLimitsCard = ({
     cropAreaRanges,
     cropAreaViolations,
     savedCropAreaLimits,
+    measureInputs,
+    savedMeasureAreaLimits,
+    measureChoices,
+    showMeasureAreaErrors,
     editing,
     setEditing,
     cropPickerOpen,
@@ -125,6 +130,7 @@ export const RulesLimitsCard = ({
     editMinFeedUnits,
     editMaxFeedUnits,
     editCropInputs,
+    editMeasureInput,
     discard,
     save,
   } = limits
@@ -311,6 +317,21 @@ export const RulesLimitsCard = ({
               setCropPickerOpen(open)
             }}
             onChange={editCropInputs}
+          />
+        </LimitsColumn>
+      </div>
+
+      <div className="border-t">
+        <LimitsColumn title="Efterafgrøder, mellemafgrøder og tidlig såning">
+          <MeasureAreaLimitRules
+            inputs={measureInputs}
+            savedLimits={savedMeasureAreaLimits}
+            choices={measureChoices}
+            fields={fields}
+            totalAreaHa={totalAreaHa}
+            showErrors={showMeasureAreaErrors}
+            editing={editing}
+            onChange={editMeasureInput}
           />
         </LimitsColumn>
       </div>

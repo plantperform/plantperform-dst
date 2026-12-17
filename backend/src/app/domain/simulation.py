@@ -90,6 +90,13 @@ class CropPercentageConstraint(CamelModel):
     minimum_percentage: float = Field(ge=0, le=100)
 
 
+def _check_area_bounds(min_area_ha: float | None, max_area_ha: float | None, kind: str) -> None:
+    if min_area_ha is None and max_area_ha is None:
+        raise ValueError(f"At least one {kind} area bound is required")
+    if min_area_ha is not None and max_area_ha is not None and min_area_ha > max_area_ha:
+        raise ValueError("min_area_ha cannot exceed max_area_ha")
+
+
 class CropAreaLimit(CamelModel):
     """Hectares of one exact crop code allowed in each planning year."""
 
@@ -99,14 +106,25 @@ class CropAreaLimit(CamelModel):
 
     @model_validator(mode="after")
     def validate_bounds(self) -> "CropAreaLimit":
-        if self.min_area_ha is None and self.max_area_ha is None:
-            raise ValueError("At least one crop area bound is required")
-        if (
-            self.min_area_ha is not None
-            and self.max_area_ha is not None
-            and self.min_area_ha > self.max_area_ha
-        ):
-            raise ValueError("min_area_ha cannot exceed max_area_ha")
+        _check_area_bounds(self.min_area_ha, self.max_area_ha, "crop")
+        return self
+
+
+# Named like the simulation's three choices in dyrkningspraksis, so a limit can
+# be matched to the choice that switches its udlæg on or off.
+VirkemiddelType = Literal["efterafgrode", "mellemafgrode", "tidlig_saaning"]
+
+
+class VirkemiddelAreaLimit(CamelModel):
+    """Hectares with efterafgrøde, mellemafgrøde or tidlig såning in each planning year."""
+
+    virkemiddel_type: VirkemiddelType
+    min_area_ha: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    max_area_ha: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def validate_bounds(self) -> "VirkemiddelAreaLimit":
+        _check_area_bounds(self.min_area_ha, self.max_area_ha, "virkemiddel")
         return self
 
 
@@ -131,6 +149,7 @@ class OptimizationConstraints(CamelModel):
     max_fields_with_new_rotation: int | None = Field(default=None, ge=0)
     crop_percentages: list[CropPercentageConstraint] = Field(default_factory=list)
     crop_area_limits: list[CropAreaLimit] = Field(default_factory=list)
+    virkemiddel_area_limits: list[VirkemiddelAreaLimit] = Field(default_factory=list)
     # UI-only memory of the last globally-applied allowed-rotation selection
     # from the simulation field list. The solver does not read this; it exists
     # purely so the checklist reloads in the same state next time the user
@@ -155,6 +174,16 @@ class OptimizationConstraints(CamelModel):
         codes = [limit.afgrode_kode for limit in value]
         if len(codes) != len(set(codes)):
             raise ValueError("Crop area limits must use unique afgrode_kode values")
+        return value
+
+    @field_validator("virkemiddel_area_limits")
+    @classmethod
+    def validate_virkemiddel_area_limits(
+        cls, value: list[VirkemiddelAreaLimit]
+    ) -> list[VirkemiddelAreaLimit]:
+        types = [limit.virkemiddel_type for limit in value]
+        if len(types) != len(set(types)):
+            raise ValueError("Virkemiddel area limits must use unique virkemiddel_type values")
         return value
 
     @field_validator("globally_allowed_rotation_ids")
@@ -264,6 +293,15 @@ class Simulation(CamelModel):
     mellemafgrode: bool = True
     efterafgrode: bool = True
     vanding: VandingSettings = Field(default_factory=VandingSettings)
+
+
+def active_virkemiddel_area_limits(simulation) -> tuple[VirkemiddelAreaLimit, ...]:
+    """The limits that apply: those whose choice the simulation has switched on."""
+    return tuple(
+        limit
+        for limit in simulation.constraints.virkemiddel_area_limits
+        if getattr(simulation, limit.virkemiddel_type)
+    )
 
 
 class CreateSimulationRequest(CamelModel):

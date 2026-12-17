@@ -14,7 +14,7 @@ from collections.abc import Mapping
 from ortools.sat.python import cp_model
 
 from app.domain.optimization import START_CALENDAR_YEAR
-from optimizer.crop_area import add_crop_area_limits
+from optimizer.crop_area import add_crop_area_limits, add_udlaeg_area_limits
 from optimizer.deadline import OptimizationDeadlineError, solver_time_limit
 from optimizer.feed_allocation import fractional_feed_hint
 from optimizer.infeasibility import catchment_label, number
@@ -255,6 +255,7 @@ class YearlyModel:
 
         add_crop_area_limits(model, input, choice_vars)
         self.rotation_groups = add_rotation_limit(model, input, choice_vars)
+        add_udlaeg_area_limits(model, input, choice_vars)
 
         kvote_by_kystvand = constraints.kvote_by_kystvandopland
         self.trades = trades = {trade.kystvand_id: trade for trade in constraints.quota_trades}

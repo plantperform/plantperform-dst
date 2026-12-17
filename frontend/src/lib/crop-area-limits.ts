@@ -1,4 +1,9 @@
-import type { CropAreaLimit, CropAreaRange, FieldRecord } from '@/api/types'
+import type {
+  CropAreaLimit,
+  CropAreaRange,
+  FieldRecord,
+  RotationYear,
+} from '@/api/types'
 import { ROTATION_START_CALENDAR_YEAR } from '@/lib/field-domain'
 import { PERIOD_AVERAGE_OFFERED } from '@/lib/optimization-run'
 
@@ -11,11 +16,13 @@ export type CropAreaLimitInput = {
   unit: AreaUnit
 }
 
-export type CropAreaLimitDraft = {
-  cropCode: number
+// A minimum and a maximum in ha as typed, either of which may be empty.
+export type AreaBoundsDraft = {
   minHa: string
   maxHa: string
 }
+
+export type CropAreaLimitDraft = AreaBoundsDraft & { cropCode: number }
 
 const areaFormat = new Intl.NumberFormat('da-DK', { maximumFractionDigits: 1 })
 
@@ -72,7 +79,7 @@ type CropAreaLimitParts = {
 }
 
 export const cropAreaLimitParts = (
-  input: CropAreaLimitInput,
+  input: Pick<CropAreaLimitInput, 'min' | 'max' | 'unit'>,
 ): CropAreaLimitParts | null => {
   const min = parseInput(input.min)
   const max = parseInput(input.max)
@@ -93,12 +100,10 @@ export const cropAreaLimitParts = (
   return null
 }
 
-export const isEmptyCropAreaLimit = (draft: CropAreaLimitDraft) =>
+export const isEmptyCropAreaLimit = (draft: AreaBoundsDraft) =>
   draft.minHa.trim() === '' && draft.maxHa.trim() === ''
 
-export const cropAreaLimitError = (
-  draft: CropAreaLimitDraft,
-): string | null => {
+export const cropAreaLimitError = (draft: AreaBoundsDraft): string | null => {
   const min = parseInput(draft.minHa)
   const max = parseInput(draft.maxHa)
   if (Number.isNaN(min) || Number.isNaN(max)) return 'Skriv et tal.'
@@ -112,12 +117,16 @@ export const cropAreaLimitError = (
   return null
 }
 
+export const areaBoundsFromDraft = (draft: AreaBoundsDraft) => ({
+  minAreaHa: parseInput(draft.minHa),
+  maxAreaHa: parseInput(draft.maxHa),
+})
+
 export const cropAreaLimitFromDraft = (
   draft: CropAreaLimitDraft,
 ): CropAreaLimit => ({
   cropCode: draft.cropCode,
-  minAreaHa: parseInput(draft.minHa),
-  maxAreaHa: parseInput(draft.maxHa),
+  ...areaBoundsFromDraft(draft),
 })
 
 export const sameCropAreaLimits = (
@@ -132,20 +141,26 @@ export const sameCropAreaLimits = (
       limit.maxAreaHa === right[index].maxAreaHa,
   )
 
-export const currentCropAreaHa = (
+// Average hectares per planning year where the fields' sædskifter match.
+export const averageAreaHa = (
   fields: FieldRecord[],
-  cropCode: number,
+  matches: (year: RotationYear) => boolean,
 ): number => {
   // The current assignments are already expanded over their calculated years.
   // The bounds for the next run may cover a different period.
   let totalHa = 0
   for (const { cropRotation, areaHa } of fields) {
     if (cropRotation.length === 0) continue
-    const count = cropRotation.filter((year) => year.cropCode === cropCode).length
+    const count = cropRotation.filter(matches).length
     totalHa += (areaHa * count) / cropRotation.length
   }
   return totalHa
 }
+
+export const currentCropAreaHa = (
+  fields: FieldRecord[],
+  cropCode: number,
+): number => averageAreaHa(fields, (year) => year.cropCode === cropCode)
 
 export const currentCropAreaLabel = (areaHa: number) =>
   `Nuværende ${areaFormat.format(areaHa)} ha`
@@ -192,7 +207,7 @@ const hasSumBetween = (sums: FieldAreaSums, minHa: number, maxHa: number) => {
 }
 
 export const cropAreaLimitWarning = (
-  draft: CropAreaLimitDraft,
+  draft: AreaBoundsDraft,
   totalAreaHa: number,
   sums: FieldAreaSums | null,
 ): string | null => {

@@ -14,10 +14,12 @@ import {
 } from '@/components/farm/catchment-options'
 import { CropGroupChecklist } from '@/components/farm/CropGroupChecklist'
 import { DistinctRotationLimitInput } from '@/components/farm/DistinctRotationLimitInput'
+import { MeasureAreaLimitInputs } from '@/components/farm/MeasureAreaLimitInputs'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { LoadError } from '@/components/ui/load-error'
 import { cropLabel, cropLabelByCode } from '@/lib/crop-label'
+import type { MeasureChoices } from '@/lib/measure-area-limits'
 import { excludedCropCodesAfter } from '@/lib/simulation-form'
 import { configuredCalendarYears } from '@/lib/simulation-settings'
 
@@ -108,6 +110,7 @@ type Props = {
   nNormPercentages: string[]
   settings: OptimizationSettings
   constraints: OptimizationConstraints
+  measureChoices: MeasureChoices
   onSettingsChange: (settings: OptimizationSettings) => void
   onConstraintsChange: (constraints: OptimizationConstraints) => void
 }
@@ -119,6 +122,7 @@ export function SimulationOptimizationOptions({
   nNormPercentages,
   settings,
   constraints,
+  measureChoices,
   onSettingsChange,
   onConstraintsChange,
 }: Props) {
@@ -359,6 +363,13 @@ export function SimulationOptimizationOptions({
             ))}
         </select>
       </fieldset>
+      <MeasureAreaLimitInputs
+        limits={constraints.measureAreaLimits}
+        choices={measureChoices}
+        onChange={(measureAreaLimits) =>
+          onConstraintsChange({ ...constraints, measureAreaLimits })
+        }
+      />
       <div className="space-y-2">
         <Label className="leading-snug">
           Afgrøder i de valgte sædskifter{' '}

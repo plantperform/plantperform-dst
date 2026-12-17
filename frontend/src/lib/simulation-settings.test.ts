@@ -12,6 +12,8 @@ import { syncYearlyNLoadCaps } from '@/components/farm/catchment-options'
 import type { FieldRecord } from '@/api/types'
 import { ROTATION_CALENDAR_YEARS } from '@/lib/field-domain'
 
+const allOn = { catchCrop: true, intermediateCrop: true, earlySowing: true }
+
 describe('saved optimization settings', () => {
   it('round trips yearly limits and exclusions through the API names', () => {
     const settings: OptimizationSettings = {
@@ -74,7 +76,7 @@ describe('saved optimization settings', () => {
         simulationLimitsError(DEFAULT_OPTIMIZATION_SETTINGS, {
           ...DEFAULT_SIMULATION_CONSTRAINTS,
           minFeedUnits,
-        }),
+        }, allOn),
       ).not.toBeNull()
     }
     expect(
@@ -82,13 +84,13 @@ describe('saved optimization settings', () => {
         ...DEFAULT_SIMULATION_CONSTRAINTS,
         minFeedUnits: 2,
         maxFeedUnits: 1,
-      }),
+      }, allOn),
     ).toContain('Min. foderenheder')
     expect(
       simulationLimitsError(DEFAULT_OPTIMIZATION_SETTINGS, {
         ...DEFAULT_SIMULATION_CONSTRAINTS,
         maxNLoadByCatchment: [{ catchmentId: 1, maxNLoadKg: -1 }],
-      }),
+      }, allOn),
     ).not.toBeNull()
     for (const [minAreaHa, maxAreaHa] of [
       [2, 1],
@@ -100,23 +102,25 @@ describe('saved optimization settings', () => {
         simulationLimitsError(DEFAULT_OPTIMIZATION_SETTINGS, {
           ...DEFAULT_SIMULATION_CONSTRAINTS,
           cropAreaLimits: [{ cropCode: 1, minAreaHa, maxAreaHa }],
-        }),
+        }, allOn),
       ).not.toBeNull()
     }
     expect(
       simulationLimitsError(
         DEFAULT_OPTIMIZATION_SETTINGS,
         DEFAULT_SIMULATION_CONSTRAINTS,
+        allOn,
       ),
     ).toBeNull()
   })
 
   it('accepts a blank or whole rotation limit, including zero', () => {
     for (const maxDistinctRotations of [null, 0, 4, 1.5, -1]) {
-      const error = simulationLimitsError(DEFAULT_OPTIMIZATION_SETTINGS, {
-        ...DEFAULT_SIMULATION_CONSTRAINTS,
-        maxDistinctRotations,
-      })
+      const error = simulationLimitsError(
+        DEFAULT_OPTIMIZATION_SETTINGS,
+        { ...DEFAULT_SIMULATION_CONSTRAINTS, maxDistinctRotations },
+        allOn,
+      )
       if (maxDistinctRotations === 1.5 || maxDistinctRotations === -1) {
         expect(error).toContain('helt tal')
       } else {

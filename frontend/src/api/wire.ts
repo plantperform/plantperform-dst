@@ -21,6 +21,8 @@ const SHARED_NAMES: Record<string, string> = {
   afgrodeNormKgnHa: 'cropNormKgNHa',
   mellemafgrode: 'intermediateCrop',
   efterafgrode: 'catchCrop',
+  virkemiddelAreaLimits: 'measureAreaLimits',
+  virkemiddelType: 'measureType',
   forfrugtsvaerdiKgnHa: 'precedingCropValueKgNHa',
   medregnForfrugtsvaerdi: 'includePrecedingCropValue',
   rotationSaedskiftevarianter: 'rotationVariants',

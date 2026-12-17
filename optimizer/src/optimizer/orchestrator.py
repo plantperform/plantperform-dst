@@ -19,12 +19,18 @@ from app.domain.optimization import (
     untradable_quota_reason,
 )
 from app.domain.rotation_candidate import RotationCandidateEvaluation, SimulationFieldCandidates
-from app.domain.simulation import OEKO_N_LOFT_BASIS, KystvandoplandNLoadCap, Simulation
+from app.domain.simulation import (
+    OEKO_N_LOFT_BASIS,
+    KystvandoplandNLoadCap,
+    Simulation,
+    active_virkemiddel_area_limits,
+)
 from app.domain.soil import RegistrySoilData
 from app.services.rotations import afgroede_normer, saedskifte_library
 from app.services.rotations.custom import with_snapshot_rotations
 from app.services.scenario import candidate_evaluator
 from app.services.scenario.rotations import selected_locked_candidate
+from app.services.virkemidler import VIRKEMIDDEL_NAVNE, VIRKEMIDDEL_UDLAEG_KODER
 from optimizer.deadline import check_deadline
 from optimizer.engine import solve
 from optimizer.infeasibility import explain_conflict
@@ -36,6 +42,7 @@ from optimizer.models import (
     OptimizationInput,
     OptimizationOutput,
     RotationOption,
+    UdlaegAreaLimit,
     YearlyConstraintsInput,
     YearlyFieldInput,
     YearlyOptimizationInput,
@@ -163,6 +170,19 @@ def _build_options(
     return tuple(options)
 
 
+def _udlaeg_area_limits(simulation) -> tuple[UdlaegAreaLimit, ...]:
+    """The simulation's switched-on virkemiddel limits as the solvers take them."""
+    return tuple(
+        UdlaegAreaLimit(
+            navn=VIRKEMIDDEL_NAVNE[limit.virkemiddel_type],
+            udlaeg_koder=VIRKEMIDDEL_UDLAEG_KODER[limit.virkemiddel_type],
+            min_area_ha=limit.min_area_ha,
+            max_area_ha=limit.max_area_ha,
+        )
+        for limit in active_virkemiddel_area_limits(simulation)
+    )
+
+
 def _kvote_by_kystvandopland(fields: list[FieldRecord]) -> dict[int, float]:
     """Sum each kystvandopland's udledningskvote over its kvotegivende marker.
 
@@ -214,6 +234,11 @@ def _locked_field_contribution(
         crop_codes_by_year=crop_codes,
         counted_rotation=(
             counted_rotation(candidate.ref.to_id(), candidate.rotation_codes) if candidate else None
+        ),
+        udlaeg_koder_by_year=(
+            tuple(y.year.udlaeg_kode for y in candidate.years[: candidate.active_len])
+            if candidate is not None
+            else ()
         ),
         udnyttet_n=udnyttet_n,
         harmoni_area_ha=harmoni_area_ha,
@@ -461,6 +486,7 @@ def run_optimization(
 
     candidates_by_field_id = {fc.field_id: fc.candidates for fc in field_candidates}
     n_ceiling = simulation.godning.oeko_n_loft_kg_ha
+    udlaeg_area_limits = _udlaeg_area_limits(simulation)
 
     field_inputs = []
     fixed_fields = []
@@ -472,6 +498,7 @@ def run_optimization(
             if (
                 simulation.constraints.crop_area_limits
                 or simulation.constraints.max_distinct_rotations is not None
+                or udlaeg_area_limits
                 or n_ceiling is not None
             ):
                 candidate = selected_locked_candidate(
@@ -531,6 +558,7 @@ def run_optimization(
                 min_fen=simulation.constraints.min_fen,
                 max_fen=simulation.constraints.max_fen,
                 crop_area_limits=tuple(simulation.constraints.crop_area_limits),
+                udlaeg_area_limits=udlaeg_area_limits,
                 max_udnyttet_n_per_harmoni_ha=n_ceiling,
             ),
             time_limit_seconds=time_limit_seconds,
@@ -772,6 +800,7 @@ def yearly_field_contribution(
         area_ha=field.area_ha,
         crop_codes_by_year=crop_codes,
         counted_rotation=counted_rotation(candidate.ref.to_id(), candidate.rotation_codes),
+        udlaeg_koder_by_year=tuple(y.year.udlaeg_kode for y in candidate.years),
         udnyttet_n_by_year=udnyttet_n_by_year,
         harmoni_area_by_year=harmoni_area_by_year,
     )
@@ -891,6 +920,7 @@ def build_yearly_input(
                 min_fen=simulation.constraints.min_fen,
                 max_fen=simulation.constraints.max_fen,
                 crop_area_limits=tuple(simulation.constraints.crop_area_limits),
+                udlaeg_area_limits=_udlaeg_area_limits(simulation),
                 quota_trades=quota_trades,
                 kvote_by_kystvandopland=_kvote_by_kystvandopland(fields),
                 max_udnyttet_n_per_harmoni_ha=n_ceiling,
