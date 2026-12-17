@@ -3,7 +3,6 @@ import { useFieldHistoricalDetail } from '@/api/hooks'
 import { LoadingSkeleton } from '@/components/farm/LoadingSkeleton'
 import { RotationYearsDetail } from '@/components/farm/RotationYearsDetail'
 import { LoadError } from '@/components/ui/load-error'
-import { REAL_HISTORY_START_CALENDAR_YEAR } from '@/lib/field-domain'
 
 type HistoricalDetailPanelProps = {
   farmId: string
@@ -55,7 +54,7 @@ export const HistoricalDetailPanel = ({
         retention={retention}
         hideNNormLevel
         hideEconomics
-        startCalendarYear={REAL_HISTORY_START_CALENDAR_YEAR}
+        history
       />
     </div>
   )

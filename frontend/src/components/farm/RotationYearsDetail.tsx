@@ -16,9 +16,9 @@ import {
   type BreakdownTarget,
 } from '@/lib/economics'
 import {
+  firstCalendarYear,
   nNormTargetKgNHa,
   NO_ECONOMICS,
-  ROTATION_START_CALENDAR_YEAR,
   yearEconomicsMissing,
   yearNLoadKgHa,
   yieldResponse,
@@ -220,6 +220,9 @@ const DefinitionRow = ({
   </div>
 )
 
+const HISTORY_MANURE_NOTE =
+  'Afgrødehistorikken skiller ikke den mineralske del af organisk gødning ud. Den står under Handelsgødning'
+
 // The key figures layer shows the same annual metrics as the old app
 // (Normudbytte, Forfrugt FV, Tildelt N), plus DB and feed units, which DST2
 // already calculates but did not previously collect in one place. The full
@@ -233,6 +236,7 @@ const KeyMetricsSection = ({
   retention,
   hideNNormLevel,
   hideEconomics,
+  history,
   footer,
 }: {
   year: RotationCandidateYearResult
@@ -242,6 +246,7 @@ const KeyMetricsSection = ({
   retention: number | null
   hideNNormLevel: boolean
   hideEconomics: boolean
+  history: boolean
   footer?: React.ReactNode
 }) => {
   const [showMineralSplit, setShowMineralSplit] = useState(false)
@@ -368,9 +373,13 @@ const KeyMetricsSection = ({
               />
               <DefinitionRow
                 label="Org. NH₄-N"
-                value={`${fmt(manureUtilised, 0)} kg N/ha`}
+                value={history ? '-' : `${fmt(manureUtilised, 0)} kg N/ha`}
                 muted
-                title="Mineralsk andel af organisk gødning. Tæller med i normen"
+                title={
+                  history
+                    ? HISTORY_MANURE_NOTE
+                    : 'Mineralsk andel af organisk gødning. Tæller med i normen'
+                }
               />
               <DefinitionRow
                 label="Org. bundet N"
@@ -381,9 +390,17 @@ const KeyMetricsSection = ({
               />
               <DefinitionRow
                 label="Total org. N"
-                value={`${fmt(manureUtilised + organicBound, 0)} kg N/ha`}
+                value={
+                  history
+                    ? '-'
+                    : `${fmt(manureUtilised + organicBound, 0)} kg N/ha`
+                }
                 muted
-                title={`Org. NH₄-N ${fmt(manureUtilised, 0)} + org. bundet N ${fmt(organicBound, 0)}`}
+                title={
+                  history
+                    ? HISTORY_MANURE_NOTE
+                    : `Org. NH₄-N ${fmt(manureUtilised, 0)} + org. bundet N ${fmt(organicBound, 0)}`
+                }
               />
             </div>
           ) : null}
@@ -404,7 +421,11 @@ const KeyMetricsSection = ({
                 ? `${fmt((availableN / cropNorm) * 100, 0)} % af normen`
                 : undefined
             }
-            title={`Forfrugt ${fmt(precedingCropValue, 0)} + org. NH₄-N ${fmt(manureUtilised, 0)} + handelsgødning ${fmt(mineralFertiliser, 0)}`}
+            title={
+              history
+                ? `Forfrugt ${fmt(precedingCropValue, 0)} + handelsgødning ${fmt(mineralFertiliser, 0)}`
+                : `Forfrugt ${fmt(precedingCropValue, 0)} + org. NH₄-N ${fmt(manureUtilised, 0)} + handelsgødning ${fmt(mineralFertiliser, 0)}`
+            }
           />
           {autumnForNextCrop > 0 ? (
             <DefinitionRow
@@ -1311,7 +1332,7 @@ type RotationYearsDetailProps = {
   hideYearSelector?: boolean
   hideNNormLevel?: boolean
   hideEconomics?: boolean
-  startCalendarYear?: number
+  history?: boolean
 }
 
 export const RotationYearsDetail = ({
@@ -1323,8 +1344,9 @@ export const RotationYearsDetail = ({
   hideYearSelector = false,
   hideNNormLevel = false,
   hideEconomics = false,
-  startCalendarYear = ROTATION_START_CALENDAR_YEAR,
+  history = false,
 }: RotationYearsDetailProps) => {
+  const startCalendarYear = firstCalendarYear(history)
   const fieldEconomics = useContext(FieldEconomicsContext)
   const openAtYearIndex = fieldEconomics?.openAtYearIndex
   const onOpenedAtYear = fieldEconomics?.onOpenedAtYear
@@ -1415,6 +1437,7 @@ export const RotationYearsDetail = ({
         retention={retention}
         hideNNormLevel={hideNNormLevel}
         hideEconomics={hideEconomics}
+        history={history}
         footer={
           <button
             type="button"
