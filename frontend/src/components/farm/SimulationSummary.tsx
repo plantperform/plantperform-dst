@@ -27,6 +27,7 @@ import {
 import { configuredCalendarYears } from '@/lib/simulation-settings'
 import { cropLabelByCode, cropLabelByName } from '@/lib/crop-label'
 import { effectiveRules, formatAreaLimit } from '@/lib/field-crop-rules'
+import { activeMeasureAreaLimits, measureLabel } from '@/lib/measure-area-limits'
 import { libraryRotationNumber } from '@/lib/rotation-overview'
 import { OPTIMIZATION_KIND_LABELS } from '@/lib/optimization-run'
 import {
@@ -147,6 +148,10 @@ export const SimulationSummary = ({
     cap === null || cap === undefined
       ? 'Ingen grænse'
       : `${formatNumber(cap)} ${unit}`
+  const measureLimits = activeMeasureAreaLimits(
+    constraints.measureAreaLimits,
+    values,
+  )
   // Summarise what will be sent, not the raw draft, so the two cannot differ.
   const input = toCreateSimulationInput(values)
   const fertiliser = input.fertiliser!
@@ -375,6 +380,20 @@ export const SimulationSummary = ({
             constraints.cropAreaLimits.map((limit) => (
               <p key={limit.cropCode}>
                 {cropLabelFor(limit.cropCode)} · Min.:{' '}
+                {capLabel(limit.minAreaHa, 'ha')} · Maks.:{' '}
+                {capLabel(limit.maxAreaHa, 'ha')}
+              </p>
+            ))
+          )}
+          {measureLimits.length === 0 ? (
+            <p>
+              Arealgrænser for efterafgrøder, mellemafgrøder og tidlig såning:
+              Ingen grænser
+            </p>
+          ) : (
+            measureLimits.map((limit) => (
+              <p key={limit.measureType}>
+                {measureLabel(limit.measureType)} · Min.:{' '}
                 {capLabel(limit.minAreaHa, 'ha')} · Maks.:{' '}
                 {capLabel(limit.maxAreaHa, 'ha')}
               </p>

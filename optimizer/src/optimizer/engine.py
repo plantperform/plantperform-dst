@@ -6,7 +6,7 @@ from collections.abc import Mapping
 
 from ortools.sat.python import cp_model
 
-from optimizer.crop_area import add_crop_area_limits
+from optimizer.crop_area import add_crop_area_limits, add_udlaeg_area_limits
 from optimizer.infeasibility import catchment_label, number
 from optimizer.models import (
     RELATIVE_GAP_LIMIT,
@@ -93,6 +93,7 @@ def solve(
 
     add_crop_area_limits(model, input, choice_vars)
     rotation_groups = add_rotation_limit(model, input, choice_vars)
+    add_udlaeg_area_limits(model, input, choice_vars)
 
     for kystvand_id, cap in constraints.max_n_load_by_kystvandopland.items():
         n_load_for_kystvand = kvotegivende_n_load_by_kystvand.get(kystvand_id)

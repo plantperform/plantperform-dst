@@ -32,6 +32,7 @@ const simulation = (
     maxDistinctRotations: null,
     cropPercentages: [],
     cropAreaLimits: [],
+    measureAreaLimits: [],
     globallyAllowedRotationIds: null,
   },
   rotationVariants: [],

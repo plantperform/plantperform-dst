@@ -13,7 +13,12 @@ import {
   useOptimizationRun,
   useOptimizationRunActions,
 } from '@/api/optimization-runs'
-import type { CatchmentNLoadCap, FieldRecord, Simulation } from '@/api/types'
+import type {
+  CatchmentNLoadCap,
+  FieldRecord,
+  MeasureType,
+  Simulation,
+} from '@/api/types'
 import {
   catchmentKey,
   effectiveMaxNLoadByCatchment,
@@ -32,6 +37,15 @@ import {
   type CropAreaLimitInput,
 } from '@/lib/crop-area-limits'
 import { distinctRotationLimitError } from '@/lib/simulation-settings'
+import {
+  inputsFromMeasureAreaLimits,
+  isEmptyMeasureAreaInput,
+  measureAreaDraft,
+  measureAreaLimitsFromInputs,
+  MEASURES,
+  sameMeasureAreaLimits,
+  type MeasureAreaInput,
+} from '@/lib/measure-area-limits'
 
 type SaveState =
   | { kind: 'idle' }
@@ -94,6 +108,10 @@ export const useRulesLimits = (
     constraints.cropAreaLimits.map(inputFromCropAreaLimit),
   )
   const [showCropAreaErrors, setShowCropAreaErrors] = useState(false)
+  const [measureInputs, setMeasureInputs] = useState(() =>
+    inputsFromMeasureAreaLimits(constraints.measureAreaLimits),
+  )
+  const [showMeasureAreaErrors, setShowMeasureAreaErrors] = useState(false)
   const [saveState, setSaveState] = useState<SaveState>({ kind: 'idle' })
 
   const maxNLoadByCatchment: CatchmentNLoadCap[] = catchments.map(
@@ -128,6 +146,13 @@ export const useRulesLimits = (
       cropAreaRangeError(draft, rangeByCode.get(draft.cropCode)) !== null,
   )
 
+  const measureAreaLimits = measureAreaLimitsFromInputs(measureInputs)
+  const hasMeasureAreaLimitErrors = MEASURES.some(
+    ({ type }) =>
+      !isEmptyMeasureAreaInput(measureInputs[type]) &&
+      cropAreaLimitError(measureAreaDraft(measureInputs[type])) !== null,
+  )
+
   const changedSections = [
     nLoadChangedKeys.size > 0 ? 'Udledning' : null,
     minFeedUnitsChanged || maxFeedUnitsChanged ? 'Foderenheder' : null,
@@ -135,6 +160,9 @@ export const useRulesLimits = (
     sameCropAreaLimits(cropAreaLimits, constraints.cropAreaLimits)
       ? null
       : 'Afgrøder',
+    sameMeasureAreaLimits(measureAreaLimits, constraints.measureAreaLimits)
+      ? null
+      : 'Virkemidler',
   ].filter((section): section is string => section !== null)
   const isDirty = changedSections.length > 0
   const isSaving = saveState.kind === 'saving'
@@ -168,6 +196,14 @@ export const useRulesLimits = (
     setMaxDistinctRotations(value)
   }
 
+  const editMeasureInput = (
+    measureType: MeasureType,
+    input: MeasureAreaInput,
+  ) => {
+    edited()
+    setMeasureInputs((current) => ({ ...current, [measureType]: input }))
+  }
+
   const discard = () => {
     setMinFeedUnits(constraints.minFeedUnits)
     setMaxFeedUnits(constraints.maxFeedUnits)
@@ -175,6 +211,10 @@ export const useRulesLimits = (
     setMaxNLoadInputs(buildMaxNLoadInputs(catchmentKeys, savedMaxNLoad))
     setCropInputs(constraints.cropAreaLimits.map(inputFromCropAreaLimit))
     setShowCropAreaErrors(false)
+    setMeasureInputs(
+      inputsFromMeasureAreaLimits(constraints.measureAreaLimits),
+    )
+    setShowMeasureAreaErrors(false)
     setSaveState({ kind: 'idle' })
   }
 
@@ -185,12 +225,17 @@ export const useRulesLimits = (
       setSaveState({ kind: 'error', message: rotationError })
       return false
     }
-    if (hasCropAreaLimitErrors) {
+    if (hasCropAreaLimitErrors || hasMeasureAreaLimitErrors) {
       setShowCropAreaErrors(true)
+      setShowMeasureAreaErrors(true)
       setEditing(true)
+      const failing = [
+        hasCropAreaLimitErrors ? 'Afgrøder' : null,
+        hasMeasureAreaLimitErrors ? 'Virkemidler' : null,
+      ].filter((section): section is string => section !== null)
       setSaveState({
         kind: 'error',
-        message: 'Ret kravene under Afgrøder, før du gemmer.',
+        message: `Ret kravene under ${sectionList.format(failing)}, før du gemmer.`,
       })
       return false
     }
@@ -203,6 +248,7 @@ export const useRulesLimits = (
         maxDistinctRotations,
         maxNLoadByCatchment,
         cropAreaLimits,
+        measureAreaLimits,
       })
       await mutate(simulationsKey(farmId), replaceSimulation(updated), {
         revalidate: false,
@@ -226,7 +272,18 @@ export const useRulesLimits = (
           updated.constraints.cropAreaLimits.map(inputFromCropAreaLimit),
         )
       }
+      if (
+        !sameMeasureAreaLimits(
+          measureAreaLimits,
+          updated.constraints.measureAreaLimits,
+        )
+      ) {
+        setMeasureInputs(
+          inputsFromMeasureAreaLimits(updated.constraints.measureAreaLimits),
+        )
+      }
       setShowCropAreaErrors(false)
+      setShowMeasureAreaErrors(false)
       setSaveState({ kind: 'saved' })
       markStale(simulation.id)
       return true
@@ -250,6 +307,14 @@ export const useRulesLimits = (
     cropAreaRanges,
     cropAreaViolations,
     savedCropAreaLimits: constraints.cropAreaLimits,
+    measureInputs,
+    savedMeasureAreaLimits: constraints.measureAreaLimits,
+    measureChoices: {
+      catchCrop: simulation.catchCrop,
+      intermediateCrop: simulation.intermediateCrop,
+      earlySowing: simulation.earlySowing,
+    },
+    showMeasureAreaErrors,
     editing,
     setEditing,
     cropPickerOpen,
@@ -275,6 +340,7 @@ export const useRulesLimits = (
     editMinFeedUnits,
     editMaxFeedUnits,
     editCropInputs,
+    editMeasureInput,
     discard,
     save,
   }

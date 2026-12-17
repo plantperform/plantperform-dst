@@ -25,11 +25,17 @@ TIDLIG_SAANING_KODE = 9683
 # NLES5 does not count it as an efterafgrøde either.
 EFTERAFGROEDE_KODER = frozenset({950, 951, 952, 953, 954, 968, 970})
 
-# Keyed by the simulation's three choices in dyrkningspraksis.
+# Keyed by app.domain.simulation.VirkemiddelType. The names are the Danish ones
+# used when an optimization explains which area limit it cannot meet.
 VIRKEMIDDEL_UDLAEG_KODER = {
     "efterafgrode": EFTERAFGROEDE_KODER,
     "mellemafgrode": MELLEMAFGROEDE_KODER,
     "tidlig_saaning": frozenset({TIDLIG_SAANING_KODE}),
+}
+VIRKEMIDDEL_NAVNE = {
+    "efterafgrode": "efterafgrøde",
+    "mellemafgrode": "mellemafgrøde",
+    "tidlig_saaning": "tidlig såning",
 }
 
 

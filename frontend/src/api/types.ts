@@ -209,6 +209,15 @@ export type CropAreaRange = {
   yearlyMaxAverageHa: number
 }
 
+// Named as the backend's values for the three choices under Dyrkningspraksis.
+export type MeasureType = 'efterafgrode' | 'mellemafgrode' | 'tidlig_saaning'
+
+export type MeasureAreaLimit = {
+  measureType: MeasureType
+  minAreaHa: number | null
+  maxAreaHa: number | null
+}
+
 export type OptimizationConstraints = {
   maxNLoadByCatchment: CatchmentNLoadCap[]
   minFeedUnits: number | null
@@ -217,6 +226,7 @@ export type OptimizationConstraints = {
   maxDistinctRotations: number | null
   cropPercentages: CropPercentageConstraint[]
   cropAreaLimits: CropAreaLimit[]
+  measureAreaLimits: MeasureAreaLimit[]
   globallyAllowedRotationIds: string[] | null
 }
 

@@ -66,6 +66,7 @@ import { StepDialog, type StepDialogStep } from '@/components/ui/step-dialog'
 import { AutumnAllocationFields } from '@/components/farm/AutumnAllocationFields'
 import { STANDARD_PROFILE } from '@/lib/economics-profiles'
 import { formatNumber, formatWholeNumber } from '@/lib/field-domain'
+import { storableMeasureAreaLimits } from '@/lib/measure-area-limits'
 import {
   MAIZE_HARVEST_INTERVALS,
   SOWING_DATE_OPTIONS,
@@ -366,7 +367,11 @@ export const NewScenarioPanel = ({
     )
     if (synced !== optimizationSettings) setOptimizationSettings(synced)
   }
-  const limitsError = simulationLimitsError(optimizationSettings, constraints)
+  const limitsError = simulationLimitsError(
+    optimizationSettings,
+    constraints,
+    values,
+  )
   const quotaTradeStepError = quotaTradeError(
     quotaTradeDraft,
     optimizationSettings,
@@ -580,7 +585,12 @@ export const NewScenarioPanel = ({
     const economicsModuleId = getValues().economicsProfileId
     const inputFor = (target: Simulation | null) => ({
       ...toCreateSimulationInput(getValues()),
-      constraints,
+      constraints: {
+        ...constraints,
+        measureAreaLimits: storableMeasureAreaLimits(
+          constraints.measureAreaLimits,
+        ),
+      },
       optimizationSettings: optimizationSettingsInput(settingsWithTrades),
       ...(target &&
       economicsProfiles.profileForSimulation(target).id === economicsModuleId
@@ -1507,6 +1517,7 @@ export const NewScenarioPanel = ({
               nNormPercentages={values.nNormPercentages}
               settings={optimizationSettings}
               constraints={constraints}
+              measureChoices={values}
               onSettingsChange={(next) => {
                 setOptimizationSettings(next)
                 setSettingsEdited(true)
