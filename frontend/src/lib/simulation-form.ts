@@ -859,15 +859,6 @@ export const selectedRotations = (
   return rotationVariants.flatMap((variant) => byVariant.get(variant) ?? [])
 }
 
-// Rotations x N-norm levels x fields. The backend also crosses each rotation
-// with all of its variants and drops duplicates, which the frontend cannot
-// see, so this is not the exact number of candidates.
-export const combinationCount = (
-  values: Pick<SimulationFormValues, 'rotationVariants' | 'nNormPercentages'>,
-  fieldCount: number,
-): number =>
-  values.rotationVariants.length * values.nNormPercentages.length * fieldCount
-
 const OTHER_SYSTEM_PLURAL: Record<FarmingSystem, string> = {
   Konventionel: 'økologiske',
   Økologisk: 'konventionelle',
