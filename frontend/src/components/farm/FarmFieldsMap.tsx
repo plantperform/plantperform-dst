@@ -216,6 +216,10 @@ const marsFillColor = [
   MARS_OTHER_COLOR,
 ] as unknown as ExpressionSpecification
 
+// The kystvandopland layer is drawn as outlines only, so the field colours
+// underneath stay readable.
+const CATCHMENT_LINE_COLOR = '#0e7490'
+
 type FarmFieldsMapProps = {
   farm: Farm
   fields: FieldRecord[]
@@ -264,6 +268,13 @@ type HoveredMars = {
   status: string | null
   subsidyScheme: string | null
   areaHa: number | null
+}
+
+type HoveredCatchment = {
+  longitude: number
+  latitude: number
+  name: string | null
+  id: number | null
 }
 
 const MAP_CONTROLS_INSET = 44
@@ -394,9 +405,13 @@ export const FarmFieldsMap = ({
     setColorBySelection({ forMode: mode, value })
   const showLockMarkers = mode === 'rules' || colorBy === 'fieldLocked'
   const [showMars, setShowMars] = useState(false)
+  // On by default: the oplande are the frame the kvote is set in.
+  const [showCatchments, setShowCatchments] = useState(true)
   const [showCropLabels, setShowCropLabels] = useState(true)
   const [mapZoom, setMapZoom] = useState(initialViewState.zoom)
   const [hoveredMars, setHoveredMars] = useState<HoveredMars | null>(null)
+  const [hoveredCatchment, setHoveredCatchment] =
+    useState<HoveredCatchment | null>(null)
   const [ruleRotationOpen, setRuleRotationOpen] = useState(true)
   const ruleCardRef = useRef<HTMLDivElement>(null)
   const [overflowingLegend, setOverflowingLegend] = useState<string | null>(
@@ -705,6 +720,7 @@ export const FarmFieldsMap = ({
   }
   const tileUrl = `${window.location.origin}${API_BASE}/registry/tiles/{z}/{x}/{y}.pbf?${tileParams}`
   const marsTileUrl = `${window.location.origin}${API_BASE}/mars/tiles/{z}/{x}/{y}.pbf`
+  const catchmentTileUrl = `${window.location.origin}${API_BASE}/kystvandoplande/tiles/{z}/{x}/{y}.pbf`
 
   useEffect(() => {
     const map = mapRef.current
@@ -1079,6 +1095,7 @@ export const FarmFieldsMap = ({
     if (isFromMapOverlay(event)) {
       setHoveredField(null)
       setHoveredMars(null)
+      setHoveredCatchment(null)
       reportHoveredField(null)
       mapRef.current?.getCanvas().style.setProperty('cursor', '')
       return
@@ -1094,6 +1111,7 @@ export const FarmFieldsMap = ({
       mapRef.current?.getCanvas().style.setProperty('cursor', 'pointer')
       setHoveredField(null)
       reportHoveredField(null)
+      setHoveredCatchment(null)
       setHoveredMars({
         longitude: event.lngLat.lng,
         latitude: event.lngLat.lat,
@@ -1120,12 +1138,35 @@ export const FarmFieldsMap = ({
         : item.layer.id === 'farm-fields-fill',
     )
 
+    // The opland under the pointer is named only at the zoom where the
+    // marker are points, and only where there is no mark under the pointer.
+    const catchmentFeature =
+      showCatchments &&
+      (mapRef.current?.getZoom() ?? mapZoom) < registryPolygonMinZoom
+        ? event.features?.find((item) => item.layer.id === 'catchment-fill')
+        : undefined
+
     if (!feature) {
       setHoveredField(null)
       reportHoveredField(null)
       mapRef.current?.getCanvas().style.setProperty('cursor', '')
+      setHoveredCatchment(
+        catchmentFeature
+          ? {
+              longitude: event.lngLat.lng,
+              latitude: event.lngLat.lat,
+              name:
+                (catchmentFeature.properties?.kystvand_navn as
+                  | string
+                  | undefined) ?? null,
+              id: toFiniteNumber(catchmentFeature.properties?.kystvand_id),
+            }
+          : null,
+      )
       return
     }
+
+    setHoveredCatchment(null)
 
     const isRegistry = feature.layer.id !== 'farm-fields-fill'
     const imkId = isRegistry
@@ -1297,6 +1338,22 @@ export const FarmFieldsMap = ({
                 ))}
               </ul>
             ) : null}
+            <DropdownMenuCheckboxItem
+              checked={showCatchments}
+              onSelect={(event) => event.preventDefault()}
+              onCheckedChange={(checked) => setShowCatchments(Boolean(checked))}
+            >
+              Kystvandoplande
+            </DropdownMenuCheckboxItem>
+            {showCatchments ? (
+              <p className="flex items-center gap-2 pb-1 pl-8 pr-2 text-xs">
+                <span
+                  className="inline-block h-0 w-4 shrink-0 border-t-2"
+                  style={{ borderColor: CATCHMENT_LINE_COLOR }}
+                />
+                <span>Grænse mellem kystvandoplande</span>
+              </p>
+            ) : null}
           </DropdownMenuContent>
         </DropdownMenu>
 
@@ -1374,6 +1431,7 @@ export const FarmFieldsMap = ({
           interactiveLayerIds={[
             ...(addMode ? EDIT_MODE_LAYER_IDS : ['farm-fields-fill']),
             ...(showMars ? ['mars-fill', 'mars-points'] : []),
+            ...(showCatchments ? ['catchment-fill'] : []),
           ]}
           onLoad={() => setIsMapLoaded(true)}
           onMoveEnd={saveMapViewState}
@@ -1383,6 +1441,7 @@ export const FarmFieldsMap = ({
             setHoveredField(null)
             reportHoveredField(null)
             setHoveredMars(null)
+            setHoveredCatchment(null)
             mapRef.current?.getCanvas().style.setProperty('cursor', '')
           }}
           style={{ width: '100%', height: '100%' }}
@@ -1627,6 +1686,45 @@ export const FarmFieldsMap = ({
             </Source>
           ) : null}
 
+          {showCatchments ? (
+            <Source
+              key={catchmentTileUrl}
+              id="catchments"
+              type="vector"
+              tiles={[catchmentTileUrl]}
+              maxzoom={14}
+            >
+              {/* Invisible fill, so the opland under the pointer can be named. */}
+              <Layer
+                id="catchment-fill"
+                source-layer="kystvandoplande"
+                type="fill"
+                paint={{
+                  'fill-color': CATCHMENT_LINE_COLOR,
+                  'fill-opacity': 0,
+                }}
+              />
+              <Layer
+                id="catchment-outline"
+                source-layer="kystvandoplande"
+                type="line"
+                paint={{
+                  'line-color': CATCHMENT_LINE_COLOR,
+                  'line-width': [
+                    'interpolate',
+                    ['linear'],
+                    ['zoom'],
+                    7,
+                    1,
+                    12,
+                    2.5,
+                  ],
+                  'line-opacity': 0.9,
+                }}
+              />
+            </Source>
+          ) : null}
+
           <Source id="hover-farm-field" type="geojson" data={hoverFarmGeoJson}>
             <Layer
               id="hover-farm-field-fill"
@@ -1850,6 +1948,28 @@ export const FarmFieldsMap = ({
                     ? ` · ${formatNumber(hoveredMars.areaHa)} ha`
                     : ''}
                 </span>
+              </div>
+            </Popup>
+          ) : null}
+
+          {hoveredCatchment ? (
+            <Popup
+              longitude={hoveredCatchment.longitude}
+              latitude={hoveredCatchment.latitude}
+              closeButton={false}
+              closeOnClick={false}
+              anchor="top"
+              offset={8}
+            >
+              <div className="flex flex-col gap-0.5 text-xs">
+                <span className="font-medium">
+                  {hoveredCatchment.name ?? 'Kystvandopland'}
+                </span>
+                {hoveredCatchment.id !== null ? (
+                  <span className="text-muted-foreground">
+                    Kystvandopland {hoveredCatchment.id}
+                  </span>
+                ) : null}
               </div>
             </Popup>
           ) : null}
