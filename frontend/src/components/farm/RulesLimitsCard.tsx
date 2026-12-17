@@ -11,6 +11,7 @@ import {
 import { CropAreaLimits } from '@/components/farm/CropAreaLimits'
 import { DistinctRotationLimitInput } from '@/components/farm/DistinctRotationLimitInput'
 import { useFarmReadOnly } from '@/components/farm/farm-access-context'
+import { ManureTonLimitRules } from '@/components/farm/ManureTonLimitRules'
 import { MeasureAreaLimitRules } from '@/components/farm/MeasureAreaLimitRules'
 import type { RulesLimits } from '@/components/farm/rules-limits-state'
 import {
@@ -114,6 +115,10 @@ export const RulesLimitsCard = ({
     setCropPickerOpen,
     minFeedUnits,
     maxFeedUnits,
+    manureTonLimits,
+    savedManureTonLimits,
+    fertiliser,
+    showManureTonErrors,
     maxNLoadInputs,
     cropInputs,
     showCropAreaErrors,
@@ -129,6 +134,7 @@ export const RulesLimitsCard = ({
     editMaxNLoadInput,
     editMinFeedUnits,
     editMaxFeedUnits,
+    editManureTonLimit,
     editCropInputs,
     editMeasureInput,
     discard,
@@ -239,66 +245,79 @@ export const RulesLimitsCard = ({
           )}
         </LimitsColumn>
 
-        <LimitsColumn title="Foderenheder" term="feedUnits">
-          {editing ? (
-            <div className="flex flex-col gap-2.5 pt-2.5 pb-2">
-              <div>
-                <FieldLabel
-                  htmlFor={`${id}-min-feed-units`}
-                  label="Min. foderenheder"
-                />
-                <UnitInput
-                  id={`${id}-min-feed-units`}
-                  unit="FE"
-                  type="number"
-                  min="0"
-                  value={numberToInput(minFeedUnits)}
-                  placeholder="Ingen grænse"
-                  onChange={(event) =>
-                    editMinFeedUnits(inputToOptionalNumber(event.target.value))
-                  }
-                />
+        <div className="min-w-0 divide-y">
+          <LimitsColumn title="Foderenheder" term="feedUnits">
+            {editing ? (
+              <div className="flex flex-col gap-2.5 pt-2.5 pb-2">
+                <div>
+                  <FieldLabel
+                    htmlFor={`${id}-min-feed-units`}
+                    label="Min. foderenheder"
+                  />
+                  <UnitInput
+                    id={`${id}-min-feed-units`}
+                    unit="FE"
+                    type="number"
+                    min="0"
+                    value={numberToInput(minFeedUnits)}
+                    placeholder="Ingen grænse"
+                    onChange={(event) =>
+                      editMinFeedUnits(inputToOptionalNumber(event.target.value))
+                    }
+                  />
+                </div>
+                <div>
+                  <FieldLabel
+                    htmlFor={`${id}-max-feed-units`}
+                    label="Maks. foderenheder"
+                  />
+                  <UnitInput
+                    id={`${id}-max-feed-units`}
+                    unit="FE"
+                    type="number"
+                    min="0"
+                    value={numberToInput(maxFeedUnits)}
+                    placeholder="Ingen grænse"
+                    onChange={(event) =>
+                      editMaxFeedUnits(inputToOptionalNumber(event.target.value))
+                    }
+                  />
+                </div>
+                <RulesHint>
+                  Samlet for bedriften. Tomt betyder ingen grænse.
+                </RulesHint>
               </div>
-              <div>
-                <FieldLabel
-                  htmlFor={`${id}-max-feed-units`}
-                  label="Maks. foderenheder"
-                />
-                <UnitInput
-                  id={`${id}-max-feed-units`}
-                  unit="FE"
-                  type="number"
-                  min="0"
-                  value={numberToInput(maxFeedUnits)}
-                  placeholder="Ingen grænse"
-                  onChange={(event) =>
-                    editMaxFeedUnits(inputToOptionalNumber(event.target.value))
+            ) : (
+              <SummaryList>
+                <SummaryRow
+                  label="Min."
+                  value={
+                    <LimitValue amount={limitAmount(minFeedUnits)} unit="FE" />
                   }
+                  changed={minFeedUnitsChanged}
                 />
-              </div>
-              <RulesHint>
-                Samlet for bedriften. Tomt betyder ingen grænse.
-              </RulesHint>
-            </div>
-          ) : (
-            <SummaryList>
-              <SummaryRow
-                label="Min."
-                value={
-                  <LimitValue amount={limitAmount(minFeedUnits)} unit="FE" />
-                }
-                changed={minFeedUnitsChanged}
-              />
-              <SummaryRow
-                label="Maks."
-                value={
-                  <LimitValue amount={limitAmount(maxFeedUnits)} unit="FE" />
-                }
-                changed={maxFeedUnitsChanged}
-              />
-            </SummaryList>
-          )}
-        </LimitsColumn>
+                <SummaryRow
+                  label="Maks."
+                  value={
+                    <LimitValue amount={limitAmount(maxFeedUnits)} unit="FE" />
+                  }
+                  changed={maxFeedUnitsChanged}
+                />
+              </SummaryList>
+            )}
+          </LimitsColumn>
+
+          <LimitsColumn title="Ton gylle">
+            <ManureTonLimitRules
+              limits={manureTonLimits}
+              savedLimits={savedManureTonLimits}
+              fertiliser={fertiliser}
+              showErrors={showManureTonErrors}
+              editing={editing}
+              onChange={editManureTonLimit}
+            />
+          </LimitsColumn>
+        </div>
 
         <LimitsColumn title="Afgrøder">
           <CropAreaLimits

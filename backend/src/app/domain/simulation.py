@@ -76,6 +76,15 @@ class GodningSettings(CamelModel):
     oeko_n_loft: Literal[107, 65] = OEKO_N_LOFT_BASIS
 
     @property
+    def bruger_husdyrgodning(self) -> bool:
+        """Whether any husdyrgødning is spread.
+
+        Økologisk covers the whole N-norm with it; konventionel spreads it only
+        up to the allowed utilised N, so a limit of 0 means none at all.
+        """
+        return self.driftsform == "Økologisk" or self.org_mineral_n > 0
+
+    @property
     def oeko_n_loft_kg_ha(self) -> int | None:
         """The ceiling the optimisation holds the farm average to, if there is one."""
         return self.oeko_n_loft if self.driftsform == "Økologisk" else None
@@ -146,6 +155,9 @@ class OptimizationConstraints(CamelModel):
     min_fen: float | None = Field(default=None, ge=0)
     max_fen: float | None = Field(default=None, ge=0)
     max_distinct_rotations: int | None = Field(default=None, ge=0, strict=True)
+    # Tonnes of husdyrgødning the whole farm spreads in each planning year.
+    min_husdyrgodning_ton: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    max_husdyrgodning_ton: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     max_fields_with_new_rotation: int | None = Field(default=None, ge=0)
     crop_percentages: list[CropPercentageConstraint] = Field(default_factory=list)
     crop_area_limits: list[CropAreaLimit] = Field(default_factory=list)
@@ -212,6 +224,14 @@ class OptimizationConstraints(CamelModel):
     def validate_fen_range(self) -> "OptimizationConstraints":
         if self.min_fen is not None and self.max_fen is not None and self.min_fen > self.max_fen:
             raise ValueError("min_fen cannot exceed max_fen")
+
+        return self
+
+    @model_validator(mode="after")
+    def validate_husdyrgodning_ton_range(self) -> "OptimizationConstraints":
+        low, high = self.min_husdyrgodning_ton, self.max_husdyrgodning_ton
+        if low is not None and high is not None and low > high:
+            raise ValueError("min_husdyrgodning_ton cannot exceed max_husdyrgodning_ton")
 
         return self
 
@@ -293,6 +313,16 @@ class Simulation(CamelModel):
     mellemafgrode: bool = True
     efterafgrode: bool = True
     vanding: VandingSettings = Field(default_factory=VandingSettings)
+
+
+def active_husdyrgodning_ton_limits(simulation) -> tuple[float | None, float | None]:
+    """The (min, max) tonnes per year that apply; neither without husdyrgødning."""
+    if not simulation.godning.bruger_husdyrgodning:
+        return None, None
+    return (
+        simulation.constraints.min_husdyrgodning_ton,
+        simulation.constraints.max_husdyrgodning_ton,
+    )
 
 
 def active_virkemiddel_area_limits(simulation) -> tuple[VirkemiddelAreaLimit, ...]:

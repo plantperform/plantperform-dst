@@ -28,6 +28,8 @@ const simulation = (
     maxNLoadByCatchment: [],
     minFeedUnits: null,
     maxFeedUnits: null,
+    minManureTons: null,
+    maxManureTons: null,
     maxFieldsWithNewRotation: null,
     maxDistinctRotations: null,
     cropPercentages: [],

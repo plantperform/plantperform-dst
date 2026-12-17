@@ -45,6 +45,8 @@ class RotationOption:
     udnyttet_n: float = 0.0
     harmoni_area_ha: float = 0.0
     candidate: RotationCandidateEvaluation | None = None
+    # Cycle average of the whole mark: tonnes of husdyrgødning a year.
+    husdyrgodning_ton: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -78,6 +80,7 @@ class FixedFieldContribution:
     udnyttet_n: float = 0.0
     harmoni_area_ha: float = 0.0
     counted_rotation: str | None = None
+    husdyrgodning_ton: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -96,6 +99,9 @@ class ConstraintsInput:
     # kg per ha harmoniareal. None for a farm without one.
     max_udnyttet_n_per_harmoni_ha: float | None = None
     max_distinct_rotations: int | None = None
+    # Tonnes of husdyrgødning on the whole farm a year.
+    min_husdyrgodning_ton: float | None = None
+    max_husdyrgodning_ton: float | None = None
 
 
 @dataclass(frozen=True)
@@ -150,6 +156,8 @@ class YearlyRotationOption:
     # Per calendar year: kg utilised N and ha harmoniareal of the whole mark.
     udnyttet_n_by_year: tuple[float, ...] = ()
     harmoni_area_by_year: tuple[float, ...] = ()
+    # Per calendar year: tonnes of husdyrgødning on the whole mark.
+    husdyrgodning_ton_by_year: tuple[float, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -184,6 +192,7 @@ class FixedYearlyFieldContribution:
     udnyttet_n_by_year: tuple[float, ...] = ()
     harmoni_area_by_year: tuple[float, ...] = ()
     counted_rotation: str | None = None
+    husdyrgodning_ton_by_year: tuple[float, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -201,6 +210,9 @@ class YearlyConstraintsInput:
     # Held in every calendar year, like the udledning caps.
     max_udnyttet_n_per_harmoni_ha: float | None = None
     max_distinct_rotations: int | None = None
+    # Tonnes of husdyrgødning on the whole farm, held in every calendar year.
+    min_husdyrgodning_ton: float | None = None
+    max_husdyrgodning_ton: float | None = None
 
 
 @dataclass(frozen=True)

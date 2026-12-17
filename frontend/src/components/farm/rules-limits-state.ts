@@ -38,6 +38,13 @@ import {
 } from '@/lib/crop-area-limits'
 import { distinctRotationLimitError } from '@/lib/simulation-settings'
 import {
+  manureTonLimitsError,
+  storableManureTonLimits,
+  usesManure,
+  type ManureTonBound,
+  type ManureTonLimits,
+} from '@/lib/manure-ton-limits'
+import {
   inputsFromMeasureAreaLimits,
   isEmptyMeasureAreaInput,
   measureAreaDraft,
@@ -101,6 +108,13 @@ export const useRulesLimits = (
   const [maxDistinctRotations, setMaxDistinctRotations] = useState(
     constraints.maxDistinctRotations ?? null,
   )
+  const [manureTonLimits, setManureTonLimits] = useState<ManureTonLimits>(
+    () => ({
+      minManureTons: constraints.minManureTons,
+      maxManureTons: constraints.maxManureTons,
+    }),
+  )
+  const [showManureTonErrors, setShowManureTonErrors] = useState(false)
   const [maxNLoadInputs, setMaxNLoadInputs] = useState(() =>
     buildMaxNLoadInputs(catchmentKeys, savedMaxNLoad),
   )
@@ -153,9 +167,17 @@ export const useRulesLimits = (
       cropAreaLimitError(measureAreaDraft(measureInputs[type])) !== null,
   )
 
+  const manureTonLimitsChanged =
+    manureTonLimits.minManureTons !== constraints.minManureTons ||
+    manureTonLimits.maxManureTons !== constraints.maxManureTons
+  const hasManureTonLimitErrors =
+    usesManure(simulation.fertiliser) &&
+    manureTonLimitsError(manureTonLimits) !== null
+
   const changedSections = [
     nLoadChangedKeys.size > 0 ? 'Udledning' : null,
     minFeedUnitsChanged || maxFeedUnitsChanged ? 'Foderenheder' : null,
+    manureTonLimitsChanged ? 'Ton gylle' : null,
     rotationLimitChanged ? 'Sædskifter' : null,
     sameCropAreaLimits(cropAreaLimits, constraints.cropAreaLimits)
       ? null
@@ -186,6 +208,11 @@ export const useRulesLimits = (
     setMaxFeedUnits(value)
   }
 
+  const editManureTonLimit = (bound: ManureTonBound, value: number | null) => {
+    edited()
+    setManureTonLimits((current) => ({ ...current, [bound]: value }))
+  }
+
   const editCropInputs = (inputs: CropAreaLimitInput[]) => {
     edited()
     setCropInputs(inputs)
@@ -208,6 +235,11 @@ export const useRulesLimits = (
     setMinFeedUnits(constraints.minFeedUnits)
     setMaxFeedUnits(constraints.maxFeedUnits)
     setMaxDistinctRotations(constraints.maxDistinctRotations ?? null)
+    setManureTonLimits({
+      minManureTons: constraints.minManureTons,
+      maxManureTons: constraints.maxManureTons,
+    })
+    setShowManureTonErrors(false)
     setMaxNLoadInputs(buildMaxNLoadInputs(catchmentKeys, savedMaxNLoad))
     setCropInputs(constraints.cropAreaLimits.map(inputFromCropAreaLimit))
     setShowCropAreaErrors(false)
@@ -225,11 +257,17 @@ export const useRulesLimits = (
       setSaveState({ kind: 'error', message: rotationError })
       return false
     }
-    if (hasCropAreaLimitErrors || hasMeasureAreaLimitErrors) {
+    if (
+      hasManureTonLimitErrors ||
+      hasCropAreaLimitErrors ||
+      hasMeasureAreaLimitErrors
+    ) {
+      setShowManureTonErrors(true)
       setShowCropAreaErrors(true)
       setShowMeasureAreaErrors(true)
       setEditing(true)
       const failing = [
+        hasManureTonLimitErrors ? 'Ton gylle' : null,
         hasCropAreaLimitErrors ? 'Afgrøder' : null,
         hasMeasureAreaLimitErrors ? 'Virkemidler' : null,
       ].filter((section): section is string => section !== null)
@@ -246,6 +284,7 @@ export const useRulesLimits = (
         minFeedUnits,
         maxFeedUnits,
         maxDistinctRotations,
+        ...storableManureTonLimits(manureTonLimits),
         maxNLoadByCatchment,
         cropAreaLimits,
         measureAreaLimits,
@@ -256,6 +295,11 @@ export const useRulesLimits = (
       setMinFeedUnits(updated.constraints.minFeedUnits)
       setMaxFeedUnits(updated.constraints.maxFeedUnits)
       setMaxDistinctRotations(updated.constraints.maxDistinctRotations ?? null)
+      setManureTonLimits({
+        minManureTons: updated.constraints.minManureTons,
+        maxManureTons: updated.constraints.maxManureTons,
+      })
+      setShowManureTonErrors(false)
       setMaxNLoadInputs(
         buildMaxNLoadInputs(
           catchmentKeys,
@@ -324,6 +368,10 @@ export const useRulesLimits = (
     maxDistinctRotations,
     rotationLimitChanged,
     editMaxDistinctRotations,
+    manureTonLimits,
+    savedManureTonLimits: constraints,
+    fertiliser: simulation.fertiliser,
+    showManureTonErrors,
     maxNLoadInputs,
     cropInputs,
     showCropAreaErrors,
@@ -339,6 +387,7 @@ export const useRulesLimits = (
     editMaxNLoadInput,
     editMinFeedUnits,
     editMaxFeedUnits,
+    editManureTonLimit,
     editCropInputs,
     editMeasureInput,
     discard,

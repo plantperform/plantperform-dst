@@ -23,6 +23,7 @@ from app.domain.simulation import (
     OEKO_N_LOFT_BASIS,
     KystvandoplandNLoadCap,
     Simulation,
+    active_husdyrgodning_ton_limits,
     active_virkemiddel_area_limits,
 )
 from app.domain.soil import RegistrySoilData
@@ -33,7 +34,7 @@ from app.services.scenario.rotations import selected_locked_candidate
 from app.services.virkemidler import VIRKEMIDDEL_NAVNE, VIRKEMIDDEL_UDLAEG_KODER
 from optimizer.deadline import check_deadline
 from optimizer.engine import solve
-from optimizer.infeasibility import explain_conflict
+from optimizer.infeasibility import UNIDENTIFIED_CONFLICT, explain_conflict, number
 from optimizer.models import (
     ConstraintsInput,
     FieldInput,
@@ -116,6 +117,19 @@ def _udnyttet_n_and_harmoni_area_by_year(
     )
 
 
+def _husdyrgodning_ton_by_year(
+    candidate: RotationCandidateEvaluation,
+    area_ha: float,
+) -> tuple[float, ...]:
+    """Tonnes of husdyrgødning on a whole mark in each year, of a full or compact candidate."""
+    if not isinstance(candidate, OptimizerCandidate):
+        return tuple(y.husdyrgodning_ton_pr_ha * area_ha for y in candidate.years)
+    if len(candidate.husdyrgodning_ton_pr_ha_by_year) != len(candidate.years):
+        # Without this a candidate prepared without its tonnes would count as 0.
+        raise ValueError("The compact candidate does not carry its tonnes of husdyrgødning")
+    return tuple(ton * area_ha for ton in candidate.husdyrgodning_ton_pr_ha_by_year)
+
+
 def _cycle_average(by_year: tuple[float, ...], active_len: int) -> float:
     cycle = by_year[:active_len]
     return sum(cycle) / len(cycle) if cycle else 0.0
@@ -126,6 +140,7 @@ def _build_options(
     candidates: list[RotationCandidateEvaluation],
     excluded_afgrodekoder: frozenset[int] = frozenset(),
     with_udnyttet_n: bool = False,
+    with_husdyrgodning_ton: bool = False,
 ) -> tuple[RotationOption, ...]:
     """Build one RotationOption per stored, invisibly calculated candidate.
 
@@ -138,7 +153,8 @@ def _build_options(
     all; see _locked_field_contribution and run_optimization.
 
     with_udnyttet_n adds each option's utilised N and harmoniareal, which only
-    the ceiling of the økologisk arealstøtte needs.
+    the ceiling of the økologisk arealstøtte needs, and with_husdyrgodning_ton
+    its tonnes of husdyrgødning, which only a limit on the farm's tonnes needs.
     """
     retention_factor = 1 - (field.retention or 0) / 100
     candidates = _exclude_afgrodekoder(candidates, excluded_afgrodekoder)
@@ -153,6 +169,13 @@ def _build_options(
             )
             udnyttet_n = _cycle_average(n_by_year, candidate.active_len)
             harmoni_area_ha = _cycle_average(harmoni_by_year, candidate.active_len)
+        husdyrgodning_ton = (
+            _cycle_average(
+                _husdyrgodning_ton_by_year(candidate, field.area_ha), candidate.active_len
+            )
+            if with_husdyrgodning_ton
+            else 0.0
+        )
         options.append(
             RotationOption(
                 key=ref_id,
@@ -165,6 +188,7 @@ def _build_options(
                 fen=candidate.avg_fen * field.area_ha,
                 udnyttet_n=udnyttet_n,
                 harmoni_area_ha=harmoni_area_ha,
+                husdyrgodning_ton=husdyrgodning_ton,
             )
         )
     return tuple(options)
@@ -211,6 +235,7 @@ def _locked_field_contribution(
     field: FieldRecord,
     candidate: RotationCandidateEvaluation | None = None,
     with_udnyttet_n: bool = False,
+    with_husdyrgodning_ton: bool = False,
 ) -> FixedFieldContribution:
     """Use saved metrics, and the selected candidate's crops and N when needed."""
     crop_codes = (
@@ -223,6 +248,11 @@ def _locked_field_contribution(
         n_by_year, harmoni_by_year = _udnyttet_n_and_harmoni_area_by_year(candidate, field.area_ha)
         udnyttet_n = _cycle_average(n_by_year, candidate.active_len)
         harmoni_area_ha = _cycle_average(harmoni_by_year, candidate.active_len)
+    husdyrgodning_ton = (
+        _cycle_average(_husdyrgodning_ton_by_year(candidate, field.area_ha), candidate.active_len)
+        if with_husdyrgodning_ton and candidate is not None
+        else 0.0
+    )
     return FixedFieldContribution(
         kystvand_id=field.kystvand_id,
         db2=field.db2,
@@ -242,6 +272,7 @@ def _locked_field_contribution(
         ),
         udnyttet_n=udnyttet_n,
         harmoni_area_ha=harmoni_area_ha,
+        husdyrgodning_ton=husdyrgodning_ton,
     )
 
 
@@ -417,6 +448,127 @@ def _n_ceiling_shortfall_error(
     )
 
 
+def _husdyrgodning_ton_range(
+    field_tons: list[list[float]], fixed_ton: float
+) -> tuple[float, float]:
+    return (
+        fixed_ton + sum(min(tons) for tons in field_tons),
+        fixed_ton + sum(max(tons) for tons in field_tons),
+    )
+
+
+def _husdyrgodning_ton_range_by_year(
+    field_inputs: list[YearlyFieldInput],
+    fixed_fields: list[FixedYearlyFieldContribution],
+    planning_years: int = NUM_YEARS,
+) -> dict[int | None, tuple[float, float]]:
+    """The fewest and most tonnes the farm can spread in each year by itself.
+
+    A year by itself says little where a sædskifte has a year without
+    husdyrgødning, since every mark could be given that year at once.
+    """
+    return {
+        year: _husdyrgodning_ton_range(
+            [[o.husdyrgodning_ton_by_year[year] for o in f.options] for f in field_inputs],
+            sum(fixed.husdyrgodning_ton_by_year[year] for fixed in fixed_fields),
+        )
+        for year in range(planning_years)
+    }
+
+
+def _husdyrgodning_ton_average_range(
+    field_inputs: list[YearlyFieldInput],
+    fixed_fields: list[FixedYearlyFieldContribution],
+) -> tuple[float, float]:
+    """The lowest and highest tonnes a year the farm can average over the period.
+
+    A mark keeps one option in all years, so a limit held in every year has to
+    lie within these.
+    """
+
+    def mean(tons: tuple[float, ...]) -> float:
+        return sum(tons) / len(tons)
+
+    return _husdyrgodning_ton_range(
+        [[mean(o.husdyrgodning_ton_by_year) for o in f.options] for f in field_inputs],
+        sum(mean(fixed.husdyrgodning_ton_by_year) for fixed in fixed_fields),
+    )
+
+
+def _husdyrgodning_ton_shortfall_error(
+    min_ton: float | None,
+    max_ton: float | None,
+    ranges: dict[int | None, tuple[float, float]],
+) -> OptimizationInfeasibleError | None:
+    """Name where no pick gets the farm's tonnes within a limit.
+
+    ``ranges`` maps a year, or None for the period average, to the fewest and
+    most tonnes the options reach; the average comes first when it is given,
+    and is then the only one named if it misses. Returns None when each of
+    them can meet the limits by itself, so the cause is something else,
+    possibly that the years cannot all meet them at once.
+    """
+
+    def when(year: int | None) -> str:
+        if year is None:
+            return "i gennemsnit pr. år"
+        return f"i {START_CALENDAR_YEAR + year}"
+
+    def listed(years: list[tuple[int | None, int]], label: str) -> str:
+        parts = [f"{when(year)} ({label}: {_kg(ton)} ton)" for year, ton in years]
+        return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} og {parts[-1]}"
+
+    # Rounded away from the limit, so a figure never reads as meeting it.
+    over = [
+        (year, math.ceil(low))
+        for year, (low, _) in ranges.items()
+        if max_ton is not None and low > max_ton + 1e-6
+    ]
+    under = [
+        (year, math.floor(high))
+        for year, (_, high) in ranges.items()
+        if min_ton is not None and high < min_ton - 1e-6
+    ]
+    if over:
+        years = over[:1] if over[0][0] is None else over
+        missed = f"komme ned på maks. {number(max_ton)} ton gylle {listed(years, 'mindst')}"
+        advice = "flere N-norm-niveauer under 100 %, flere sædskifter eller en højere maks."
+    elif under:
+        years = under[:1] if under[0][0] is None else under
+        missed = f"nå op på min. {number(min_ton)} ton gylle {listed(years, 'højst')}"
+        advice = "flere sædskifter, N-norm 100 % eller en lavere min."
+    else:
+        return None
+    return OptimizationInfeasibleError(
+        f"Med de valgte sædskifter og N-normer kan bedriften ikke {missed}. Vælg {advice}"
+    )
+
+
+def _husdyrgodning_ton_hint(
+    min_ton: float | None,
+    max_ton: float | None,
+    average: tuple[float, float],
+) -> str:
+    """What to add when no rule could be singled out and the tonnes may be it.
+
+    Empty when the limits leave the whole reachable average open.
+    """
+    low, high = average
+    narrows = (max_ton is not None and max_ton < high) or (min_ton is not None and min_ton > low)
+    if not narrows:
+        return ""
+    return (
+        " Grænsen for ton gylle kan være årsagen. I gennemsnit over årene kan bedriften "
+        f"ligge mellem {_kg(math.ceil(low))} og {_kg(math.floor(high))} ton pr. år, men en "
+        "grænse tæt på de tal kan ikke altid holdes i hvert eneste år. Prøv en højere "
+        "maks. eller en lavere min."
+    )
+
+
+def _kg(value: int) -> str:
+    return f"{value:,}".replace(",", ".")
+
+
 class UntradableQuotaError(ValueError):
     def __init__(self, kystvand_id: int, reason: str):
         super().__init__(
@@ -487,6 +639,8 @@ def run_optimization(
     candidates_by_field_id = {fc.field_id: fc.candidates for fc in field_candidates}
     n_ceiling = simulation.godning.oeko_n_loft_kg_ha
     udlaeg_area_limits = _udlaeg_area_limits(simulation)
+    min_ton, max_ton = active_husdyrgodning_ton_limits(simulation)
+    limits_ton = min_ton is not None or max_ton is not None
 
     field_inputs = []
     fixed_fields = []
@@ -500,6 +654,7 @@ def run_optimization(
                 or simulation.constraints.max_distinct_rotations is not None
                 or udlaeg_area_limits
                 or n_ceiling is not None
+                or limits_ton
             ):
                 candidate = selected_locked_candidate(
                     field,
@@ -511,7 +666,12 @@ def run_optimization(
                         "længere findes — lås marken op og lås den igen."
                     )
             fixed_fields.append(
-                _locked_field_contribution(field, candidate, with_udnyttet_n=n_ceiling is not None)
+                _locked_field_contribution(
+                    field,
+                    candidate,
+                    with_udnyttet_n=n_ceiling is not None,
+                    with_husdyrgodning_ton=limits_ton,
+                )
             )
             continue
 
@@ -520,6 +680,7 @@ def run_optimization(
             candidates_by_field_id.get(field.id, []),
             excluded_afgrodekoder,
             with_udnyttet_n=n_ceiling is not None,
+            with_husdyrgodning_ton=limits_ton,
         )
         if not options:
             raise OptimizationInfeasibleError(
@@ -560,6 +721,8 @@ def run_optimization(
                 crop_area_limits=tuple(simulation.constraints.crop_area_limits),
                 udlaeg_area_limits=udlaeg_area_limits,
                 max_udnyttet_n_per_harmoni_ha=n_ceiling,
+                min_husdyrgodning_ton=min_ton,
+                max_husdyrgodning_ton=max_ton,
             ),
             time_limit_seconds=time_limit_seconds,
         ),
@@ -574,6 +737,12 @@ def run_optimization(
             error = _n_ceiling_shortfall_error(
                 n_ceiling, _lowest_udnyttet_n_per_harmoni_ha(field_inputs, fixed_fields)
             )
+        if error is None and limits_ton:
+            tons = _husdyrgodning_ton_range(
+                [[o.husdyrgodning_ton for o in f.options] for f in field_inputs],
+                sum(fixed.husdyrgodning_ton for fixed in fixed_fields),
+            )
+            error = _husdyrgodning_ton_shortfall_error(min_ton, max_ton, {None: tons})
         raise error or OptimizationInfeasibleError(explain_conflict(model))
     del model  # Release the CP-SAT model before assembling the result.
 
@@ -633,6 +802,7 @@ def _expand_yearly_options(
     simulation: Simulation,
     soil_data: RegistrySoilData | None = None,
     excluded_afgrodekoder: frozenset[int] = frozenset(),
+    with_husdyrgodning_ton: bool = False,
 ) -> tuple[YearlyRotationOption, ...]:
     """Expand each stored candidate to one variant per distinct start year.
 
@@ -702,6 +872,11 @@ def _expand_yearly_options(
                 if simulation.godning.oeko_n_loft_kg_ha is not None
                 else ((), ())
             )
+            husdyrgodning_ton_by_year = (
+                _husdyrgodning_ton_by_year(variant, field.area_ha)
+                if with_husdyrgodning_ton
+                else ()
+            )
             ref_id = variant.ref.to_id()
             # Expanded alternatives carry numbers in memory, not rich reports.
             compact = OptimizerCandidate.model_validate(variant, from_attributes=True)
@@ -718,6 +893,7 @@ def _expand_yearly_options(
                     fen_by_year=_fen_by_year(variant, field.area_ha),
                     udnyttet_n_by_year=udnyttet_n_by_year,
                     harmoni_area_by_year=harmoni_area_by_year,
+                    husdyrgodning_ton_by_year=husdyrgodning_ton_by_year,
                 )
             )
     return tuple(options)
@@ -759,6 +935,7 @@ def _locked_yearly_field_contribution(
     field: FieldRecord,
     candidates: list[RotationCandidateEvaluation],
     with_udnyttet_n: bool = False,
+    with_husdyrgodning_ton: bool = False,
 ) -> FixedYearlyFieldContribution | None:
     """A locked mark's fixed per-year contribution, from its own locked candidate.
 
@@ -772,13 +949,14 @@ def _locked_yearly_field_contribution(
     candidate = selected_locked_candidate(field, candidates)
     if candidate is None:
         return None
-    return yearly_field_contribution(field, candidate, with_udnyttet_n)
+    return yearly_field_contribution(field, candidate, with_udnyttet_n, with_husdyrgodning_ton)
 
 
 def yearly_field_contribution(
     field: FieldRecord,
     candidate: RotationCandidateEvaluation,
     with_udnyttet_n: bool = False,
+    with_husdyrgodning_ton: bool = False,
 ) -> FixedYearlyFieldContribution:
     """A mark's per-year contribution with this candidate, taken as it is."""
     crop_codes = tuple(y.year.afgrode_kode for y in candidate.years)
@@ -803,6 +981,11 @@ def yearly_field_contribution(
         udlaeg_koder_by_year=tuple(y.year.udlaeg_kode for y in candidate.years),
         udnyttet_n_by_year=udnyttet_n_by_year,
         harmoni_area_by_year=harmoni_area_by_year,
+        husdyrgodning_ton_by_year=(
+            _husdyrgodning_ton_by_year(candidate, field.area_ha)
+            if with_husdyrgodning_ton
+            else ()
+        ),
     )
 
 
@@ -847,6 +1030,8 @@ def build_yearly_input(
     candidates_by_field_id = {fc.field_id: fc for fc in field_candidates}
     planning_years = simulation.optimization_settings.planning_years
     n_ceiling = simulation.godning.oeko_n_loft_kg_ha
+    min_ton, max_ton = active_husdyrgodning_ton_limits(simulation)
+    limits_ton = min_ton is not None or max_ton is not None
     if hasattr(snapshot, "contexts"):
         soil_data_by_imk_id = {
             field.imk_id: repository._soil_data_for_context(SimpleNamespace(**context))
@@ -870,6 +1055,7 @@ def build_yearly_input(
                 field,
                 field_candidates_row.candidates if field_candidates_row else [],
                 with_udnyttet_n=n_ceiling is not None,
+                with_husdyrgodning_ton=limits_ton,
             )
             if fixed is None:
                 raise OptimizationInfeasibleError(
@@ -883,6 +1069,7 @@ def build_yearly_input(
             _expand_yearly_options(
                 field, field_candidates_row, simulation,
                 soil_data_by_imk_id.get(field.imk_id), excluded_afgrodekoder,
+                with_husdyrgodning_ton=limits_ton,
             )
             if field_candidates_row else ()
         )
@@ -924,6 +1111,8 @@ def build_yearly_input(
                 quota_trades=quota_trades,
                 kvote_by_kystvandopland=_kvote_by_kystvandopland(fields),
                 max_udnyttet_n_per_harmoni_ha=n_ceiling,
+                min_husdyrgodning_ton=min_ton,
+                max_husdyrgodning_ton=max_ton,
             ),
             time_limit_seconds=time_limit_seconds,
         ),
@@ -1005,7 +1194,28 @@ def run_yearly_optimization(
                     field_inputs, fixed_fields, built.input.planning_years
                 ),
             )
-        raise error or OptimizationInfeasibleError(explain_conflict(model))
+        ton_limits = (
+            built.input.constraints.min_husdyrgodning_ton,
+            built.input.constraints.max_husdyrgodning_ton,
+        )
+        ton_average = None
+        if error is None and ton_limits != (None, None):
+            ton_average = _husdyrgodning_ton_average_range(field_inputs, fixed_fields)
+            error = _husdyrgodning_ton_shortfall_error(
+                *ton_limits,
+                {
+                    None: ton_average,
+                    **_husdyrgodning_ton_range_by_year(
+                        field_inputs, fixed_fields, built.input.planning_years
+                    ),
+                },
+            )
+        if error is None:
+            reason = explain_conflict(model)
+            if reason == UNIDENTIFIED_CONFLICT and ton_average is not None:
+                reason += _husdyrgodning_ton_hint(*ton_limits, ton_average)
+            error = OptimizationInfeasibleError(reason)
+        raise error
     del model  # Release the CP-SAT model before assembling the result.
 
     updated_by_id = {}

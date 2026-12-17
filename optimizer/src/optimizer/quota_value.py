@@ -268,8 +268,8 @@ def repair_hint(
     FEN bounds. A shifted rotation can move udledning into another year, so a
     switch counts only by how much it lowers the excess summed over the years;
     as that total falls with every switch, the repair always ends. Crop area
-    limits and the DB2 swing are left to CP-SAT. Returns None when no switch
-    lowers the excess.
+    limits, the tonnes of husdyrgødning and the DB2 swing are left to CP-SAT.
+    Returns None when no switch lowers the excess.
     """
     fields = [f for f in input.fields if f.kystvand_id == kystvand_id and f.kvotegivende]
     if not fields:

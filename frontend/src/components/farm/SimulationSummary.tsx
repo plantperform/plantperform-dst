@@ -27,6 +27,7 @@ import {
 import { configuredCalendarYears } from '@/lib/simulation-settings'
 import { cropLabelByCode, cropLabelByName } from '@/lib/crop-label'
 import { effectiveRules, formatAreaLimit } from '@/lib/field-crop-rules'
+import { usesManure } from '@/lib/manure-ton-limits'
 import { activeMeasureAreaLimits, measureLabel } from '@/lib/measure-area-limits'
 import { libraryRotationNumber } from '@/lib/rotation-overview'
 import { OPTIMIZATION_KIND_LABELS } from '@/lib/optimization-run'
@@ -154,6 +155,9 @@ export const SimulationSummary = ({
   // Summarise what will be sent, not the raw draft, so the two cannot differ.
   const input = toCreateSimulationInput(values)
   const fertiliser = input.fertiliser!
+  const manureTonLimits = usesManure(fertiliser)
+    ? constraints
+    : { minManureTons: null, maxManureTons: null }
   const rotationVariants = input.allowedRotationVariants ?? []
   const nNormPercentages = input.allowedNNormPercentages ?? []
   const includePrecedingCropValue = input.includePrecedingCropValue !== false
@@ -367,6 +371,10 @@ export const SimulationSummary = ({
           <p>
             Min. foderenheder: {capLabel(constraints.minFeedUnits, 'FE')} ·
             Maks. foderenheder: {capLabel(constraints.maxFeedUnits, 'FE')}
+          </p>
+          <p>
+            Min. ton gylle: {capLabel(manureTonLimits.minManureTons, 'ton')} ·
+            Maks. ton gylle: {capLabel(manureTonLimits.maxManureTons, 'ton')}
           </p>
           <p>
             Maks. antal forskellige sædskifter:{' '}

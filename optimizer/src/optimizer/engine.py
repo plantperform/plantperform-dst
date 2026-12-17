@@ -132,6 +132,22 @@ def solve(
             f"højst {number(constraints.max_fen)} foderenheder i gennemsnit"
         )
 
+    min_ton, max_ton = constraints.min_husdyrgodning_ton, constraints.max_husdyrgodning_ton
+    if min_ton is not None or max_ton is not None:
+        total_ton = sum(
+            _scale(option.husdyrgodning_ton) * choice_vars[(field.id, option.key)]
+            for field in input.fields
+            for option in field.options
+        ) + sum(_scale(fixed.husdyrgodning_ton) for fixed in input.fixed_fields)
+        if min_ton is not None:
+            model.Add(total_ton >= _scale(min_ton)).with_name(
+                f"mindst {number(min_ton)} ton gylle i gennemsnit"
+            )
+        if max_ton is not None:
+            model.Add(total_ton <= _scale(max_ton)).with_name(
+                f"højst {number(max_ton)} ton gylle i gennemsnit"
+            )
+
     model.Maximize(total_db2)
     if hint:
         set_rotation_hint(model, choice_vars, hint)

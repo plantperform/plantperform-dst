@@ -13,6 +13,8 @@ import type { FieldRecord } from '@/api/types'
 import { ROTATION_CALENDAR_YEARS } from '@/lib/field-domain'
 
 const allOn = { catchCrop: true, intermediateCrop: true, earlySowing: true }
+const withManure = { farmingSystem: 'Konventionel', orgMineralN: 150 } as const
+const noManure = { farmingSystem: 'Konventionel', orgMineralN: 0 } as const
 
 describe('saved optimization settings', () => {
   it('round trips yearly limits and exclusions through the API names', () => {
@@ -76,7 +78,7 @@ describe('saved optimization settings', () => {
         simulationLimitsError(DEFAULT_OPTIMIZATION_SETTINGS, {
           ...DEFAULT_SIMULATION_CONSTRAINTS,
           minFeedUnits,
-        }, allOn),
+        }, allOn, withManure),
       ).not.toBeNull()
     }
     expect(
@@ -84,13 +86,13 @@ describe('saved optimization settings', () => {
         ...DEFAULT_SIMULATION_CONSTRAINTS,
         minFeedUnits: 2,
         maxFeedUnits: 1,
-      }, allOn),
+      }, allOn, withManure),
     ).toContain('Min. foderenheder')
     expect(
       simulationLimitsError(DEFAULT_OPTIMIZATION_SETTINGS, {
         ...DEFAULT_SIMULATION_CONSTRAINTS,
         maxNLoadByCatchment: [{ catchmentId: 1, maxNLoadKg: -1 }],
-      }, allOn),
+      }, allOn, withManure),
     ).not.toBeNull()
     for (const [minAreaHa, maxAreaHa] of [
       [2, 1],
@@ -102,7 +104,7 @@ describe('saved optimization settings', () => {
         simulationLimitsError(DEFAULT_OPTIMIZATION_SETTINGS, {
           ...DEFAULT_SIMULATION_CONSTRAINTS,
           cropAreaLimits: [{ cropCode: 1, minAreaHa, maxAreaHa }],
-        }, allOn),
+        }, allOn, withManure),
       ).not.toBeNull()
     }
     expect(
@@ -110,6 +112,7 @@ describe('saved optimization settings', () => {
         DEFAULT_OPTIMIZATION_SETTINGS,
         DEFAULT_SIMULATION_CONSTRAINTS,
         allOn,
+        withManure,
       ),
     ).toBeNull()
   })
@@ -120,6 +123,7 @@ describe('saved optimization settings', () => {
         DEFAULT_OPTIMIZATION_SETTINGS,
         { ...DEFAULT_SIMULATION_CONSTRAINTS, maxDistinctRotations },
         allOn,
+        noManure,
       )
       if (maxDistinctRotations === 1.5 || maxDistinctRotations === -1) {
         expect(error).toContain('helt tal')
@@ -127,6 +131,43 @@ describe('saved optimization settings', () => {
         expect(error).toBeNull()
       }
     }
+  })
+
+  it('checks the tonnes of gylle only when husdyrgødning is used', () => {
+    const reversed = {
+      ...DEFAULT_SIMULATION_CONSTRAINTS,
+      minManureTons: 2,
+      maxManureTons: 1,
+    }
+    expect(
+      simulationLimitsError(
+        DEFAULT_OPTIMIZATION_SETTINGS,
+        reversed,
+        allOn,
+        withManure,
+      ),
+    ).toContain('Min. ton gylle')
+    expect(
+      simulationLimitsError(
+        DEFAULT_OPTIMIZATION_SETTINGS,
+        reversed,
+        allOn,
+        noManure,
+      ),
+    ).toBeNull()
+  })
+
+  it('sends the tonnes of gylle under the backend names', () => {
+    const constraints = {
+      ...DEFAULT_SIMULATION_CONSTRAINTS,
+      minManureTons: 100,
+      maxManureTons: 200,
+    }
+    expect(toWire(constraints)).toMatchObject({
+      minHusdyrgodningTon: 100,
+      maxHusdyrgodningTon: 200,
+    })
+    expect(fromWire(toWire(constraints))).toEqual(constraints)
   })
 
   it('starts yearly caps from Regler or the kvote and keeps per-year caps', () => {

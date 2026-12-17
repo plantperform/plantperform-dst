@@ -27,6 +27,9 @@ class OptimizerCandidate(RotationCandidateEvaluation):
     # per-instance field set outgrow CPython's smallest set (216 to 728 bytes),
     # about 180 MB more for a farm of 244 marks with 181 alternatives each.
     udnyttet_n_kgn_ha_by_year: tuple[float, ...] = ()
+    # Tonnes of husdyrgødning per ha in each year, filled the same way and for
+    # the same reason, only for a run with a limit on the farm's tonnes.
+    husdyrgodning_ton_pr_ha_by_year: tuple[float, ...] = ()
 
 
 class OptimizerFieldCandidates(SimulationFieldCandidates):
@@ -75,6 +78,15 @@ def with_udnyttet_n(compact: dict, data: SimulationFieldCandidates) -> dict:
     for candidate, compact_candidate in zip(data.candidates, compact["candidates"], strict=True):
         compact_candidate["udnyttet_n_kgn_ha_by_year"] = [
             year.udnyttet_n_kgn_ha for year in candidate.years
+        ]
+    return compact
+
+
+def with_husdyrgodning_ton(compact: dict, data: SimulationFieldCandidates) -> dict:
+    """Add each candidate's tonnes of husdyrgødning per year to its compact input, in place."""
+    for candidate, compact_candidate in zip(data.candidates, compact["candidates"], strict=True):
+        compact_candidate["husdyrgodning_ton_pr_ha_by_year"] = [
+            year.husdyrgodning_ton_pr_ha for year in candidate.years
         ]
     return compact
 

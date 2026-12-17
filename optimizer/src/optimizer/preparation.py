@@ -4,11 +4,20 @@ from dataclasses import dataclass
 from functools import cache
 
 from app.data import repository, simulation_store
-from app.data.optimizer_inputs import optimizer_input, parse_optimizer_input, with_udnyttet_n
+from app.data.optimizer_inputs import (
+    optimizer_input,
+    parse_optimizer_input,
+    with_husdyrgodning_ton,
+    with_udnyttet_n,
+)
 from app.domain.optimization import OptimizationInfeasibleError
 from app.domain.rotation_candidate import RotationCandidateEvaluation
 from app.domain.saedskifte import RotationDefinitionError
-from app.domain.simulation import CreateSimulationRequest, OptimizationConstraints
+from app.domain.simulation import (
+    CreateSimulationRequest,
+    OptimizationConstraints,
+    active_husdyrgodning_ton_limits,
+)
 from app.services.rotations.custom import simulation_scope, with_simulation_rotations
 from app.services.scenario import candidate_evaluator
 from optimizer.deadline import check_deadline
@@ -34,10 +43,16 @@ class PreparedSnapshot:
 
 
 def compact_candidates(simulation, full):
-    """The solver's input for one mark, with the utilised N when the farm has an N ceiling."""
+    """The solver's input for one mark, with the yearly figures its limits need.
+
+    That is the utilised N when the farm has an N ceiling, and the tonnes of
+    husdyrgødning when the farm's tonnes are limited.
+    """
     compact = optimizer_input(full)
     if simulation.godning.oeko_n_loft_kg_ha is not None:
         with_udnyttet_n(compact, full)
+    if active_husdyrgodning_ton_limits(simulation) != (None, None):
+        with_husdyrgodning_ton(compact, full)
     return parse_optimizer_input(compact)
 
 
