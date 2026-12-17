@@ -103,9 +103,11 @@ _KALKULE_KODE: dict[int, int] = {70: 1, 71: 2, 72: 3}
 # post here would charge it twice. Code 921 ("Bar jord", replaces the old
 # pseudo-code 3000 "Jordbearbejdning efterår" in the source data - see
 # docs/nles5-kategorier.md) is not a sown crop and has no entry either.
+# The efterafgrøde types of SGAV's skema (950-954; PUMR, Tabel A, felt A32)
+# share the posts of 968: the price list has none for the single species or
+# the nitrogen-fixing ones, and 953/954 are the only types allowed after majs.
 _UDL_KOSTKATEGORI: dict[int, str] = {
-    968: "Efterafgrøde",
-    970: "Efterafgrøde",
+    **dict.fromkeys((950, 951, 952, 953, 954, 968, 970), "Efterafgrøde"),
     9680: "Efterafgrøde, frøgræs",
     9682: "Mellemafgrøde",
     9684: "Mellemafgrøde, frøgræs",
