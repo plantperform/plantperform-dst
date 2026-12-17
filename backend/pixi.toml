@@ -66,6 +66,7 @@ load-retentionskort = "PYTHONPATH=src python -m database.scripts.load_retentions
 load-nles5-soil-inputs = "PYTHONPATH=src python -m database.scripts.load_nles5_soil_inputs"
 load-catch-crop-history = "PYTHONPATH=src python -m database.scripts.load_catch_crop_history"
 load-mars-projekter = "PYTHONPATH=src python database/scripts/load_mars_projekter.py"
+load-kystvandopland-graenser = "PYTHONPATH=src python database/scripts/load_kystvandopland_graenser.py"
 load-historisk-goedningsfordeling = "PYTHONPATH=src python database/scripts/load_historisk_goedningsfordeling.py"
 load-saedskifte-lookup = "PYTHONPATH=src python database/scripts/load_saedskifte_lookup.py"
 load-afgroeder = "PYTHONPATH=src:. python database/scripts/load_afgroeder.py"
