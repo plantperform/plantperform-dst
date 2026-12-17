@@ -1077,6 +1077,7 @@ describe('toCreateSimulationInput', () => {
       precisionFarming: false,
       earlySowing: true,
       intermediateCrop: true,
+      catchCrop: true,
       irrigation: { imkIds: [], cropCodes: [], exceptions: [] },
       includePrecedingCropValue: true,
     })
@@ -1235,6 +1236,7 @@ describe('simulationToFormValues', () => {
     precisionFarming: true,
     earlySowing: false,
     intermediateCrop: true,
+    catchCrop: false,
   }
   const offered = ['50', '60', '70', '80', '85', '90', '95', '100']
 
@@ -1283,6 +1285,7 @@ describe('simulationToFormValues', () => {
       precisionFarming: true,
       earlySowing: false,
       intermediateCrop: true,
+      catchCrop: false,
       irrigation,
       includePrecedingCropValue: true,
     })

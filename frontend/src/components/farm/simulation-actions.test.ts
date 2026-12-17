@@ -80,6 +80,7 @@ const source: Simulation = {
   precisionFarming: true,
   earlySowing: false,
   intermediateCrop: true,
+  catchCrop: false,
 }
 
 const savedCopy: Simulation = {
@@ -153,6 +154,7 @@ describe('saving simulation copies', () => {
         precisionFarming: source.precisionFarming,
         earlySowing: source.earlySowing,
         intermediateCrop: source.intermediateCrop,
+        catchCrop: source.catchCrop,
         economicsModuleId: 'standard',
       })
       expect(mocks.onSelectionChange).toHaveBeenCalledExactlyOnceWith({

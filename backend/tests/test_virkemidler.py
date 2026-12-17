@@ -1,7 +1,12 @@
 import unittest
 from unittest.mock import patch
 
-from app.services.virkemidler import praecisionsgoedskning_tilladt, virkemiddel_tilladt
+from app.services.scenario.candidate_evaluator import _strip_disabled_virkemidler
+from app.services.virkemidler import (
+    fravalgte_udlaeg_koder,
+    praecisionsgoedskning_tilladt,
+    virkemiddel_tilladt,
+)
 
 VAARBYG = 1
 VINTERHVEDE = 11
@@ -68,6 +73,50 @@ class PraecisionsgoedskningTilladtTests(unittest.TestCase):
     def test_other_afgroeder_may_not(self) -> None:
         for code in (MAJS, KLOEVERGRAES, RAJGRAESFROE, None):
             self.assertFalse(praecisionsgoedskning_tilladt(code))
+
+
+class FravalgteUdlaegTests(unittest.TestCase):
+    # One position per udlæg a rotation can carry, all on the same hovedafgrøde.
+    ROTATION = [
+        (VINTERHVEDE, code, "navn")
+        for code in (950, 951, 952, 953, 954, 968, 970, 9680, 9682, 9683, 9684, 2000)
+    ]
+
+    def remaining(self, **choices):
+        rotation = _strip_disabled_virkemidler(
+            self.ROTATION,
+            choices.get("tidlig_saaning", True),
+            choices.get("mellemafgrode", True),
+            choices.get("efterafgrode", True),
+        )
+        self.assertEqual([crop for crop, _, _ in rotation], [VINTERHVEDE] * len(rotation))
+        return {code for _, code, _ in rotation if code is not None}
+
+    def test_every_choice_on_removes_nothing(self) -> None:
+        self.assertEqual(fravalgte_udlaeg_koder(), frozenset())
+
+    def test_catch_crop_off_removes_only_the_efterafgroeder(self) -> None:
+        self.assertEqual(
+            self.remaining(efterafgrode=False), {9680, 9682, 9683, 9684, 2000}
+        )
+
+    def test_early_sowing_off_removes_only_tidlig_saaning(self) -> None:
+        self.assertEqual(
+            self.remaining(tidlig_saaning=False),
+            {950, 951, 952, 953, 954, 968, 970, 9680, 9682, 9684, 2000},
+        )
+
+    def test_intermediate_crop_off_removes_only_mellemafgroeder(self) -> None:
+        self.assertEqual(
+            self.remaining(mellemafgrode=False),
+            {950, 951, 952, 953, 954, 968, 970, 9680, 9683, 2000},
+        )
+
+    def test_efterafgroede_e_froegraes_stays_with_everything_off(self) -> None:
+        self.assertEqual(
+            self.remaining(tidlig_saaning=False, mellemafgrode=False, efterafgrode=False),
+            {9680, 2000},
+        )
 
 
 if __name__ == "__main__":

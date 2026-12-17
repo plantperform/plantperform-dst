@@ -37,28 +37,24 @@ from app.services.nles5 import bridge_v2
 from app.services.nles5.engine import LowNitrogenModelError
 from app.services.rotations import afgroede_normer, autumn_n, custom, saedskifte_library
 from app.services.rotations.historical_secondary_crop import historical_secondary_crop
-from app.services.virkemidler import virkemiddel_tilladt
-
-_MELLEMAFGROEDE_UDLAEG_KODER = frozenset({9682, 9684})
-_TIDLIG_SAANING_UDLAEG_KODER = frozenset({9683})
+from app.services.virkemidler import fravalgte_udlaeg_koder, virkemiddel_tilladt
 
 
 def _strip_disabled_virkemidler(
     raw_rotation: list[tuple[int | None, int | None, str | None]],
     tidlig_saaning: bool,
     mellemafgrode: bool,
+    efterafgrode: bool = True,
 ) -> list[tuple[int | None, int | None, str | None]]:
-    if tidlig_saaning and mellemafgrode:
+    disabled = fravalgte_udlaeg_koder(tidlig_saaning, mellemafgrode, efterafgrode)
+    if not disabled:
         return raw_rotation
-
-    stripped = []
-    for afgrode_kode, udlaeg_kode, udlaeg_navn in raw_rotation:
-        if not tidlig_saaning and udlaeg_kode in _TIDLIG_SAANING_UDLAEG_KODER:
-            udlaeg_kode, udlaeg_navn = None, None
-        elif not mellemafgrode and udlaeg_kode in _MELLEMAFGROEDE_UDLAEG_KODER:
-            udlaeg_kode, udlaeg_navn = None, None
-        stripped.append((afgrode_kode, udlaeg_kode, udlaeg_navn))
-    return stripped
+    return [
+        (afgrode_kode, None, None)
+        if udlaeg_kode in disabled
+        else (afgrode_kode, udlaeg_kode, udlaeg_navn)
+        for afgrode_kode, udlaeg_kode, udlaeg_navn in raw_rotation
+    ]
 
 
 @lru_cache(maxsize=100_000)
@@ -494,6 +490,7 @@ def evaluate_candidate_for_mark(
     praecisionsjordbrug: bool = False,
     tidlig_saaning: bool = True,
     mellemafgrode: bool = True,
+    efterafgrode: bool = True,
     real_history: dict[str, dict] | None = None,
     percolation_by_kategori: PercolationByKategori | None = None,
     org_n_topsoil: float | None = None,
@@ -511,7 +508,9 @@ def evaluate_candidate_for_mark(
     raw_rotation = saedskifte_library.generate_rotation(
         ref.saedskiftevariant, ref.variant, start_year
     )
-    raw_rotation = _strip_disabled_virkemidler(raw_rotation, tidlig_saaning, mellemafgrode)
+    raw_rotation = _strip_disabled_virkemidler(
+        raw_rotation, tidlig_saaning, mellemafgrode, efterafgrode
+    )
     active_len = saedskifte_library.rotation_active_len(raw_rotation)
     if active_len == 0:
         return None
@@ -568,6 +567,7 @@ def evaluation_args(
         "praecisionsjordbrug": simulation.praecisionsjordbrug,
         "tidlig_saaning": simulation.tidlig_saaning,
         "mellemafgrode": simulation.mellemafgrode,
+        "efterafgrode": simulation.efterafgrode,
         "real_history": real_history,
         "percolation_by_kategori": percolation,
         "org_n_topsoil": org_n,
@@ -593,6 +593,7 @@ def evaluate_with_overrides(
     praecisionsjordbrug: bool = False,
     tidlig_saaning: bool = True,
     mellemafgrode: bool = True,
+    efterafgrode: bool = True,
     start_year: int = 1,
     real_history: dict[str, dict] | None = None,
     percolation_by_kategori: PercolationByKategori | None = None,
@@ -624,7 +625,9 @@ def evaluate_with_overrides(
     """
     custom.validate_overrides(base_ref, overrides, start_year, driftsform)
     raw_rotation = _rotation_for_ref(base_ref, start_year)
-    raw_rotation = _strip_disabled_virkemidler(raw_rotation, tidlig_saaning, mellemafgrode)
+    raw_rotation = _strip_disabled_virkemidler(
+        raw_rotation, tidlig_saaning, mellemafgrode, efterafgrode
+    )
     active_len = saedskifte_library.rotation_active_len(raw_rotation)
     if active_len == 0:
         return None
@@ -690,10 +693,14 @@ class PreparedCandidate:
 
 
 def prepare_candidates(
-    saedskiftevarianter, n_norm_procenter, tidlig_saaning=True, mellemafgrode=True
+    saedskiftevarianter,
+    n_norm_procenter,
+    tidlig_saaning=True,
+    mellemafgrode=True,
+    efterafgrode=True,
 ) -> tuple[PreparedCandidate, ...]:
     """Resolve and deduplicate field-independent candidate inputs once per job."""
-    with custom.measure_scope(tidlig_saaning, mellemafgrode):
+    with custom.measure_scope(tidlig_saaning, mellemafgrode, efterafgrode):
         custom.check_expansion(saedskiftevarianter, n_norm_procenter)
         prepared = []
         seen_ref_ids = set()
@@ -701,7 +708,11 @@ def prepare_candidates(
         for saedskiftevariant in saedskiftevarianter:
             for variant in saedskifte_library.list_variants(saedskiftevariant):
                 raw = saedskifte_library.generate_rotation(saedskiftevariant, variant)
-                rotation = tuple(_strip_disabled_virkemidler(raw, tidlig_saaning, mellemafgrode))
+                rotation = tuple(
+                    _strip_disabled_virkemidler(
+                        raw, tidlig_saaning, mellemafgrode, efterafgrode
+                    )
+                )
                 active_len = saedskifte_library.rotation_active_len(rotation)
                 for n_norm_pct in n_norm_procenter:
                     ref = RotationCandidateRef(
@@ -731,6 +742,7 @@ def generate_candidates_for_field(
     praecisionsjordbrug: bool = False,
     tidlig_saaning: bool = True,
     mellemafgrode: bool = True,
+    efterafgrode: bool = True,
     real_history: dict[str, dict] | None = None,
     percolation_by_kategori: PercolationByKategori | None = None,
     org_n_topsoil: float | None = None,
@@ -743,7 +755,11 @@ def generate_candidates_for_field(
     """Evaluate prepared rotations using this field's soil and history."""
     if prepared is None:
         prepared = prepare_candidates(
-            saedskiftevarianter, n_norm_procenter, tidlig_saaning, mellemafgrode
+            saedskiftevarianter,
+            n_norm_procenter,
+            tidlig_saaning,
+            mellemafgrode,
+            efterafgrode,
         )
     return [
         evaluate_sequence_for_mark(

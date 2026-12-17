@@ -269,18 +269,24 @@ export const SimulationSummary = ({
         <Section step="practice" onEditStep={onEditStep}>
           <p>
             Efterafgrøde <GlossaryInfo term="catchCrop" />:{' '}
-            {catchCropSowingLabel(
-              input.catchCropSowingDate ?? '',
-              Boolean(input.catchCropDailyBasis),
-            )}{' '}
-            · EEA-effekt{' '}
-            {formatNumber(
-              sowingDateEffectPercent(
-                input.catchCropSowingDate ?? '',
-                Boolean(input.catchCropDailyBasis),
-              ),
-            )}{' '}
-            %
+            {input.catchCrop === false ? (
+              'Nej'
+            ) : (
+              <>
+                {catchCropSowingLabel(
+                  input.catchCropSowingDate ?? '',
+                  Boolean(input.catchCropDailyBasis),
+                )}{' '}
+                · EEA-effekt{' '}
+                {formatNumber(
+                  sowingDateEffectPercent(
+                    input.catchCropSowingDate ?? '',
+                    Boolean(input.catchCropDailyBasis),
+                  ),
+                )}{' '}
+                %
+              </>
+            )}
           </p>
           <p>
             Høstdato for majs:{' '}

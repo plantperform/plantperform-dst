@@ -10,6 +10,7 @@ from app.data import rotation_snapshot_store
 from app.domain.saedskifte import RotationDefinitionError, RotationGroupSnapshot
 from app.domain.saedskifte import is_custom as is_custom
 from app.services.rotations import choices
+from app.services.virkemidler import fravalgte_udlaeg_koder
 
 MAX_CUSTOM_CANDIDATES = 4096
 CUSTOM_CATEGORY = "Egne sædskifter"
@@ -55,15 +56,20 @@ def simulation_scope(simulation):
         groups = rotation_snapshot_store.load_selected(simulation.rotation_saedskiftevarianter)
     with (
         rotation_scope(groups, simulation.godning.driftsform),
-        measure_scope(simulation.tidlig_saaning, simulation.mellemafgrode),
+        measure_scope(
+            simulation.tidlig_saaning,
+            simulation.mellemafgrode,
+            simulation.efterafgrode,
+        ),
     ):
         yield groups
 
 
 @contextmanager
-def measure_scope(tidlig_saaning=True, mellemafgrode=True):
-    disabled = (set() if tidlig_saaning else {9683}) | (set() if mellemafgrode else {9682, 9684})
-    token = _disabled.set(frozenset(disabled))
+def measure_scope(tidlig_saaning=True, mellemafgrode=True, efterafgrode=True):
+    token = _disabled.set(
+        fravalgte_udlaeg_koder(tidlig_saaning, mellemafgrode, efterafgrode)
+    )
     try:
         yield
     finally:

@@ -114,6 +114,7 @@ export type SimulationFormValues = {
   precisionFarming: boolean
   earlySowing: boolean
   intermediateCrop: boolean
+  catchCrop: boolean
   irrigatedImkIds: number[]
   irrigatedCropCodes: number[]
   irrigationExceptions: IrrigationException[]
@@ -142,6 +143,7 @@ export const DEFAULT_SIMULATION_FORM_VALUES: SimulationFormValues = {
   precisionFarming: false,
   earlySowing: true,
   intermediateCrop: true,
+  catchCrop: true,
   irrigatedImkIds: [],
   irrigatedCropCodes: [],
   irrigationExceptions: [],
@@ -458,6 +460,7 @@ export const SIMULATION_FORM_STEPS = [
       precisionFarming: z.boolean(),
       earlySowing: z.boolean(),
       intermediateCrop: z.boolean(),
+      catchCrop: z.boolean(),
     }),
   },
   {
@@ -1126,6 +1129,7 @@ export const toCreateSimulationInput = (
     precisionFarming: values.precisionFarming,
     earlySowing: values.earlySowing,
     intermediateCrop: values.intermediateCrop,
+    catchCrop: values.catchCrop,
     irrigation: {
       imkIds: values.irrigatedImkIds,
       cropCodes:
@@ -1217,6 +1221,7 @@ export const simulationToFormValues = (
     precisionFarming: simulation.precisionFarming,
     earlySowing: simulation.earlySowing,
     intermediateCrop: simulation.intermediateCrop,
+    catchCrop: simulation.catchCrop,
     irrigatedImkIds: simulation.irrigation?.imkIds ?? [],
     irrigatedCropCodes: simulation.irrigation?.cropCodes ?? [],
     irrigationExceptions: simulation.irrigation?.exceptions ?? [],

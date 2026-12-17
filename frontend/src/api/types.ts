@@ -279,6 +279,7 @@ export type Simulation = {
   precisionFarming: boolean
   earlySowing: boolean
   intermediateCrop: boolean
+  catchCrop: boolean
   irrigation?: Irrigation
   comparisonAvailability?:
     | { kind: 'ready' | 'uncalculated' }
@@ -340,6 +341,7 @@ export type CreateSimulationInput = {
   precisionFarming?: boolean
   earlySowing?: boolean
   intermediateCrop?: boolean
+  catchCrop?: boolean
   irrigation?: Irrigation
   includePrecedingCropValue?: boolean
   // A simulation of the same farm whose fields, with their locks and manual

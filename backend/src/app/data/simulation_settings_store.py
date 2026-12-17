@@ -81,7 +81,9 @@ def create(farm_id, request, email):
         )
         with (
             custom.rotation_scope(rotation_groups, request.godning.driftsform),
-            custom.measure_scope(request.tidlig_saaning, request.mellemafgrode),
+            custom.measure_scope(
+                request.tidlig_saaning, request.mellemafgrode, request.efterafgrode
+            ),
         ):
             custom.check_expansion(request.saedskiftevarianter, request.n_norm_procenter)
         snapshot = economics_store.resolve_snapshot(session, request.economics_module_id, email)
@@ -323,7 +325,9 @@ def update_settings(farm_id, simulation_id, request, email):
         )
         with (
             custom.rotation_scope(rotation_groups, resolved.godning.driftsform),
-            custom.measure_scope(resolved.tidlig_saaning, resolved.mellemafgrode),
+            custom.measure_scope(
+                resolved.tidlig_saaning, resolved.mellemafgrode, resolved.efterafgrode
+            ),
         ):
             custom.check_expansion(
                 resolved.rotation_saedskiftevarianter, resolved.rotation_n_norm_procenter

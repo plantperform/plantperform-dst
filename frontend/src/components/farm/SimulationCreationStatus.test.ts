@@ -50,6 +50,7 @@ const simulation = (
   precisionFarming: false,
   earlySowing: true,
   intermediateCrop: true,
+  catchCrop: true,
   creationStatus: status,
 })
 

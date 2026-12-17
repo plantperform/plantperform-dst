@@ -222,6 +222,7 @@ const source: Simulation = {
   precisionFarming: false,
   earlySowing: false,
   intermediateCrop: false,
+  catchCrop: false,
 }
 
 const render = (simulation = source, fields: FieldRecord[] = []) =>

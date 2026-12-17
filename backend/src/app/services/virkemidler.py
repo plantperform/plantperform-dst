@@ -20,6 +20,34 @@ def praecisionsgoedskning_tilladt(afgrode_kode: int | None) -> bool:
 MELLEMAFGROEDE_KODER = frozenset({9682, 9684})
 TIDLIG_SAANING_KODE = 9683
 
+# The udlægskoder that are an efterafgrøde. 9680 (efterafgrøde e. frøgræs) is
+# not one of them: it is the frøgræs itself carrying on after harvest, and
+# NLES5 does not count it as an efterafgrøde either.
+EFTERAFGROEDE_KODER = frozenset({950, 951, 952, 953, 954, 968, 970})
+
+# Keyed by the simulation's three choices in dyrkningspraksis.
+VIRKEMIDDEL_UDLAEG_KODER = {
+    "efterafgrode": EFTERAFGROEDE_KODER,
+    "mellemafgrode": MELLEMAFGROEDE_KODER,
+    "tidlig_saaning": frozenset({TIDLIG_SAANING_KODE}),
+}
+
+
+def fravalgte_udlaeg_koder(
+    tidlig_saaning: bool = True,
+    mellemafgrode: bool = True,
+    efterafgrode: bool = True,
+) -> frozenset[int]:
+    """The udlægskoder a simulation's switched-off choices remove from rotations."""
+    valg = {
+        "efterafgrode": efterafgrode,
+        "mellemafgrode": mellemafgrode,
+        "tidlig_saaning": tidlig_saaning,
+    }
+    return frozenset().union(
+        *(VIRKEMIDDEL_UDLAEG_KODER[navn] for navn, valgt in valg.items() if not valgt)
+    )
+
 # The vintersæd the PUMR beslutningstræ (ark W) allows on the field with a
 # mellemafgrøde or tidlig såning. It covers the winter after the virkemiddel
 # (§ 55, stk. 1, nr. 2); vinterraps is not on the list.
