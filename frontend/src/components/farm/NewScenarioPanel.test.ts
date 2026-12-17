@@ -750,6 +750,17 @@ describe('simulation wizard steps', () => {
     ).toEqual([])
   })
 
+  it('leaves full screen when Markbegrænsninger is left', async () => {
+    await mount()
+    await click('Markbegrænsninger')
+    await click('Fuld skærm')
+    expect(container.textContent).toContain('Afslut fuld skærm')
+    await click('Tilbage')
+    await click('Markbegrænsninger')
+    expect(container.textContent).toContain('Fuld skærm')
+    expect(container.textContent).not.toContain('Afslut fuld skærm')
+  })
+
   it('saves the sædskifter a field may get, chosen under Markbegrænsninger', async () => {
     queries.rotationOptions = [
       {

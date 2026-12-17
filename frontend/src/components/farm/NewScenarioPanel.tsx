@@ -1,4 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
+import { Maximize, Minimize } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { mutate } from 'swr'
@@ -278,6 +279,7 @@ export const NewScenarioPanel = ({
     economicsProfiles.findProfile(values.economicsProfileId) ?? STANDARD_PROFILE
 
   const [stepIndex, setStepIndex] = useState(0)
+  const [fullscreen, setFullscreen] = useState(false)
   const [furthestStepIndex, setFurthestStepIndex] = useState(0)
   const [isCreating, setIsCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
@@ -489,6 +491,7 @@ export const NewScenarioPanel = ({
 
   // Going back never validates. Going forward validates every step passed.
   const goToStep = async (target: number) => {
+    setFullscreen(false)
     if (target <= stepIndex) {
       setStepIndex(target)
       return
@@ -740,6 +743,7 @@ export const NewScenarioPanel = ({
       }}
       locked={isCreating}
       wide={stepId === 'fieldRestrictions'}
+      fullscreen={fullscreen && stepId === 'fieldRestrictions'}
       footerMessage={footerMessage}
       secondaryAction={
         running ? (
@@ -768,6 +772,19 @@ export const NewScenarioPanel = ({
               )) ? (
           <Button variant="ghost" size="sm" onClick={startOver}>
             Start forfra
+          </Button>
+        ) : stepId === 'fieldRestrictions' ? (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setFullscreen(!fullscreen)}
+          >
+            {fullscreen ? (
+              <Minimize className="size-4" aria-hidden="true" />
+            ) : (
+              <Maximize className="size-4" aria-hidden="true" />
+            )}
+            {fullscreen ? 'Afslut fuld skærm' : 'Fuld skærm'}
           </Button>
         ) : null
       }
@@ -1468,6 +1485,7 @@ export const NewScenarioPanel = ({
               }))
               setSettingsEdited(true)
             }}
+            fullscreen={fullscreen}
           />
         ) : null}
         {!referenceBlocked && stepId === 'quotaTrade' ? (

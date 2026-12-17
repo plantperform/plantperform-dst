@@ -67,6 +67,7 @@ type FieldRestrictionsStepProps = {
   error: string | null
   onRulesChange: (rules: FieldCropRules) => void
   onSmallFieldRuleChange: (rule: SmallFieldRule | null) => void
+  fullscreen?: boolean
 }
 
 export const FieldRestrictionsStep = ({
@@ -83,6 +84,7 @@ export const FieldRestrictionsStep = ({
   error,
   onRulesChange,
   onSmallFieldRuleChange,
+  fullscreen = false,
 }: FieldRestrictionsStepProps) => {
   const [selected, setSelected] = useState<string[]>([])
   const [query, setQuery] = useState('')
@@ -174,7 +176,14 @@ export const FieldRestrictionsStep = ({
   }
 
   return (
-    <div className="space-y-3 lg:relative lg:-mx-6 lg:-my-5 lg:h-[clamp(28rem,calc(100dvh-19rem),46rem)] lg:space-y-0 lg:overflow-hidden">
+    <div
+      className={cn(
+        'space-y-3 lg:space-y-0 lg:overflow-hidden',
+        fullscreen
+          ? 'lg:absolute lg:inset-0'
+          : 'lg:relative lg:-mx-6 lg:-my-5 lg:h-[clamp(28rem,calc(100dvh-19rem),46rem)]',
+      )}
+    >
       <div className="h-72 overflow-hidden rounded-lg border lg:absolute lg:inset-0 lg:h-auto lg:rounded-none lg:border-0">
         <FieldRestrictionsMap
           key={fields.length}
