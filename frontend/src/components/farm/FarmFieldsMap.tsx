@@ -1686,44 +1686,44 @@ export const FarmFieldsMap = ({
             </Source>
           ) : null}
 
-          {showCatchments ? (
-            <Source
-              key={catchmentTileUrl}
-              id="catchments"
-              type="vector"
-              tiles={[catchmentTileUrl]}
-              maxzoom={14}
-            >
-              {/* Invisible fill, so the opland under the pointer can be named. */}
-              <Layer
-                id="catchment-fill"
-                source-layer="kystvandoplande"
-                type="fill"
-                paint={{
-                  'fill-color': CATCHMENT_LINE_COLOR,
-                  'fill-opacity': 0,
-                }}
-              />
-              <Layer
-                id="catchment-outline"
-                source-layer="kystvandoplande"
-                type="line"
-                paint={{
-                  'line-color': CATCHMENT_LINE_COLOR,
-                  'line-width': [
-                    'interpolate',
-                    ['linear'],
-                    ['zoom'],
-                    7,
-                    1,
-                    12,
-                    2.5,
-                  ],
-                  'line-opacity': 0.9,
-                }}
-              />
-            </Source>
-          ) : null}
+          <Source
+            key={catchmentTileUrl}
+            id="catchments"
+            type="vector"
+            tiles={[catchmentTileUrl]}
+            maxzoom={14}
+          >
+            {/* Invisible fill, so the opland under the pointer can be named. */}
+            <Layer
+              id="catchment-fill"
+              source-layer="kystvandoplande"
+              type="fill"
+              layout={{ visibility: showCatchments ? 'visible' : 'none' }}
+              paint={{
+                'fill-color': CATCHMENT_LINE_COLOR,
+                'fill-opacity': 0,
+              }}
+            />
+            <Layer
+              id="catchment-outline"
+              source-layer="kystvandoplande"
+              type="line"
+              layout={{ visibility: showCatchments ? 'visible' : 'none' }}
+              paint={{
+                'line-color': CATCHMENT_LINE_COLOR,
+                'line-width': [
+                  'interpolate',
+                  ['linear'],
+                  ['zoom'],
+                  7,
+                  1,
+                  12,
+                  2.5,
+                ],
+                'line-opacity': 0.9,
+              }}
+            />
+          </Source>
 
           <Source id="hover-farm-field" type="geojson" data={hoverFarmGeoJson}>
             <Layer
