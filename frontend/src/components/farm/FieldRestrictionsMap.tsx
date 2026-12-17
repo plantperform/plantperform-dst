@@ -1,4 +1,5 @@
 import type { FeatureCollection } from 'geojson'
+import { Lock } from 'lucide-react'
 import { useRef, useState } from 'react'
 import MapView, {
   Layer,
@@ -8,10 +9,16 @@ import MapView, {
 } from 'react-map-gl/maplibre'
 
 import type { FieldRecord } from '@/api/types'
+import { LockedFieldMarker } from '@/components/farm/LockedFieldMarker'
 import { loadMaplibre, MAP_STYLE_URL } from '@/components/farm/maplibre'
 import { BRAND_COLORS, UI_COLORS } from '@/lib/brand-colors'
-import { fieldDisplayName, formatNumber } from '@/lib/field-domain'
-import { getFieldsBounds } from '@/lib/geo'
+import {
+  fieldDisplayName,
+  formatNumber,
+  isFieldLocked,
+} from '@/lib/field-domain'
+import { fieldsToFeatureCollection, getFieldsBounds } from '@/lib/geo'
+import { buildFillColor, COLOR_SPECS, legendEntries } from '@/lib/map-coloring'
 import { cn } from '@/lib/utils'
 
 export type FieldRestrictionState = 'selected' | 'restricted' | 'free' | 'fixed'
@@ -23,6 +30,9 @@ const FIELD_RESTRICTION_COLORS: Record<FieldRestrictionState, string> = {
   fixed: UI_COLORS.slate,
 }
 
+const SELECTED_EDGE = BRAND_COLORS.water
+const RESTRICTED_EDGE = BRAND_COLORS.sun
+
 const LEGEND: { state: FieldRestrictionState; label: string }[] = [
   { state: 'selected', label: 'Valgt' },
   { state: 'restricted', label: 'Har begrænsninger' },
@@ -30,61 +40,138 @@ const LEGEND: { state: FieldRestrictionState; label: string }[] = [
   { state: 'fixed', label: 'Kan ikke vælges' },
 ]
 
+const FIELD_DATA_COLORS = [
+  'retention',
+  'soilTypeNumber',
+  'nLoadLimitKgNHa',
+  'quotaEligible',
+  'inTakeoutPlan',
+] as const
+
+export type FieldRestrictionsColor = 'none' | (typeof FIELD_DATA_COLORS)[number]
+
+const colorSpecOf = (colorBy: FieldRestrictionsColor) =>
+  colorBy === 'none' ? null : COLOR_SPECS[colorBy]
+
 const WIDE_LAYOUT = '(min-width: 64rem)'
 const PANEL_PADDING = { top: 24, right: 376, bottom: 88, left: 320 }
 
 const fitPadding = () =>
   window.matchMedia(WIDE_LAYOUT).matches ? PANEL_PADDING : 24
 
+const Swatch = ({ color, edge = false }: { color: string; edge?: boolean }) => (
+  <span
+    aria-hidden="true"
+    className={cn(
+      'size-3 shrink-0 rounded-sm',
+      edge ? 'border-2' : 'border border-black/10',
+    )}
+    style={edge ? { borderColor: color } : { backgroundColor: color }}
+  />
+)
+
 export const RestrictionSwatch = ({
   state,
 }: {
   state: FieldRestrictionState
-}) => (
-  <span
-    aria-hidden="true"
-    className="size-3 shrink-0 rounded-sm border border-black/10"
-    style={{ backgroundColor: FIELD_RESTRICTION_COLORS[state] }}
-  />
-)
+}) => <Swatch color={FIELD_RESTRICTION_COLORS[state]} />
 
 export const FieldRestrictionsLegend = ({
+  colorBy,
+  onColorByChange,
   showFixed,
+  showLocked,
   className,
 }: {
+  colorBy: FieldRestrictionsColor
+  onColorByChange: (colorBy: FieldRestrictionsColor) => void
   showFixed: boolean
+  showLocked: boolean
   className?: string
-}) => (
-  <ul
-    className={cn(
-      'flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground',
-      className,
-    )}
-  >
-    {LEGEND.filter(({ state }) => showFixed || state !== 'fixed').map(
-      ({ state, label }) => (
-        <li key={state} className="flex items-center gap-1.5">
-          <RestrictionSwatch state={state} />
-          {label}
-        </li>
-      ),
-    )}
-  </ul>
-)
+}) => {
+  const spec = colorSpecOf(colorBy)
+  const states = LEGEND.filter(
+    ({ state }) =>
+      (showFixed || state !== 'fixed') && (spec === null || state !== 'free'),
+  )
+  return (
+    <div className={cn('space-y-2 text-xs text-muted-foreground', className)}>
+      <label className="flex items-center gap-2">
+        Farvelæg
+        <select
+          className="h-7 min-w-0 flex-1 rounded-md border bg-card px-1.5 text-xs text-foreground"
+          value={colorBy}
+          onChange={(event) =>
+            onColorByChange(event.target.value as FieldRestrictionsColor)
+          }
+        >
+          <option value="none">Begrænsninger</option>
+          {FIELD_DATA_COLORS.map((key) => (
+            <option key={key} value={key}>
+              {COLOR_SPECS[key].label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {spec ? (
+        <ul
+          aria-label={spec.label}
+          className="flex max-h-24 flex-wrap gap-x-3 gap-y-1 overflow-y-auto"
+        >
+          {legendEntries(spec).map(({ color, label }) => (
+            <li key={label} className="flex items-center gap-1.5">
+              <Swatch color={color} />
+              {label}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <ul className="flex flex-wrap gap-x-4 gap-y-1">
+        {states.map(({ state, label }) => {
+          const edge = !spec
+            ? null
+            : state === 'selected'
+              ? SELECTED_EDGE
+              : state === 'restricted'
+                ? RESTRICTED_EDGE
+                : null
+          return (
+            <li key={state} className="flex items-center gap-1.5">
+              {edge ? (
+                <Swatch color={edge} edge />
+              ) : (
+                <RestrictionSwatch state={state} />
+              )}
+              {label}
+            </li>
+          )
+        })}
+        {showLocked ? (
+          <li className="flex items-center gap-1.5">
+            <Lock className="size-3 text-locked" aria-hidden="true" />
+            Låst
+          </li>
+        ) : null}
+      </ul>
+    </div>
+  )
+}
 
 type FieldRestrictionsMapProps = {
   fields: FieldRecord[]
+  colorBy: FieldRestrictionsColor
   stateOf: (field: FieldRecord) => FieldRestrictionState
   onToggle: (fieldId: string) => void
 }
 
 const fieldIdOf = (event: MapLayerMouseEvent): string | null => {
-  const id: unknown = event.features?.[0]?.properties?.id
+  const id: unknown = event.features?.[0]?.properties?.fieldId
   return typeof id === 'string' ? id : null
 }
 
 export const FieldRestrictionsMap = ({
   fields,
+  colorBy,
   stateOf,
   onToggle,
 }: FieldRestrictionsMapProps) => {
@@ -93,19 +180,18 @@ export const FieldRestrictionsMap = ({
   const [bounds] = useState(() => getFieldsBounds(fields))
   const userMoved = useRef(false)
   const hovered = fields.find((field) => field.id === hoveredId)
+  const spec = colorSpecOf(colorBy)
+  const stateById = new Map(fields.map((field) => [field.id, stateOf(field)]))
+  const fieldData = fieldsToFeatureCollection(fields, false)
   const data: FeatureCollection = {
     type: 'FeatureCollection',
-    features: fields.flatMap((field) =>
-      field.geometry
-        ? [
-            {
-              type: 'Feature',
-              geometry: field.geometry,
-              properties: { id: field.id, state: stateOf(field) },
-            },
-          ]
-        : [],
-    ),
+    features: fieldData.features.map((feature) => ({
+      ...feature,
+      properties: {
+        ...feature.properties,
+        state: stateById.get(feature.properties?.fieldId),
+      },
+    })),
   }
   if (bounds === null) {
     return (
@@ -153,24 +239,28 @@ export const FieldRestrictionsMap = ({
             type="fill"
             filter={['!=', ['get', 'state'], 'fixed']}
             paint={{
-              'fill-color': [
-                'match',
-                ['get', 'state'],
-                'selected',
-                FIELD_RESTRICTION_COLORS.selected,
-                'restricted',
-                FIELD_RESTRICTION_COLORS.restricted,
-                FIELD_RESTRICTION_COLORS.free,
-              ],
-              'fill-opacity': [
-                'match',
-                ['get', 'state'],
-                'selected',
-                0.6,
-                'restricted',
-                0.7,
-                0.4,
-              ],
+              'fill-color': spec
+                ? buildFillColor(spec)
+                : [
+                    'match',
+                    ['get', 'state'],
+                    'selected',
+                    FIELD_RESTRICTION_COLORS.selected,
+                    'restricted',
+                    FIELD_RESTRICTION_COLORS.restricted,
+                    FIELD_RESTRICTION_COLORS.free,
+                  ],
+              'fill-opacity': spec
+                ? 0.7
+                : [
+                    'match',
+                    ['get', 'state'],
+                    'selected',
+                    0.6,
+                    'restricted',
+                    0.7,
+                    0.4,
+                  ],
             }}
           />
           <Layer
@@ -190,13 +280,30 @@ export const FieldRestrictionsMap = ({
                 'match',
                 ['get', 'state'],
                 'selected',
-                BRAND_COLORS.water,
+                SELECTED_EDGE,
                 UI_COLORS.forestDark,
               ],
               'line-width': ['match', ['get', 'state'], 'selected', 2.5, 1],
             }}
           />
+          <Layer
+            id="field-restrictions-restricted-casing"
+            type="line"
+            filter={['==', ['get', 'state'], 'restricted']}
+            layout={{ visibility: spec ? 'visible' : 'none' }}
+            paint={{ 'line-color': UI_COLORS.forestDark, 'line-width': 4.5 }}
+          />
+          <Layer
+            id="field-restrictions-restricted-edge"
+            type="line"
+            filter={['==', ['get', 'state'], 'restricted']}
+            layout={{ visibility: spec ? 'visible' : 'none' }}
+            paint={{ 'line-color': RESTRICTED_EDGE, 'line-width': 2.5 }}
+          />
         </Source>
+        {fields.filter(isFieldLocked).map((field) => (
+          <LockedFieldMarker key={field.id} field={field} />
+        ))}
       </MapView>
       {hovered ? (
         <p className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-md border bg-card/95 px-2 py-1 text-xs shadow-sm">

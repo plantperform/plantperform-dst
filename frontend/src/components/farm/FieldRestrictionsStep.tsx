@@ -17,6 +17,7 @@ import {
 import {
   FieldRestrictionsLegend,
   FieldRestrictionsMap,
+  type FieldRestrictionsColor,
   RestrictionSwatch,
   type FieldRestrictionState,
 } from '@/components/farm/FieldRestrictionsMap'
@@ -85,6 +86,7 @@ export const FieldRestrictionsStep = ({
 }: FieldRestrictionsStepProps) => {
   const [selected, setSelected] = useState<string[]>([])
   const [query, setQuery] = useState('')
+  const [colorBy, setColorBy] = useState<FieldRestrictionsColor>('none')
   const [dialog, setDialog] = useState<{
     kind: 'crops' | 'rotations'
     ids: string[]
@@ -154,6 +156,7 @@ export const FieldRestrictionsStep = ({
         <FieldRestrictionsMap
           key={fields.length}
           fields={fields}
+          colorBy={colorBy}
           stateOf={stateOf}
           onToggle={toggle}
         />
@@ -270,8 +273,11 @@ export const FieldRestrictionsStep = ({
           </ul>
         </section>
         <FieldRestrictionsLegend
+          colorBy={colorBy}
+          onColorByChange={setColorBy}
           showFixed={fixedCount > 0}
-          className="lg:gap-x-3 lg:gap-y-1.5 lg:rounded-lg lg:border lg:bg-card/95 lg:px-3 lg:py-2 lg:shadow-md"
+          showLocked={fields.some(isFieldLocked)}
+          className="lg:rounded-lg lg:border lg:bg-card/95 lg:px-3 lg:py-2 lg:shadow-md"
         />
       </div>
 

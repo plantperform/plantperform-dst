@@ -1,5 +1,5 @@
 import type { FeatureCollection } from 'geojson'
-import { Layers, Lock, Maximize, X } from 'lucide-react'
+import { Layers, Maximize, X } from 'lucide-react'
 import type { ExpressionSpecification, FilterSpecification } from 'maplibre-gl'
 import {
   useCallback,
@@ -38,6 +38,7 @@ import {
 import { refreshFields } from '@/components/farm/detach-fields'
 import { FieldRowList, type FieldRow } from '@/components/farm/FieldRowList'
 import { FieldTooltip, type HoveredField } from '@/components/farm/FieldTooltip'
+import { LockedFieldMarker } from '@/components/farm/LockedFieldMarker'
 import { loadMaplibre, MAP_STYLE_URL } from '@/components/farm/maplibre'
 import { MapRuleCard } from '@/components/farm/MapRuleCard'
 import type { FarmInspectorMode } from '@/components/farm/types'
@@ -539,17 +540,7 @@ export const FarmFieldsMap = ({
       ),
     [fields, isSimulationView, changedFields, yearProperties],
   )
-  const lockedFieldMarkers = useMemo(
-    () =>
-      fields
-        .filter(isFieldLocked)
-        .map((field) => ({ field, point: fieldLabelPoint(field) }))
-        .filter(
-          (entry): entry is { field: FieldRecord; point: [number, number] } =>
-            entry.point !== null,
-        ),
-    [fields],
-  )
+  const lockedFields = useMemo(() => fields.filter(isFieldLocked), [fields])
   const cropLabelMarkers = useMemo(() => {
     if (!showCropLabels || yearIndex === null || mapZoom < CROP_LABEL_MIN_ZOOM)
       return []
@@ -1677,28 +1668,10 @@ export const FarmFieldsMap = ({
           </Source>
 
           {showLockMarkers
-            ? lockedFieldMarkers
-                .filter(({ field }) => field.id !== activeRuleField?.id)
-                .map(({ field, point }) => (
-                  <Marker
-                    key={`lock-${field.id}`}
-                    longitude={point[0]}
-                    latitude={point[1]}
-                    anchor="center"
-                    style={{ pointerEvents: 'none' }}
-                  >
-                    <span
-                      role="img"
-                      aria-label={`Låst mark ${fieldDisplayName(field)}`}
-                      className="flex h-7 w-7 items-center justify-center rounded-full border border-locked/50 bg-white/95 shadow-md"
-                    >
-                      <Lock
-                        className="h-4 w-4 text-locked"
-                        strokeWidth={2.5}
-                        aria-hidden="true"
-                      />
-                    </span>
-                  </Marker>
+            ? lockedFields
+                .filter((field) => field.id !== activeRuleField?.id)
+                .map((field) => (
+                  <LockedFieldMarker key={`lock-${field.id}`} field={field} />
                 ))
             : null}
           {activeRuleField && activeRulePoint ? (
