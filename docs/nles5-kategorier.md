@@ -232,8 +232,38 @@ udvaskning end SGAV for marker med ærter, hestebønner, kløvergræs eller
 lucerne. βg1 for (G1+G2)/2 er tabel 12's 0,0265 (mærket βm1 dér) som i
 arket.
 
-Endnu ikke indarbejdet fra den endelige bekendtgørelse: § 28, stk. 2 (faktor
-0,3), basisudvaskningsgrænsen og SGAV's svar om βf1. WP9/WP10 fra tabel 9 og efterafgrødens
+Bevidst ikke indarbejdet (besluttet 2026-12-17):
+
+- § 28, stk. 2, hvor den tildelte kvælstofmængde i planperioden ganges med
+  0,3 for hestegødning, hjortegødning, strudse-, emu- og chinchillagødning,
+  biokul, komposteret husdyrgødning fra fællesanlæg, have- og parkaffald,
+  komposteret husholdningsaffald og kompost (2025/2026 er rå summer uden
+  faktor, stk. 3). Appen har én organisk gødning pr. simulering uden
+  typeliste, og registerhistorikken kender ingen typer; typerne er sjældne på
+  planteavl. En simulering, der skal efterligne en af de ti typer, regner
+  derfor hele den tildelte N med og viser for høj udvaskning fra den gødning.
+- §§ 16-23, basisudvaskningsgrænsen. Bedriftens udvaskning (ligning 2, før
+  retention) fra markerne med en etårig afgrøde uden kvælstofoptagelse om
+  efteråret (bilag 4, tabel 1: 99 koder med korn, bælgsæd, raps, majs og
+  frilandsgrøntsager; ikke græs, frøgræs, kartofler eller brak) må ikke
+  overstige basisudvaskningen reduceret med 4,8 %. Basisudvaskningen er de
+  samme marker regnet med vinterplantedække 0, handelsgødning til
+  hovedafgrødens norm for jordbundstypen (bilag 3, tabel 1) og uden
+  virkemidler, ud fra markplanens markkort og hovedafgrøde. Bedrifter med
+  under 10 ha bilag 4-areal er undtaget, og op til 10 % af forskellen kan
+  skubbes til næste planperiode, ikke to perioder i træk (§ 17). Appen regner
+  hverken en basisudvaskning pr. mark og år eller en bedriftsgrænse, og
+  optimeringen kender kun udledningskvoten pr. kystvandopland. Det ville kræve
+  en ekstra evaluering pr. mark og år (W = 0, ingen efterafgrøde, MNCS = norm,
+  G0 = 0, ingen virkemidler), en bilag 4-markering af afgrøderne
+  (masterarkets Grund6Procent dækker 97 koder og afviger i seks: bilag 4 har
+  426, 430, 431 og 432 med, men ikke 70 og 661) og en ny begrænsning i
+  optimeringen. Bedrifter uden efterafgrøder eller andre virkemidler på
+  kornarealet vil typisk overskride grænsen, så en plan kan overholde kvoten i
+  appen og alligevel bryde §§ 16-23.
+
+Endnu ikke indarbejdet fra den endelige bekendtgørelse: SGAV's svar om βf1
+(tabel 12's 0,025499 mod motorens 0,0265). WP9/WP10 fra tabel 9 og efterafgrødens
 effekt efter høstdato (§§ 43-44) er indarbejdet 2026-12-16 (se opdateringen
 under WP og afsnittet om EEA under W).
 
