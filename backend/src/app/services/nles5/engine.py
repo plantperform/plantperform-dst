@@ -102,6 +102,10 @@ def C_func(M, W, MP, WP):
     for a WP outside WP1-10, such as the WP11 placeholder for codes table 10
     does not list. Treating those as 0 would silently count them as WP1
     Vintersæd.
+
+    MP4 is the NLES5 report's 1.160 (DCA rapport 163, table 3.3); tabel 10
+    prints 1.166 and SGAV's Parametre og konstanter sheet 1.16. SGAV
+    confirmed in December 2026 that the report's constants are the right ones.
     """
     M_p = {
         1: 0,
@@ -132,7 +136,7 @@ def C_func(M, W, MP, WP):
         1: 0,
         2: 2.847,
         3: 0.664,
-        4: 1.166,
+        4: 1.160,
     }
     WP_p = {
         1: 0,
@@ -174,28 +178,28 @@ def N_func(NT,
            beta_udb=0.038245,
            beta_m1_M=0.026499,
            beta_f0=0.016314,
-           beta_f1=0.0265,
+           beta_f1=0.026499,
            beta_g0=0.014099,
-           beta_g1=0.0265,
+           beta_g1=0.026499,
            theta_2=1.205144):
     """Nitrogen effect Ntheta based on mineral, fixation, organic, and historical N.
 
-    Beta values are those of BEK 1231/2026, bilag 2, tabel 12, with two
-    exceptions where the NLES5 report (DCA rapport 163, table 3.2) is followed
-    instead, both asked at SGAV in December 2026:
+    Beta values are those of the NLES5 report (DCA rapport 163, table 3.2).
+    BEK 1231/2026, bilag 2, tabel 12 and SGAV's Parametre og
+    konstanter_pr_11_09_2026.xlsx differ from the report in three places, and
+    SGAV confirmed in December 2026 that the printed values are wrong and the
+    report's are to be used:
 
-    - beta_udb and beta_f0 are swapped in tabel 12 and in SGAV's Parametre og
-      konstanter_pr_11_09_2026.xlsx relative to the report (tabel 12: 0.016314
-      and 0.038245). The report's assignment is used: N fixed by the crop
-      leaches less per kg than mineral N, grazing deposits more. MNudb is
-      always 0 in this app, so only beta_f0 has an effect: N-fixing main crops
-      and the FOx bonus leach 2-20 kg N/ha less than with tabel 12's value.
-    - beta_f1 for (F1+F2)/2 is 0.025499 in tabel 12, 0.0265 in the sheet and
-      0.026499 in the report (equal to beta_m1_M); the printed value looks
-      like a typo and the sheet's 0.0265 is kept.
-
-    beta_g1 is the 0.0265 that tabel 12 (labelled βm1 there) and the sheet
-    share, a constant of its own rather than beta_m1_M reused for the G-term.
+    - beta_udb and beta_f0 are swapped in tabel 12 and the sheet (0.016314 and
+      0.038245). With the report's assignment N fixed by the crop leaches less
+      per kg than mineral N, grazing deposits more. MNudb is always 0 in this
+      app, so only beta_f0 has an effect: N-fixing main crops and the FOx bonus
+      leach 2-20 kg N/ha less than with tabel 12's value.
+    - beta_f1 for (F1+F2)/2 is 0.025499 in tabel 12 and 0.0265 in the sheet;
+      the report has 0.026499, the same estimate as beta_m1_M.
+    - beta_g1 for (G1+G2)/2 is 0.0265 in tabel 12 (labelled βm1 there) and in
+      the sheet; the report covers organic N of the previous two years with
+      beta_m1 = 0.026499, which is used here too.
     """
     N = (
         beta_t * NT

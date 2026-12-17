@@ -48,7 +48,8 @@ export const W_P: Record<number, number> = {
   6: -14.596, 7: -1.049, 8: -21.06,
 }
 
-export const MP_P: Record<number, number> = { 1: 0, 2: 2.847, 3: 0.664, 4: 1.166 }
+// MP4 is the NLES5 report's 1.160 (tabel 10 prints 1.166), as in engine.py's C_func.
+export const MP_P: Record<number, number> = { 1: 0, 2: 2.847, 3: 0.664, 4: 1.16 }
 
 export const WP_P: Record<number, number> = {
   1: 0, 2: 9.704, 3: 10.601, 4: 9.354, 5: 13.241,
@@ -60,9 +61,9 @@ export const WP_P: Record<number, number> = {
 export const WP_FALLBACK = 7.2595
 
 // Coefficients (beta values) for the N-theta formula and the theta2 correction;
-// mirrors engine.py's N_func: BEK 1231/2026, bilag 2, tabel 12, except budb and
-// bf0, which follow the NLES5 report (tabel 12 swaps them), and bf1, where SGAV's
-// sheet's 0.0265 is kept until SGAV has answered on tabel 12's 0.025499.
+// mirrors engine.py's N_func: the NLES5 report's table 3.2 throughout. Where
+// BEK 1231/2026, bilag 2, tabel 12 differs (budb/bf0 swapped, bf1 0.025499,
+// bg1 0.0265) SGAV confirmed in December 2026 that the report is right.
 export const NTHETA_COEFFICIENTS = {
   bt: 0.456793,
   bCS: 0.04957,
@@ -70,9 +71,9 @@ export const NTHETA_COEFFICIENTS = {
   budb: 0.038245,
   bm1M: 0.026499,
   bf0: 0.016314,
-  bf1: 0.0265,
+  bf1: 0.026499,
   bg0: 0.014099,
-  bg1: 0.0265,
+  bg1: 0.026499,
   theta2: 1.205144,
 }
 
