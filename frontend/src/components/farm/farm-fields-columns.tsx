@@ -497,8 +497,7 @@ const FERTILISER_COLUMNS: FertiliserColumnConfig[] = [
     heading: 'Total org. N',
     unit: 'kg N/ha',
     totalUnit: 'kg N',
-    tooltip:
-      'Alt kvælstof i den organiske gødning: mineralsk andel (NH₄-N) + organisk bundet andel',
+    tooltip: 'Alt kvælstof i den organiske gødning: org. NH₄-N + org. bundet N',
     pick: manureTotalNKgNHa,
     format: formatWholeNumber,
   },

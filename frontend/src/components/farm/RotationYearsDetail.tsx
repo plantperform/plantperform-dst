@@ -373,17 +373,17 @@ const KeyMetricsSection = ({
                 title="Mineralsk andel af organisk gødning. Tæller med i normen"
               />
               <DefinitionRow
-                label="Organisk andel af organisk gødning"
+                label="Org. bundet N"
                 value={`${fmt(organicBound, 0)} kg N/ha`}
                 note="ikke i normen"
                 muted
-                title="Organisk bundet N. Tæller ikke med i tildelt mineralsk N eller normen, men indgår i udvaskningen"
+                title="Organisk bundet andel af organisk gødning. Tæller ikke med i tildelt mineralsk N eller normen, men indgår i udvaskningen"
               />
               <DefinitionRow
                 label="Total org. N"
                 value={`${fmt(manureUtilised + organicBound, 0)} kg N/ha`}
                 muted
-                title={`Org. NH₄-N ${fmt(manureUtilised, 0)} + organisk andel ${fmt(organicBound, 0)}`}
+                title={`Org. NH₄-N ${fmt(manureUtilised, 0)} + org. bundet N ${fmt(organicBound, 0)}`}
               />
             </div>
           ) : null}
