@@ -128,6 +128,17 @@ class EconomicsValidationTests(unittest.TestCase):
         self.assertEqual(CreateEconomicsModuleRequest(name=" Mine ").name, "Mine")
 
 
+class CatchCropCategoryTests(unittest.TestCase):
+    def test_every_efterafgroede_type_is_priced_as_efterafgroede(self):
+        for udlaeg_kode in (950, 951, 952, 953, 954, 968, 970):
+            with self.subTest(udlaeg_kode=udlaeg_kode):
+                # Only majshelsæd has posts of its own; majs til modenhed has not.
+                self.assertEqual(
+                    [calculator._udlaeg_kategori(udlaeg_kode, crop) for crop in (1, 5, 216)],
+                    ["Efterafgrøde", "Efterafgrøde", "Efterafgrøde, majshelsæd"],
+                )
+
+
 class RepricePickTests(unittest.TestCase):
     def reprice(self, setup, pick, chosen):
         with patch.object(
@@ -1361,6 +1372,40 @@ class EconomicsDatabaseTests(DatabaseTests):
             )["udsaed"]
 
         self.assertEqual((seed(968) - seed(None), seed(9683) - seed(None)), (300, -200))
+
+    def test_every_efterafgroede_type_costs_what_the_pligtige_efterafgroede_does(self):
+        # SGAV's skema allows only 953/954 after majs, so a majs position cannot
+        # hold 968; its efterafgrøde must cost the same whichever type it is.
+        posts = (
+            ("Efterafgrøde, udsæd", 280),
+            ("Efterafgrøde, etablering", 260),
+            ("Efterafgrøde, majshelsæd, udsæd", 200),
+            ("Efterafgrøde, majshelsæd, etablering", 250),
+        )
+        with self.sessions.begin() as session:
+            for index, (post, price) in enumerate(posts, 20):
+                session.execute(
+                    insert(prisliste_table).values(
+                        source_order=index,
+                        post=post,
+                        kategori="Efterafgrøde/udlæg",
+                        type="Omkostning",
+                        pris=price,
+                        enhed="ha",
+                    )
+                )
+        calculator.clear_lookup_cache()
+
+        def costs(crop, udlaeg_kode):
+            result = calculator.calculate_db(crop, "Konventionel", 5, udlaeg_kode=udlaeg_kode)
+            return result["udsaed"], result["markarbejde"], result["db"]
+
+        for crop, seed, sowing in ((1, 280, 260), (216, 200, 250)):
+            bare_seed, bare_work, bare_db = costs(crop, None)
+            expected = (bare_seed + seed, bare_work + sowing, bare_db - seed - sowing)
+            for udlaeg_kode in (950, 951, 952, 953, 954, 968, 970):
+                with self.subTest(crop=crop, udlaeg_kode=udlaeg_kode):
+                    self.assertEqual(costs(crop, udlaeg_kode), expected)
 
     def test_undersown_grass_adds_no_seed_or_sowing_of_its_own(self):
         # The grass or grass seed crop that undersown grass establishes has the
