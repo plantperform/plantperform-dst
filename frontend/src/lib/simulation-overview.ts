@@ -5,7 +5,6 @@ import {
   formatSigned,
   groupFieldsByCatchment,
   QUOTA_STATUS_NEAR_THRESHOLD,
-  ROTATION_START_CALENDAR_YEAR,
   type CatchmentTotalsByYear,
   type CatchmentYearTotals,
 } from '@/lib/field-domain'
@@ -43,7 +42,6 @@ export type YearLimitFor = (
 
 export const summarizeCatchmentYearStatuses = (
   totalsByYear: CatchmentTotalsByYear,
-  history: boolean,
   partialQuotas: ReadonlyMap<number, number> = new Map(),
   limitFor: YearLimitFor = (_, __, quotaKgN) => quotaKgN,
 ): CatchmentYearStatus[] => {
@@ -62,9 +60,7 @@ export const summarizeCatchmentYearStatuses = (
     for (const [year, totals] of Object.entries(byYear)) {
       const yearQuotaKgN = fullQuotaKgN ?? totals.quotaKgN
       if (yearQuotaKgN <= 0) continue
-      const calendarYear = history
-        ? Number(year)
-        : ROTATION_START_CALENDAR_YEAR + Number(year) - 1
+      const calendarYear = Number(year)
       const yearLimitKgN = limitFor(catchmentId, calendarYear, yearQuotaKgN)
       nLoadKg += totals.nLoadKg
       quotaKgN += yearLimitKgN

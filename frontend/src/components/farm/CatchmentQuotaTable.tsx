@@ -26,6 +26,7 @@ import {
 } from '@/lib/field-domain'
 import {
   bestColumnIndex,
+  comparisonCalendar,
   coveredYearCount,
   describeCatchmentYearsOver,
   formatFeedUnits,
@@ -52,6 +53,7 @@ const statusClass = (status: CatchmentYearStatus) =>
 type CatchmentRowProps = {
   catchment: ComparedCatchment
   columns: ComparedColumn[]
+  calendarYears: number[]
   quotaKgN: number | undefined
   open: boolean
   onToggle: () => void
@@ -67,6 +69,7 @@ type CatchmentRowProps = {
 const CatchmentRow = ({
   catchment,
   columns,
+  calendarYears,
   quotaKgN,
   open,
   onToggle,
@@ -98,6 +101,7 @@ const CatchmentRow = ({
             ? limitAfterTradesFor(column.quotaTrades)
             : undefined,
           trades[index] !== undefined,
+          calendarYears,
         ),
   )
   return (
@@ -184,6 +188,7 @@ const CatchmentRow = ({
           <TableCell colSpan={columns.length + 1} className="p-0">
             <CatchmentYearCurves
               id={detailId}
+              calendarYears={calendarYears}
               hoveredYear={hoveredYear}
               onHoverYear={onHoverYear}
               highlightedKey={highlightedKey}
@@ -236,6 +241,7 @@ export const CatchmentQuotaTable = ({
   bestBalanceKey,
 }: CatchmentQuotaTableProps) => {
   const [hoveredYear, setHoveredYear] = useState<number | null>(null)
+  const calendarYears = comparisonCalendar(columns)
   const [openIds, setOpenIds] = useState<ReadonlySet<number>>(
     () => new Set(catchments.slice(0, 1).map(({ catchmentId }) => catchmentId)),
   )
@@ -278,6 +284,7 @@ export const CatchmentQuotaTable = ({
           key={catchment.catchmentId}
           catchment={catchment}
           columns={columns}
+          calendarYears={calendarYears}
           quotaKgN={quotaByCatchment.get(catchment.catchmentId)}
           open={openIds.has(catchment.catchmentId)}
           onToggle={() =>
@@ -285,7 +292,7 @@ export const CatchmentQuotaTable = ({
           }
           highlightedKey={highlightedKey}
           onHighlight={onHighlight}
-          hoveredYear={hoveredYear}
+          hoveredYear={hoveredYear !== null && hoveredYear < calendarYears.length ? hoveredYear : null}
           onHoverYear={setHoveredYear}
           bestKey={bestBalanceKey}
           overlay={overlayIds.has(catchment.catchmentId)}

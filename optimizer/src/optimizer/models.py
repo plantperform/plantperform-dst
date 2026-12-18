@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 from typing import Literal
 
-from app.domain.optimization import QuotaTradeSetting
+from app.domain.optimization import NUM_YEARS, QuotaTradeSetting
 from app.domain.rotation_candidate import RotationCandidateEvaluation, RotationYear
 from app.domain.simulation import CropAreaLimit
 
@@ -33,6 +33,7 @@ class RotationOption:
     # only matter to the ceiling on the average utilised N per ha harmoniareal.
     udnyttet_n: float = 0.0
     harmoni_area_ha: float = 0.0
+    candidate: RotationCandidateEvaluation | None = None
 
 
 @dataclass(frozen=True)
@@ -90,6 +91,7 @@ class OptimizationInput:
     constraints: ConstraintsInput
     time_limit_seconds: float
     fixed_fields: tuple[FixedFieldContribution, ...] = ()
+    planning_years: int = NUM_YEARS
 
 
 @dataclass(frozen=True)
@@ -151,7 +153,7 @@ class FixedYearlyFieldContribution:
     """A locked mark's already-decided per-calendar-year contribution.
 
     Same role as FixedFieldContribution, but per year - db2_by_year,
-    n_load_by_year, leaching_by_year and fen_by_year each hold NUM_YEARS
+    n_load_by_year, leaching_by_year and fen_by_year each hold planning_years
     entries, taken as-is from the mark's locked candidate (no re-evaluation,
     no shifting).
     """
@@ -173,7 +175,7 @@ class FixedYearlyFieldContribution:
 @dataclass(frozen=True)
 class YearlyConstraintsInput:
     # Same per-kystvandopland principle as ConstraintsInput, but with an
-    # eight-item per-calendar-year cap tuple per opland instead of one value.
+    # annual cap tuple per opland instead of one value.
     max_n_load_by_kystvandopland_and_year: dict[int | None, tuple[float | None, ...]]
     db2_swing_pct: float | None
     min_fen: float | None
@@ -193,6 +195,7 @@ class YearlyOptimizationInput:
     time_limit_seconds: float
     fixed_fields: tuple[FixedYearlyFieldContribution, ...] = ()
     relative_gap_limit: float = RELATIVE_GAP_LIMIT
+    planning_years: int = NUM_YEARS
 
 
 @dataclass(frozen=True)

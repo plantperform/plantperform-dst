@@ -25,6 +25,7 @@ import {
   fieldDisplayName,
   fieldOwnerName,
   firstCalendarYear,
+  planningPeriod,
   formatLockTooltip,
   formatNumber,
   formatQuotaAmount,
@@ -43,6 +44,7 @@ import {
   type PerHaMetric,
   type QuotaStatus,
   type QuotaStatusLevel,
+  type SelectedYear,
 } from '@/lib/field-domain'
 import { cropLabel } from '@/lib/crop-label'
 import {
@@ -612,8 +614,8 @@ const fertiliserColumn = (
 
 export type FarmFieldsColumnsArgs = {
   isSimulationView: boolean
-  maxYears: number
-  selectedYearIndex: number | null
+  calendarYears: number[]
+  selectedYear: SelectedYear | null
   fields: FieldRecord[]
   fertiliser: Map<string, FertiliserFigures>
   nNormLevels: Map<string, NNormLevel>
@@ -628,8 +630,8 @@ export type FarmFieldsColumnsArgs = {
 
 export const buildFarmFieldsColumns = ({
   isSimulationView,
-  maxYears,
-  selectedYearIndex,
+  calendarYears,
+  selectedYear,
   fields,
   fertiliser,
   nNormLevels,
@@ -660,10 +662,9 @@ export const buildFarmFieldsColumns = ({
     areaColumn(() => `${formatNumber(totals.areaHa)} ha`),
   )
 
-  const rotationStartYear = firstCalendarYear(!isSimulationView)
-  const highlightIndex = selectedYearIndex
-  const selectedCalendarYear =
-    highlightIndex !== null ? rotationStartYear + highlightIndex : null
+  const rotationStartYear = calendarYears[0] ?? firstCalendarYear(!isSimulationView)
+  const highlightIndex = selectedYear?.index ?? null
+  const selectedCalendarYear = selectedYear?.calendarYear ?? null
   const selectedYearLabel =
     selectedCalendarYear !== null ? String(selectedCalendarYear) : 'vælg et år'
   const selectedYearOf = (field: FieldRecord) =>
@@ -677,9 +678,7 @@ export const buildFarmFieldsColumns = ({
         <span className={HEADER_SUBLINE_CLASS}>
           {selectedCalendarYear !== null
             ? `${selectedCalendarYear} valgt`
-            : maxYears > 1
-              ? `${rotationStartYear}-${rotationStartYear + maxYears - 1}`
-              : rotationStartYear}
+            : planningPeriod(calendarYears)}
         </span>
       </div>
     ),
@@ -714,8 +713,7 @@ export const buildFarmFieldsColumns = ({
       toggleLabel: isSimulationView ? 'Sædskifte' : 'Afgrødehistorik',
       widthHints: [
         (field) => (field.cropRotation.length === 0 ? 1 : 0),
-        ...Array.from(
-          { length: maxYears },
+        ...calendarYears.map(
           (_, index) => (field: FieldRecord) =>
             field.cropRotation.length === index + 1
               ? 1 + textWidth(uniqueCropNamesLabel(field.cropRotation))

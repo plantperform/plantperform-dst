@@ -44,6 +44,7 @@ OPTIMIZER_INPUT_FIELDS = {
             "overrides": True,
             "start_year": True,
             "active_len": True,
+            "continuation_codes": True,
             "avg_leaching_kg_n_ha": True,
             "avg_db_kr_ha": True,
             "avg_fen": True,

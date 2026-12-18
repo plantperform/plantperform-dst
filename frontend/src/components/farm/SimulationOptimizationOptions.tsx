@@ -10,6 +10,7 @@ import {
   useCatchmentOptions,
   catchmentKey,
   sameCapEveryYear,
+  withCommonCap,
 } from '@/components/farm/catchment-options'
 import { CropGroupChecklist } from '@/components/farm/CropGroupChecklist'
 import { DistinctRotationLimitInput } from '@/components/farm/DistinctRotationLimitInput'
@@ -17,27 +18,29 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { LoadError } from '@/components/ui/load-error'
 import { cropLabel, cropLabelByCode } from '@/lib/crop-label'
-import { ROTATION_CALENDAR_YEARS } from '@/lib/field-domain'
 import { excludedCropCodesAfter } from '@/lib/simulation-form'
+import { configuredCalendarYears } from '@/lib/simulation-settings'
 
 // One cap for every year, unless "Forskellig grænse pr. år" is ticked. The
 // one cap is the maks. udledning under Regler (onEveryYearChange). A cap saved
 // with different years opens with the box ticked.
 function YearlyCatchmentCap({
   label,
+  calendarYears,
   maxNLoadByYear,
   onChange,
   onEveryYearChange,
 }: {
   label: string
+  calendarYears: number[]
   maxNLoadByYear: Record<number, number>
   onChange: (maxNLoadByYear: Record<number, number>) => void
   onEveryYearChange: (maxNLoadKg: number | null) => void
 }) {
   const id = useId()
-  const firstYear = maxNLoadByYear[ROTATION_CALENDAR_YEARS[0]]
+  const firstYear = maxNLoadByYear[calendarYears[0]]
   const [perYear, setPerYear] = useState(
-    () => !sameCapEveryYear(maxNLoadByYear),
+    () => !sameCapEveryYear(maxNLoadByYear, calendarYears),
   )
   const setEveryYear = (text: string) =>
     onEveryYearChange(text === '' ? null : Number(text))
@@ -49,7 +52,7 @@ function YearlyCatchmentCap({
       </legend>
       {perYear ? (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {ROTATION_CALENDAR_YEARS.map((year) => (
+          {calendarYears.map((year) => (
             <label key={year} className="space-y-1 text-xs">
               {year}
               <Input
@@ -120,6 +123,7 @@ export function SimulationOptimizationOptions({
   onConstraintsChange,
 }: Props) {
   const catchments = useCatchmentOptions(fields)
+  const calendarYears = configuredCalendarYears(settings)
   const crops = useCropCodes(farmId)
   const listed = useCropsInRotations(farmId, variants, nNormPercentages)
   const patch = (value: Partial<OptimizationSettings>) =>
@@ -188,7 +192,8 @@ export function SimulationOptimizationOptions({
             )
             return (
               <YearlyCatchmentCap
-                key={catchmentKey(catchment.catchmentId)}
+                key={`${catchmentKey(catchment.catchmentId)}:${calendarYears.length}`}
+                calendarYears={calendarYears}
                 label={catchment.label}
                 maxNLoadByYear={cap?.maxNLoadByYear ?? {}}
                 onChange={(maxNLoadByYear) =>
@@ -197,14 +202,7 @@ export function SimulationOptimizationOptions({
                 onEveryYearChange={(maxNLoadKg) => {
                   setYearlyCap(
                     catchment.catchmentId,
-                    maxNLoadKg === null
-                      ? {}
-                      : Object.fromEntries(
-                          ROTATION_CALENDAR_YEARS.map((year) => [
-                            year,
-                            maxNLoadKg,
-                          ]),
-                        ),
+                    withCommonCap(cap?.maxNLoadByYear ?? {}, maxNLoadKg, calendarYears),
                   )
                   setAverageCap(catchment.catchmentId, maxNLoadKg)
                 }}

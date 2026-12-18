@@ -161,6 +161,16 @@ class RepricePickTests(unittest.TestCase):
         setup = self.reprice(stale, pick.model_dump(mode="json"), pick)
         self.assertNotIn("economics_pick", setup)
 
+    def test_same_rotation_on_another_horizon_does_not_replace_the_saved_pick(self):
+        pick = sample_candidate(100)
+        current = sample_candidate(200)
+        current.years = current.years[:4]
+        setup = self.reprice({}, pick.model_dump(mode="json"), current)
+        setup["economics_candidate"] = current.model_dump(mode="json")
+        repriced = read_model_store.repriced_picks({"field": setup}, {"field": pick})
+        self.assertEqual(len(repriced["field"].years), 8)
+        self.assertEqual(repriced["field"].avg_db_kr_ha, 100)
+
     def test_a_field_without_a_pick_keeps_no_copy(self):
         stale = {"economics_pick": {"stale": True}}
         setup = self.reprice(stale, None, sample_candidate(100, "1"))

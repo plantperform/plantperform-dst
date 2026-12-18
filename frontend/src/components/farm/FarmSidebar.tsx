@@ -29,7 +29,6 @@ import {
   useFarmMembers,
   useQuotaValues,
   useSimulationFields,
-  useSimulationView,
 } from '@/api/hooks'
 import { useOwnRotationDefinitions } from '@/api/own-rotations'
 import type {
@@ -686,20 +685,12 @@ const SimulationMenuItem = ({
   const failedRun = run?.status === 'failed' ? run : undefined
   const {
     data: simulationFields,
+    view,
     error: fieldsError,
     isLoading: fieldsLoading,
     summaryMissing,
   } = useSimulationFields(farmId, simulation.id, isSimulationReady(simulation))
-  // The view the fields come from; a trading opland's status measures against
-  // its kvote moved by the latest run's kvotehandel.
-  const view = useSimulationView(
-    farmId,
-    isSimulationReady(simulation) ? simulation.id : undefined,
-  )
-  const quotaTrades = latestQuotaTrades(
-    simulation,
-    view.data?.data?.savedResult,
-  )
+  const quotaTrades = latestQuotaTrades(simulation, view?.savedResult)
   const quota = simulationFields
     ? resolveFarmQuota(
         simulationFields,

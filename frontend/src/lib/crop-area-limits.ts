@@ -1,5 +1,5 @@
 import type { CropAreaLimit, CropAreaRange, FieldRecord } from '@/api/types'
-import { NUM_ROTATION_YEARS, ROTATION_CALENDAR_YEARS } from '@/lib/field-domain'
+import { ROTATION_START_CALENDAR_YEAR } from '@/lib/field-domain'
 import { PERIOD_AVERAGE_OFFERED } from '@/lib/optimization-run'
 
 export type AreaUnit = 'ha' | '%'
@@ -136,17 +136,15 @@ export const currentCropAreaHa = (
   fields: FieldRecord[],
   cropCode: number,
 ): number => {
+  // The current assignments are already expanded over their calculated years.
+  // The bounds for the next run may cover a different period.
   let totalHa = 0
-  for (const field of fields) {
-    const rotation = field.cropRotation
-    if (rotation.length === 0) continue
-    for (let year = 0; year < NUM_ROTATION_YEARS; year += 1) {
-      if (rotation[year % rotation.length].cropCode === cropCode) {
-        totalHa += field.areaHa
-      }
-    }
+  for (const { cropRotation, areaHa } of fields) {
+    if (cropRotation.length === 0) continue
+    const count = cropRotation.filter((year) => year.cropCode === cropCode).length
+    totalHa += (areaHa * count) / cropRotation.length
   }
-  return totalHa / NUM_ROTATION_YEARS
+  return totalHa
 }
 
 export const currentCropAreaLabel = (areaHa: number) =>
@@ -231,9 +229,10 @@ const yearlyBounds = (range: CropAreaRange): RunBounds => {
   const weakestYearHa = Math.min(...range.maxHaByYear)
   const strongestFloorHa = Math.max(...range.minHaByYear)
   const yearsAt = (areaByYear: number[], area: number) =>
-    ROTATION_CALENDAR_YEARS.filter(
-      (_, year) =>
-        Math.abs((areaByYear[year] ?? 0) - area) <= RANGE_TOLERANCE_HA,
+    areaByYear.flatMap((value, index) =>
+      Math.abs(value - area) <= RANGE_TOLERANCE_HA
+        ? [ROTATION_START_CALENDAR_YEAR + index]
+        : [],
     )
   return {
     highestMinHa: Math.min(weakestYearHa, range.yearlyMaxAverageHa),

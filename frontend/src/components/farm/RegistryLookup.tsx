@@ -18,8 +18,6 @@ import {
   formatFieldCount,
   formatHectares,
   formatWholeNumber,
-  NUM_ROTATION_YEARS,
-  ROTATION_START_CALENDAR_YEAR,
 } from '@/lib/field-domain'
 import {
   describeLookup,
@@ -53,8 +51,6 @@ const ACTIVE_STEP: Record<LookupPhase, number> = {
   creating: 2,
 }
 
-const CALCULATION_PERIOD = `${ROTATION_START_CALENDAR_YEAR} til ${ROTATION_START_CALENDAR_YEAR + NUM_ROTATION_YEARS - 1}`
-
 type LookupProgressProps = {
   phase: LookupPhase
   fieldCount: number | null
@@ -73,9 +69,7 @@ export const LookupProgress = ({
       : `Marker hentet fra markregistret: ${formatFieldCount(fieldCount)}`,
     'Slår retention og udledningsgrænse op i statens kortlag',
     ...(phase === 'creating'
-      ? [
-          `Regner udledning og dækningsbidrag for ${CALCULATION_PERIOD} første gang`,
-        ]
+      ? ['Regner udledning og dækningsbidrag første gang']
       : []),
   ]
 

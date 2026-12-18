@@ -29,15 +29,13 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { useViewportShorterThan } from '@/hooks/use-viewport-height'
 import {
-  firstCalendarYear,
   formatCompactDkk,
   formatFieldCount,
   formatNumber,
   formatQuotaAmount,
   formatQuotaPercent,
   formatWholeNumber,
-  NUM_HISTORY_YEARS,
-  NUM_ROTATION_YEARS,
+  planningPeriod,
   QUOTA_STATUS_LABELS,
   QUOTA_STATUS_STYLES,
   quotaLineHeightPct,
@@ -126,40 +124,14 @@ const isCropLevel = (view: PanelView): view is CropShareLevel =>
   view === 'group' || view === 'crop'
 
 type YearColumn = {
-  index: number
   calendarYear: number
   entry: YearlySummaryEntry | null
-}
-
-const buildColumns = (
-  entries: YearlySummaryEntry[] | undefined,
-  history: boolean,
-): YearColumn[] => {
-  const startCalendarYear = firstCalendarYear(history)
-  const yearCount = history ? NUM_HISTORY_YEARS : NUM_ROTATION_YEARS
-  const entriesByIndex = new Map<number, YearlySummaryEntry>()
-  for (const entry of entries ?? []) {
-    const index = history ? entry.year - startCalendarYear : entry.year - 1
-    if (index >= 0 && index < yearCount) entriesByIndex.set(index, entry)
-  }
-  if (!history && entriesByIndex.size > 0) {
-    return [...entriesByIndex.entries()]
-      .sort(([left], [right]) => left - right)
-      .map(([index, entry]) => ({
-        index,
-        calendarYear: startCalendarYear + index,
-        entry,
-      }))
-  }
-  return Array.from({ length: yearCount }, (_, index) => ({
-    index,
-    calendarYear: startCalendarYear + index,
-    entry: entriesByIndex.get(index) ?? null,
-  }))
+  rows: CatchmentYear[]
 }
 
 type CatchmentYear = {
   catchment: CatchmentQuota
+  fieldCount: number
   nLoadKg: number
   // The kvote, the legal limit: the bars are drawn to it and the percentage
   // is of it.
@@ -1009,7 +981,7 @@ const YearPanel = ({
             ? 'loading'
             : showRotations
               ? 'rotation'
-              : (column?.index ?? 'all')
+              : (column?.calendarYear ?? 'all')
         }
         role={fixedPanel ? undefined : 'status'}
         aria-live={fixedPanel ? undefined : 'polite'}
@@ -1123,6 +1095,7 @@ const YearPanel = ({
 }
 
 type YearWalkthroughProps = {
+  calendarYears: number[]
   entries: YearlySummaryEntry[] | undefined
   loading: boolean
   fields: FieldRecord[]
@@ -1150,11 +1123,12 @@ const NO_QUOTA_TRADES: SimulationQuotaTrade[] = []
 const NO_QUOTA_CAPS: CatchmentYearlyNLoadCaps[] = []
 
 export const YearWalkthrough = ({
+  calendarYears,
   entries,
   loading,
   fields,
   selectedYearIndex,
-  onSelectedYearIndexChange,
+  onSelectedYearIndexChange: selectYear,
   catchmentLabel,
   catchmentColor,
   history = false,
@@ -1177,10 +1151,6 @@ export const YearWalkthrough = ({
     history && chosenPanelView === 'rotation' ? 'nLoad' : chosenPanelView
   const cropLevel: CropShareLevel = isCropLevel(panelView) ? panelView : 'group'
 
-  const columns = useMemo(
-    () => buildColumns(loading ? undefined : entries, history),
-    [entries, loading, history],
-  )
   const quota = useMemo(
     () => resolveFarmQuota(fields, !history),
     [fields, history],
@@ -1194,8 +1164,8 @@ export const YearWalkthrough = ({
         ),
       )
   const db2Label = scopedTrades.length > 0 ? 'DB2 inkl. kvotehandel' : 'DB2'
-  const yearDb2 = (entry: YearlySummaryEntry, calendarYear: number) =>
-    db2IncludingQuotaTrades(entry.totalDb2, scopedTrades, calendarYear)
+  const yearDb2 = (entry: YearlySummaryEntry) =>
+    db2IncludingQuotaTrades(entry.totalDb2, scopedTrades, entry.year)
   const quotaCatchmentCount = catchments.filter(
     (catchment) => catchment.totals.nLoadQuotaKgN > 0,
   ).length
@@ -1203,14 +1173,6 @@ export const YearWalkthrough = ({
     scopedTrades.find((trade) => trade.catchmentId === catchmentId)
   const limitForYear = limitAfterTradesFor(scopedTrades)
   const averageLimitFor = averageLimitAfterTradesFor(scopedTrades)
-  // calendarYear null: the average per year over the period.
-  const tradeKgFor = (
-    catchmentId: number | null,
-    calendarYear: number | null,
-  ) => {
-    const trade = tradeFor(catchmentId)
-    return trade ? quotaTradeKgIn(trade, calendarYear) : 0
-  }
   // Only the oplande shown here, so a scoped view names only its own trade. A
   // trade chosen year by year can buy in one year and sell in another.
   const tradeKinds = (['bought', 'sold'] as const).filter((kind) =>
@@ -1225,132 +1187,76 @@ export const YearWalkthrough = ({
       )
     }),
   )
-  const catchmentYears = (entry: YearlySummaryEntry | null): CatchmentYear[] =>
+  const catchmentYears = (calendarYear: number | null): CatchmentYear[] =>
     catchments.map((catchment) => {
-      // A simulation's entries count rotation years from 1.
-      const calendarYear =
-        entry === null
-          ? null
-          : history
-            ? entry.year
-            : firstCalendarYear(false) + entry.year - 1
-      const tradeKg = tradeKgFor(catchment.catchmentId, calendarYear)
-      const trade = tradeFor(catchment.catchmentId) ?? null
-      const tradedLimitFor = (quotaKgN: number): TradedLimit | null =>
+      const { catchmentId, totals } = catchment
+      const average = calendarYear === null
+      const year = average ? undefined : catchmentTotalsByYear?.get(catchmentId)?.[calendarYear]
+      const nLoadKg = average ? totals.nLoad : (year?.nLoadKg ?? 0)
+      const quotaKgN = average ? totals.nLoadQuotaKgN : (year?.quotaKgN ?? 0)
+      const fieldCount = average ? totals.calculatedCount : (year?.fieldCount ?? 0)
+      const trade = tradeFor(catchmentId) ?? null
+      const tradeKg = trade ? quotaTradeKgIn(trade, calendarYear) : 0
+      const tradedLimit =
         trade === null || quotaKgN <= 0
           ? null
           : { capKgN: Math.round(quotaKgN), tradeKg }
-      const capFor = (quotaKgN: number) =>
-        history
+      const capKgN =
+        history || quotaKgN <= 0
           ? quotaKgN
-          : yearLimitKgN(
-              quotaCaps,
-              catchment.catchmentId,
-              calendarYear,
-              quotaKgN,
-            )
-      const statusLimitFor = (quotaKgN: number) =>
+          : yearLimitKgN(quotaCaps, catchmentId, calendarYear ?? calendarYears, quotaKgN)
+      const statusLimitKgN =
         quotaKgN <= 0
           ? quotaKgN
-          : calendarYear === null
-            ? averageLimitFor(catchment.catchmentId, quotaKgN)
-            : limitForYear(catchment.catchmentId, calendarYear, quotaKgN)
-      if (entry === null) {
-        const quotaKgN = catchment.totals.nLoadQuotaKgN
-        const tradedLimit = tradedLimitFor(quotaKgN)
-        const nLoadKg = catchment.totals.nLoad
-        const statusLimitKgN = statusLimitFor(quotaKgN)
-        return {
-          catchment,
-          nLoadKg,
-          quotaKgN,
-          capKgN: capFor(quotaKgN),
-          statusLimitKgN,
-          level: catchmentYearLevel(
-            nLoadKg,
-            quotaKgN,
-            statusLimitKgN,
-            catchment.totals.calculatedCount,
-            catchment.totals.fieldCount,
-            tradedLimit !== null,
-          ),
-          tradeKg,
-          tradedLimit,
-          trade,
-          average: true,
-        }
-      }
-      const yearTotals = catchmentTotalsByYear?.get(catchment.catchmentId)?.[
-        entry.year
-      ]
-      const nLoadKg = yearTotals?.nLoadKg ?? 0
-      const quotaKgN = yearTotals?.quotaKgN ?? 0
-      const statusLimitKgN = statusLimitFor(quotaKgN)
-      // No kvote, no limit: neither a cap nor a trade makes one.
-      const tradedLimit = quotaKgN > 0 ? tradedLimitFor(quotaKgN) : null
+          : average
+            ? averageLimitFor(catchmentId, quotaKgN)
+            : limitForYear(catchmentId, calendarYear, quotaKgN)
       return {
         catchment,
+        fieldCount,
         nLoadKg,
         quotaKgN,
-        capKgN: quotaKgN > 0 ? capFor(quotaKgN) : 0,
+        capKgN,
         statusLimitKgN,
         level: catchmentYearLevel(
           nLoadKg,
           quotaKgN,
           statusLimitKgN,
-          yearTotals?.fieldCount ?? 0,
-          catchment.totals.fieldCount,
+          fieldCount,
+          totals.fieldCount,
           tradedLimit !== null,
         ),
         tradeKg,
         tradedLimit,
         trade,
-        average: false,
+        average,
       }
     })
 
-  const countFieldsWithYearValues = (year: number): number => {
-    let count = 0
-    catchmentTotalsByYear?.forEach((byYear) => {
-      count += byYear[year]?.fieldCount ?? 0
-    })
-    return count
-  }
-
-  const selectedPosition = columns.findIndex(
-    (column) => column.index === selectedYearIndex,
-  )
+  const columns = calendarYears.map((calendarYear) => {
+    const entry = loading ? null : (entries?.find(({ year }) => year === calendarYear) ?? null)
+    return { calendarYear, entry, rows: entry ? catchmentYears(calendarYear) : [] }
+  })
+  const selectedPosition = selectedYearIndex ?? -1
   const lastPosition = columns.length - 1
-  const selectedColumn =
-    selectedPosition >= 0 ? columns[selectedPosition] : null
+  const selectedColumn = columns[selectedPosition] ?? null
   const allYearsSelected = selectedColumn === null
   const cropShares = useMemo(
-    () =>
-      summarizeCropDistribution(
-        fields,
-        yearValues,
-        selectedColumn?.index ?? null,
-        cropLevel,
-      ),
-    [fields, yearValues, selectedColumn, cropLevel],
+    () => summarizeCropDistribution(fields, yearValues, selectedYearIndex, cropLevel),
+    [fields, yearValues, selectedYearIndex, cropLevel],
   )
   const winterCoverShares = useMemo(
-    () =>
-      summarizeWinterCover(fields, yearValues, selectedColumn?.index ?? null),
-    [fields, yearValues, selectedColumn],
+    () => summarizeWinterCover(fields, yearValues, selectedYearIndex),
+    [fields, yearValues, selectedYearIndex],
   )
   const rotationShares = useMemo(
     () => summarizeRotationDistribution(fields, rotationOptions),
     [fields, rotationOptions],
   )
 
-  const selectYear = (index: number | null) => {
-    onSelectedYearIndexChange(index)
-  }
-
   const moveTo = (position: number) => {
     const clamped = Math.max(0, Math.min(lastPosition, position))
-    selectYear(columns[clamped].index)
+    selectYear(clamped)
     cellRefs.current[clamped]?.focus()
   }
 
@@ -1385,39 +1291,25 @@ export const YearWalkthrough = ({
   }
 
   // Named in the legend when any year shown has a cap other than its kvote.
-  const showCapLines = columns.some(
-    (column) =>
-      column.entry !== null && catchmentYears(column.entry).some(capDiffers),
-  )
+  const showCapLines = columns.some(({ rows }) => rows.some(capDiffers))
   const yearCount = columns.filter((column) => column.entry !== null).length
   // Years in which a shown opland is over its kvote, measured like the
   // panel's status: after the trade in that year.
-  const overYearCount = columns.filter(
-    (column) =>
-      column.entry !== null &&
-      catchmentYears(column.entry).some((row) => row.level === 'over'),
+  const overYearCount = columns.filter(({ rows }) =>
+    rows.some((row) => row.level === 'over'),
   ).length
-  const coveredYearCount = columns.filter(
-    (column) =>
-      column.entry !== null &&
-      catchmentYears(column.entry).some(coveredByTrade),
+  const coveredYearCount = columns.filter(({ rows }) =>
+    rows.some(coveredByTrade),
   ).length
   const barAreaHeight = compact ? 'h-30' : 'h-40'
   const wideBars = columns.length <= WIDE_BAR_YEAR_COUNT
   const barWidth = barWidthClass(catchments.length, wideBars)
   const quotaLinePct = quotaLineHeightPct(
-    columns.flatMap((column) =>
-      column.entry
-        ? catchmentYears(column.entry)
-            .filter((row) => row.quotaKgN > 0)
-            .map(drawnRatio)
-        : [],
+    columns.flatMap(({ rows }) =>
+      rows.filter((row) => row.quotaKgN > 0).map(drawnRatio),
     ),
   )
-  const periodLabel =
-    columns.length > 0
-      ? `${columns[0].calendarYear}-${columns[columns.length - 1].calendarYear}`
-      : ''
+  const periodLabel = planningPeriod(calendarYears)
   const chartHint = scopeLabel ? null : 'Hvert opland mod sin egen kvote'
   const yearTitle = (column: YearColumn) => {
     const entry = column.entry
@@ -1427,32 +1319,21 @@ export const YearWalkthrough = ({
         ? `${column.calendarYear}: ingen historik`
         : `${column.calendarYear}: ingen årstal endnu`
     }
-    const overCount = catchmentYears(entry).filter(
-      (row) => row.level === 'over',
-    ).length
-    const coveredCount = catchmentYears(entry).filter(coveredByTrade).length
+    const overCount = column.rows.filter((row) => row.level === 'over').length
+    const coveredCount = column.rows.filter(coveredByTrade).length
     const emission = `udledning ${formatWholeNumber(entry.totalNLoadKg)} kg N${describeYearQuota(quotaCatchmentCount, overCount, coveredCount)}${quotaCatchmentCount > 0 && scopedTrades.length > 0 && coveredCount === 0 ? ' efter kvotehandel' : ''}`
     return history
       ? `${column.calendarYear}: ${emission}`
-      : `${column.calendarYear}: ${db2Label} ${formatCompactDkk(yearDb2(entry, column.calendarYear))}, ${emission}`
+      : `${column.calendarYear}: ${db2Label} ${formatCompactDkk(yearDb2(entry))}, ${emission}`
   }
-  const yearTabIndex = (position: number) =>
-    columns[position].index === selectedYearIndex ||
-    (selectedPosition < 0 && position === 0)
-      ? 0
-      : -1
+  const yearTabIndex = (position: number) => position === (selectedYearIndex ?? 0) ? 0 : -1
   const panelProps: Omit<
     YearPanelProps,
     'view' | 'viewOptions' | 'onViewChange' | 'style'
   > = {
     loading,
     column: selectedColumn,
-    rows:
-      selectedColumn === null
-        ? catchmentYears(null)
-        : selectedColumn.entry
-          ? catchmentYears(selectedColumn.entry)
-          : [],
+    rows: selectedColumn?.rows ?? catchmentYears(null),
     quota,
     scopeLabel,
     catchmentLabel,
@@ -1462,7 +1343,7 @@ export const YearWalkthrough = ({
     coveredYearCount,
     fieldCount: fields.length,
     yearFieldCount: selectedColumn?.entry
-      ? countFieldsWithYearValues(selectedColumn.entry.year)
+      ? selectedColumn.rows.reduce((count, row) => count + row.fieldCount, 0)
       : null,
     cropShares,
     winterCoverShares,
@@ -1512,14 +1393,14 @@ export const YearWalkthrough = ({
             className="flex flex-wrap items-center gap-0.5"
           >
             {columns.map((column, position) => {
-              const isSelected = selectedYearIndex === column.index
+              const isSelected = selectedYearIndex === position
               const title = yearTitle(column)
               const level =
                 !loading && column.entry
-                  ? worstYearLevel(catchmentYears(column.entry))
+                  ? worstYearLevel(column.rows)
                   : null
               return (
-                <AppTooltip key={column.index} content={title}>
+                <AppTooltip key={column.calendarYear} content={title}>
                   <button
                     ref={(element) => {
                       cellRefs.current[position] = element
@@ -1529,7 +1410,7 @@ export const YearWalkthrough = ({
                     aria-checked={isSelected}
                     aria-label={title}
                     tabIndex={yearTabIndex(position)}
-                    onClick={() => selectYear(isSelected ? null : column.index)}
+                    onClick={() => selectYear(isSelected ? null : position)}
                     className={cn(
                       'relative cursor-pointer rounded-md border px-1.5 py-0.5 text-xs font-semibold tabular-nums transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
                       isSelected
@@ -1730,9 +1611,8 @@ export const YearWalkthrough = ({
               }}
             >
               {columns.map((column, position) => {
-                const isSelected = selectedYearIndex === column.index
-                const entry = column.entry
-                const rows = entry ? catchmentYears(entry) : []
+                const isSelected = selectedYearIndex === position
+                const { entry, rows } = column
                 const overCount = rows.filter(
                   (row) => row.level === 'over',
                 ).length
@@ -1740,7 +1620,7 @@ export const YearWalkthrough = ({
                 const tabIndex = yearTabIndex(position)
                 const dimmed = selectedPosition >= 0 && !isSelected
                 return (
-                  <AppTooltip key={column.index} content={title}>
+                  <AppTooltip key={column.calendarYear} content={title}>
                     <button
                       ref={(element) => {
                         cellRefs.current[position] = element
@@ -1750,9 +1630,7 @@ export const YearWalkthrough = ({
                       aria-checked={isSelected}
                       aria-label={title}
                       tabIndex={tabIndex}
-                      onClick={() =>
-                        selectYear(isSelected ? null : column.index)
-                      }
+                      onClick={() => selectYear(isSelected ? null : position)}
                       className={cn(
                         'flex min-w-0 cursor-pointer flex-col items-center gap-1.5 rounded-md border px-1 pt-1.5 pb-[7px] transition-[background-color,border-color,opacity] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
                         isSelected
@@ -1836,7 +1714,7 @@ export const YearWalkthrough = ({
                             ) : null}
                           </>
                         ) : (
-                          formatCompactDkk(yearDb2(entry, column.calendarYear))
+                          formatCompactDkk(yearDb2(entry))
                         )}
                       </span>
                     </button>

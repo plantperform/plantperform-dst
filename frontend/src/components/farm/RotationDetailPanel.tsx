@@ -12,6 +12,7 @@ import { LoadError } from '@/components/ui/load-error'
 
 type RotationDetailPanelProps = {
   farmId: string
+  startCalendarYear: number
   simulationId: string
   fieldId: string
   // The field's CURRENT assigned candidate (from the already-fresh field list).
@@ -20,7 +21,7 @@ type RotationDetailPanelProps = {
   // the field receives a new assignment. A change in this value triggers the
   // reload without revalidating all previously opened panels' keys at once
   // (which was the source of the fixed burst of 422 responses).
-  rotationId: string | null
+  assignmentKey: string
   areaHa: number
   retention: number | null
   selectedYearIndex?: number
@@ -29,9 +30,10 @@ type RotationDetailPanelProps = {
 
 export const RotationDetailPanel = ({
   farmId,
+  startCalendarYear,
   simulationId,
   fieldId,
-  rotationId,
+  assignmentKey,
   areaHa,
   retention,
   selectedYearIndex,
@@ -45,13 +47,13 @@ export const RotationDetailPanel = ({
     mutate: retry,
   } = useSimulationFieldCandidateDetail(farmId, simulationId, fieldId)
 
-  const previousRotationId = useRef(rotationId)
+  const previousAssignment = useRef(assignmentKey)
   useEffect(() => {
-    if (previousRotationId.current !== rotationId) {
-      previousRotationId.current = rotationId
+    if (previousAssignment.current !== assignmentKey) {
+      previousAssignment.current = assignmentKey
       void mutate(simulationFieldCandidateDetailKey(farmId, simulationId, fieldId))
     }
-  }, [rotationId, farmId, simulationId, fieldId])
+  }, [assignmentKey, farmId, simulationId, fieldId])
 
   if (isLoading) {
     return <LoadingSkeleton message="Henter beregningsdetaljer..." />
@@ -84,6 +86,8 @@ export const RotationDetailPanel = ({
     <div className="p-4">
       <RotationYearsDetail
         years={years}
+        startCalendarYear={startCalendarYear}
+        followingCropName={detail.followingCrop?.cropName}
         areaHa={areaHa}
         retention={retention}
         selectedYearIndex={highlightIndex}

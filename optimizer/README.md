@@ -6,6 +6,9 @@ solver threads. Local development runs the same `optimizer` solver
 package through backend background tasks. Production backend dependencies do
 not include this package or OR-Tools.
 
+New simulations default to four planning years to reduce optimization time.
+Enable **Lang simulering (8 år)** in simulation settings to plan eight years.
+
 ## Lifecycle
 
 The backend commits the queued run, sends its message, records `published_at`

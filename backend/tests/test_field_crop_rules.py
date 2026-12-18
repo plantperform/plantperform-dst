@@ -69,6 +69,28 @@ class FieldCropRuleTests(unittest.TestCase):
             for f in solved.fields:
                 self.assertEqual(any(y.afgrode_kode == 2 for y in f.crop_rotation), f.id == "free")
 
+    def test_four_year_area_bounds_respect_restrictions_beyond_year_four(self):
+        # A late crop can be shifted into the plan only on an unrestricted field.
+        self.simulation.optimization_settings.long_simulation = False
+        with (
+            patch.object(afgroede_normer, "lookup_crop_params", return_value={}),
+            patch.object(
+                saedskifte_library,
+                "get_raw_rotation",
+                side_effect=lambda group, variant: [(1, None, None)] * 4
+                + [(int(variant), None, None)] * 2
+                + [(None, None, None)] * 2,
+            ),
+        ):
+            bounds = options.contributions(self.simulation, self.fields, {})
+
+        for field_id in ("small", "narrow"):
+            self.assertEqual([row["afgrode_kode"] for row in bounds[field_id]], [1])
+        late = next(row for row in bounds["free"] if row["afgrode_kode"] == 2)
+        self.assertEqual(late["max_average_ha"], 0)
+        self.assertEqual(late["max_ha_by_year"], (2, 2, 2, 2))
+        self.assertEqual(late["yearly_max_average_ha"], 1)
+
     def test_shifted_manual_edit_cannot_reintroduce_a_forbidden_crop(self):
         # Replacing position zero removes the only forbidden crop, but only for start year 1.
         ref = RotationCandidateRef(saedskiftevariant="1", variant="2", n_norm_pct="100")

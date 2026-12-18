@@ -13,8 +13,8 @@ import type {
 import { YearWalkthrough } from '@/components/farm/YearWalkthrough'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import {
+  HISTORY_CALENDAR_YEARS,
   ROTATION_CALENDAR_YEARS,
-  REAL_HISTORY_START_CALENDAR_YEAR,
   type CatchmentTotalsByYear,
 } from '@/lib/field-domain'
 
@@ -60,14 +60,19 @@ const trade = (
 }
 
 const yearTotals: CatchmentTotalsByYear = new Map([
-  [1, { 1: { nLoadKg: 120, quotaKgN: 100, fieldCount: 1 } }],
-  [2, { 1: { nLoadKg: 40, quotaKgN: 100, fieldCount: 1 } }],
+  [1, { 2027: { nLoadKg: 120, quotaKgN: 100, fieldCount: 1 } }],
+  [2, { 2027: { nLoadKg: 40, quotaKgN: 100, fieldCount: 1 } }],
 ])
 
-const figures = (loads: number[], quotaKgN = 100, history = false) => {
+const figures = (
+  loads: number[],
+  quotaKgN = 100,
+  history = false,
+  calendarYears = history ? HISTORY_CALENDAR_YEARS : ROTATION_CALENDAR_YEARS,
+) => {
   const average = loads.reduce((sum, load) => sum + load, 0) / loads.length
   const entries = loads.map((nLoad, index) => ({
-    year: history ? REAL_HISTORY_START_CALENDAR_YEAR + index : index + 1,
+    year: calendarYears[index],
     totalNLoadKg: nLoad,
     totalDb2: 1_000,
     totalFeedUnits: 0,
@@ -75,13 +80,14 @@ const figures = (loads: number[], quotaKgN = 100, history = false) => {
   }))
   return {
     fields: [{ ...field('a', 1, average), nLoadQuotaKgN: quotaKgN }],
+    calendarYears,
     entries,
     totalsByYear: new Map([
       [
         1,
         Object.fromEntries(
-          entries.map((entry) => [
-            entry.year,
+          entries.map((entry, index) => [
+            calendarYears[index],
             {
               nLoadKg: entry.totalNLoadKg,
               quotaKgN,
@@ -140,6 +146,7 @@ describe('kvotehandel in the Årsgennemgang', () => {
       fields,
       totalsByYear = yearTotals,
       entries,
+      calendarYears,
       history = false,
     }: {
       year?: number | null
@@ -148,6 +155,7 @@ describe('kvotehandel in the Årsgennemgang', () => {
       fields?: FieldRecord[]
       totalsByYear?: CatchmentTotalsByYear
       entries?: YearlySummaryEntry[]
+      calendarYears?: number[]
       history?: boolean
     } = {},
   ) =>
@@ -157,9 +165,10 @@ describe('kvotehandel in the Årsgennemgang', () => {
           TooltipProvider,
           null,
           createElement(YearWalkthrough, {
+            calendarYears: calendarYears ?? (history ? HISTORY_CALENDAR_YEARS : ROTATION_CALENDAR_YEARS),
             entries: entries ?? [
               {
-                year: 1,
+                year: 2027,
                 totalNLoadKg: scoped ? 120 : 160,
                 totalDb2: scoped ? 1_000 : 2_000,
                 totalFeedUnits: 0,
@@ -599,6 +608,29 @@ describe('kvotehandel in the Årsgennemgang', () => {
     expect(container.textContent).toContain(
       'Opland 1over kvoten, dækket af købt kvote',
     )
+  })
+
+  it('limits the calendar and quota counts to a four-year result', async () => {
+    const data = figures([120, 120, 120, 120], 100, false, [2027, 2028, 2029, 2030])
+    const short = {
+      ...trade(1, 30, 10),
+      tradeKgByYear: { 2027: 30, 2028: 10, 2029: 10, 2030: 10 },
+    }
+    await render([short], undefined, { ...data, scoped: true })
+    expect(container.querySelectorAll('[role="radio"]')).toHaveLength(4)
+    expect(panel()).toContain('År over efter handel3 af 4')
+    expect(panel()).toContain('Må udlede115 kg N')
+  })
+
+  it('uses the saved calendar for both bar labels and yearly payments', async () => {
+    const later = { ...trade(1, 0), tradeKgByYear: { 2035: -100, 2036: 0 } }
+    await render([later], undefined, {
+      ...figures([120, 120], 100, false, [2035, 2036]),
+      scoped: true,
+    })
+    expect(container.querySelector('[role="radio"]')?.getAttribute('aria-label'))
+      .toContain('2035: DB2 inkl. kvotehandel 4 t.kr')
+    expect(panel()).toContain('År over efter handel2 af 2')
   })
 
   it('counts years using each year’s own trade', async () => {

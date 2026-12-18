@@ -55,9 +55,11 @@ class SimulationSettingsTests(DatabaseTests):
                     )
                 )
 
-    def chosen(self, variant="1", organic_n=0):
+    def chosen(self, variant="1", organic_n=0, planning_years=4):
         value = candidate(100 + organic_n + (100 if variant == "2" else 0), variant)
         value.active_len = 8
+        value.continuation_codes = (1,) * (8 - planning_years)
+        value.years = value.years[:planning_years]
         for year in value.years:
             year.db_detail = {
                 "calculation_inputs": {
@@ -72,13 +74,18 @@ class SimulationSettingsTests(DatabaseTests):
         return value
 
     def generate(self, value, registry, request, **kwargs):
-        values = [self.chosen(variant, request.godning.org_mineral_n) for variant in ("1", "2")]
+        values = [
+            self.chosen(
+                variant, request.godning.org_mineral_n, request.optimization_settings.planning_years
+            )
+            for variant in ("1", "2")
+        ]
         return simulation_store.split_field(
             value.model_dump(mode="json")
         ), SimulationFieldCandidates(field_id=value.id, jbnr=4, candidates=values)
 
     def evaluate(self, ref, overrides, start_year=1, **kwargs):
-        value = self.chosen(ref.variant, kwargs.get("org_mineral_n", 0))
+        value = self.chosen(ref.variant, kwargs.get("org_mineral_n", 0), kwargs["planning_years"])
         value.start_year = start_year
         value.overrides = overrides
         return value
@@ -156,6 +163,58 @@ class SimulationSettingsTests(DatabaseTests):
         )
         self.assertEqual((edited.majs_hoestdato, edited.revision), ("12/10", 1))
         self.assertEqual(self.create().majs_hoestdato, "29/9")
+
+    def test_changing_horizon_invalidates_and_reruns_with_the_locked_field(self):
+        from app.data import read_model_store
+        from app.domain.field import UpdateFieldRequest
+
+        created = self.create(optimization_settings=OptimizationSettings(kind="yearly"))
+        first = self.optimize(created, "yearly")
+        self.assertEqual(first.response.calendar_years, (2027, 2028, 2029, 2030))
+        self.assertEqual(set(first.response.total_db2_by_year), set(range(2027, 2031)))
+        chosen = first.response.fields[0]
+        simulation_store.update_simulation_field(
+            "farm",
+            created.id,
+            chosen.id,
+            UpdateFieldRequest(allowed_rotation_ids=[chosen.rotation_id]),
+            EMAIL,
+        )
+        previous_years = first.response.calendar_years
+        for revision, years in [(1, 8), (2, 4)]:
+            changed = settings.update_settings(
+                "farm",
+                created.id,
+                UpdateSimulationRequest(
+                    expected_revision=revision, optimization_settings={"longSimulation": years == 8}
+                ),
+                EMAIL,
+            )
+            self.assertTrue(changed.result.result_outdated)
+            self.assertEqual(changed.optimization_settings.kind, "yearly")
+            with self.sessions() as session:
+                before, _ = read_model_store.build_simulation(session, created.id)
+            saved = before["saved_result"]
+            summary = read_model_store.simulation_part("farm", created.id, EMAIL, "yearly_summary")
+            self.assertEqual(tuple(entry["year"] for entry in summary), previous_years)
+            self.assertEqual(saved["response"]["calendar_years"], list(previous_years))
+            self.assertEqual(len(saved["economics_statement"]["years"]), len(previous_years))
+            self.assertEqual(len(before["crop_area_ranges"][0]["max_ha_by_year"]), years)
+            result = self.optimize(changed, "yearly")
+            self.assertEqual(result.response.calendar_years, tuple(range(2027, 2027 + years)))
+            self.assertEqual(
+                set(result.response.total_n_load_by_year), set(range(2027, 2027 + years))
+            )
+            self.assertEqual(result.response.fields[0].allowed_rotation_ids, [chosen.rotation_id])
+            self.assertEqual([len(f.crop_rotation) for f in result.response.fields], [years, years])
+            self.assertEqual(result.response.objective_db2, first.response.objective_db2)
+            view = read_model_store.get_simulation_view("farm", created.id, EMAIL)["data"]
+            self.assertEqual(
+                tuple(entry["year"] for entry in view["yearly_summary"]),
+                result.response.calendar_years,
+            )
+            self.assertEqual(len(view["saved_result"]["economics_statement"]["years"]), years)
+            previous_years = result.response.calendar_years
 
     def test_settings_can_be_saved_without_summary_before_optimization(self):
         from app.data import read_model_store
@@ -259,6 +318,8 @@ class SimulationSettingsTests(DatabaseTests):
     def test_run_saves_only_winners_and_rerun_keeps_fields_and_edits(self):
         created = self.create()
         first = self.optimize(created)
+        self.assertEqual(first.response.calendar_years, (2027, 2028, 2029, 2030))
+        self.assertTrue(all(len(c.years) == 4 for c in first.selected_candidates.values()))
         self.assertEqual(len(first.selected_candidates), 2)
         with self.sessions() as session:
             self.assertFalse(inspect(session.connection()).has_table("simulation_field_candidates"))

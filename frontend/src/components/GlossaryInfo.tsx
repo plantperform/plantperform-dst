@@ -61,7 +61,7 @@ const glossary = {
   rotation: {
     title: 'Sædskifte',
     description:
-      'Rækkefølgen af afgrøder på en mark over flere år. Planen gentages, når sidste år er nået.',
+      'Rækkefølgen af afgrøder på en mark over flere år. Et sædskifte kan være længere end simuleringsperioden.',
   },
   simulation: {
     title: 'Simulering',

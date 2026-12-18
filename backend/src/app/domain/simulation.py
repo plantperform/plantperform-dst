@@ -213,7 +213,19 @@ class Simulation(CamelModel):
     # Server-resolved inputs: None means resolve latest; a job captures an explicit map.
     rotation_groups: dict[str, RotationGroupSnapshot] | None = None
     fields_initialized: bool = True  # Legacy simulations already have their field snapshot.
-    optimization_settings: OptimizationSettings = Field(default_factory=OptimizationSettings)
+    # Stored simulations and queued snapshots without a horizon predate short runs.
+    # CreateSimulationRequest writes the new default explicitly.
+    optimization_settings: OptimizationSettings = Field(
+        default_factory=lambda: OptimizationSettings(long_simulation=True)
+    )
+
+    @field_validator("optimization_settings", mode="before")
+    @classmethod
+    def read_saved_horizon(cls, value):
+        if isinstance(value, dict) and not {"long_simulation", "longSimulation"} & value.keys():
+            return {**value, "long_simulation": True}
+        return value
+
     economics_module_id: str = "standard"
     economics_snapshot: EconomicsSnapshot = Field(default_factory=EconomicsSnapshot)
     creation_status: CreationStatus = "done"

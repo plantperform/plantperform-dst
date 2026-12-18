@@ -125,11 +125,29 @@ const capEveryYear = (value: number | undefined): Record<number, number> =>
     : Object.fromEntries(ROTATION_CALENDAR_YEARS.map((year) => [year, value]))
 
 // True when every year has the same cap, or none has one.
-export const sameCapEveryYear = (maxNLoadByYear: Record<number, number>) =>
-  ROTATION_CALENDAR_YEARS.every(
-    (year) =>
-      maxNLoadByYear[year] === maxNLoadByYear[ROTATION_CALENDAR_YEARS[0]],
+export const sameCapEveryYear = (
+  maxNLoadByYear: Record<number, number>,
+  calendarYears = ROTATION_CALENDAR_YEARS,
+) =>
+  calendarYears.every(
+    (year) => maxNLoadByYear[year] === maxNLoadByYear[calendarYears[0]],
   )
+
+// A single shared cap follows the setting for the whole rotation. When there
+// are separate yearly caps, editing a short run must preserve later overrides.
+export const withCommonCap = (
+  saved: Record<number, number>,
+  value: number | null,
+  calendarYears: number[],
+) => {
+  if (sameCapEveryYear(saved)) return capEveryYear(value ?? undefined)
+  const updated = { ...saved }
+  for (const year of calendarYears) {
+    if (value === null) delete updated[year]
+    else updated[year] = value
+  }
+  return updated
+}
 
 // The yearly cap of a catchment is its maks. udledning under Regler
 // (averageCaps), or its kvote when Regler has none, in every year. Only a cap

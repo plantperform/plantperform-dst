@@ -15,7 +15,11 @@ from app.domain.field import FieldRecord
 from app.domain.rotation_candidate import RotationCandidateEvaluation
 from app.domain.saedskifte import RotationGroupSnapshot
 
+# Full rotation context and the horizon of runs saved before the option existed.
+START_CALENDAR_YEAR = 2027
 NUM_YEARS = 8
+FULL_CALENDAR_YEARS = tuple(range(START_CALENDAR_YEAR, START_CALENDAR_YEAR + NUM_YEARS))
+DEFAULT_PLANNING_YEARS = 4
 MAX_JOB_ATTEMPTS = 3
 RETRY_DELAY_SECONDS = 60
 EXECUTION_TIMEOUT_SECONDS = 2 * 60 * 60
@@ -185,6 +189,7 @@ class SmallFieldRule(FieldCropRule, frozen=True):
 
 class OptimizationSettings(CamelModel):
     kind: OptimizationKind = "optimize"
+    long_simulation: bool = False
     excluded_afgrodekoder: list[int] = Field(default_factory=list)
     field_crop_rules: dict[str, FieldCropRule] = Field(
         default_factory=dict,
@@ -196,6 +201,14 @@ class OptimizationSettings(CamelModel):
     db2_swing_pct: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     # Used by Års-optimering only.
     quota_trades: list[QuotaTradeSetting] = Field(default_factory=list)
+
+    @property
+    def planning_years(self) -> int:
+        return NUM_YEARS if self.long_simulation else DEFAULT_PLANNING_YEARS
+
+    @property
+    def calendar_years(self) -> tuple[int, ...]:
+        return FULL_CALENDAR_YEARS[: self.planning_years]
 
     @model_validator(mode="after")
     def validate_yearly_caps(self):
@@ -252,6 +265,8 @@ class SimulationQuotaTrade(CamelModel):
 
 class OptimizeSimulationResponse(CamelModel):
     status: Literal["OPTIMAL", "FEASIBLE"]
+    # Results saved before the calendar was recorded always covered the full period.
+    calendar_years: tuple[int, ...] = FULL_CALENDAR_YEARS
     stopped_early: bool = False
     # Simulation runs saved before this field used a relative gap limit of 0.003.
     gap_limit_pct: float = Field(default=0.3, ge=0, allow_inf_nan=False)

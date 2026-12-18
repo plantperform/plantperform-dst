@@ -11,6 +11,7 @@ export type ComparedColumn = {
   title: string
   subtitle: string
   history: boolean
+  calendarYears: number[]
   fields: FieldRecord[]
   totals: FieldTotals
   requirement: string | null

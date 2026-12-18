@@ -4,7 +4,6 @@ from fastapi import APIRouter, Depends, HTTPException
 from starlette.status import HTTP_204_NO_CONTENT
 
 from app.api.v0.memberships import require_farm_write_access
-from app.api.v0.simulations import YearlySummaryEntryResponse
 from app.auth import AuthenticatedUser, current_user
 from app.data.field_alias_store import update_alias
 from app.data.repository import (
@@ -14,6 +13,7 @@ from app.data.repository import (
 )
 from app.domain.field import CreateFieldRequest, FieldRecord
 from app.domain.field_alias import FieldAlias, UpdateFieldAliasRequest
+from app.domain.read_model import YearlyTotal
 from app.domain.rotation_candidate import RotationCandidateYearResult
 from app.domain.soil import MissingSoilDataError
 from app.services import preparation_jobs
@@ -78,12 +78,12 @@ def post_farm_fields(
 
 @router.get(
     "/historical-yearly-summary",
-    response_model=list[YearlySummaryEntryResponse],
+    response_model=list[YearlyTotal],
 )
 def get_farm_historical_yearly_summary_route(
     farm_id: str,
     user: CurrentUser,
-) -> list[YearlySummaryEntryResponse]:
+) -> list[YearlyTotal]:
     try:
         summary = get_farm_historical_yearly_summary(farm_id, user.email)
     except MissingSoilDataError as error:
@@ -95,7 +95,7 @@ def get_farm_historical_yearly_summary_route(
     if summary is None:
         raise HTTPException(status_code=404, detail="Bedrift ikke fundet")
 
-    return [YearlySummaryEntryResponse(**entry) for entry in summary]
+    return [YearlyTotal.model_validate(entry) for entry in summary]
 
 
 @router.get(

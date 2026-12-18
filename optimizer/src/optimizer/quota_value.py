@@ -42,7 +42,6 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-from app.domain.optimization import NUM_YEARS
 from app.domain.quota_value import QuotaTradeRange
 from app.domain.rotation_candidate import RotationCandidateEvaluation
 from optimizer.deadline import remaining_time
@@ -187,7 +186,7 @@ def kvote_input(input: YearlyOptimizationInput, kystvand_id: int) -> YearlyOptim
         input,
         constraints=replace(
             input.constraints,
-            max_n_load_by_kystvandopland_and_year={kystvand_id: (kvote,) * NUM_YEARS},
+            max_n_load_by_kystvandopland_and_year={kystvand_id: (kvote,) * input.planning_years},
             quota_trades=(),
         ),
     )
@@ -195,13 +194,13 @@ def kvote_input(input: YearlyOptimizationInput, kystvand_id: int) -> YearlyOptim
 
 def _caps(input: YearlyOptimizationInput, kystvand_id: int) -> tuple[float | None, ...]:
     caps = input.constraints.max_n_load_by_kystvandopland_and_year.get(kystvand_id)
-    return tuple(caps) if caps is not None else (None,) * NUM_YEARS
+    return tuple(caps) if caps is not None else (None,) * input.planning_years
 
 
 def _traded_caps(caps: tuple[float | None, ...], trade_kg: float | None):
     """trade_kg=None removes the cap altogether."""
     if trade_kg is None:
-        return (None,) * NUM_YEARS
+        return (None,) * len(caps)
     return tuple(None if cap is None else cap + trade_kg for cap in caps)
 
 
@@ -229,7 +228,8 @@ def _rotation_signature(candidate: RotationCandidateEvaluation) -> tuple:
         base.saedskiftevariant,
         base.variant.split("+", 1)[0],
         candidate.ref.n_norm_pct,
-        tuple((y.year.afgrode_kode, y.year.udlaeg_kode) for y in candidate.years),
+        candidate.rotation_codes,
+        tuple(y.year.udlaeg_kode for y in candidate.years),
     )
 
 
@@ -326,28 +326,28 @@ def _choices(output: YearlyOptimizationOutput) -> dict[str, str]:
 def kvotegivende_n_load_by_year(
     input: YearlyOptimizationInput, choices: dict[str, str], kystvand_id: int
 ) -> tuple[float, ...]:
-    totals = [0.0] * NUM_YEARS
+    totals = [0.0] * input.planning_years
     for field in input.fields:
         if field.kystvand_id != kystvand_id or not field.kvotegivende:
             continue
         option = next(o for o in field.options if o.key == choices[field.id])
-        for y in range(NUM_YEARS):
+        for y in range(input.planning_years):
             totals[y] += option.n_load_by_year[y]
     for fixed in input.fixed_fields:
         if fixed.kystvand_id == kystvand_id and fixed.kvotegivende:
-            for y in range(NUM_YEARS):
+            for y in range(input.planning_years):
                 totals[y] += fixed.n_load_by_year[y]
     return tuple(totals)
 
 
 def fen_by_year(input: YearlyOptimizationInput, choices: dict[str, str]) -> tuple[float, ...]:
-    totals = [0.0] * NUM_YEARS
+    totals = [0.0] * input.planning_years
     for field in input.fields:
         option = next(o for o in field.options if o.key == choices[field.id])
-        for y in range(NUM_YEARS):
+        for y in range(input.planning_years):
             totals[y] += option.fen_by_year[y]
     for fixed in input.fixed_fields:
-        for y in range(NUM_YEARS):
+        for y in range(input.planning_years):
             totals[y] += fixed.fen_by_year[y]
     return tuple(totals)
 
@@ -419,7 +419,7 @@ def quota_value_curve(
     change), so they may be given a longer time limit than input's.
     """
     base_caps = _caps(input, kystvand_id)
-    capped = [y for y in range(NUM_YEARS) if base_caps[y] is not None]
+    capped = [y for y, cap in enumerate(base_caps) if cap is not None]
     points: dict[float, QuotaPoint] = {}
     solves = 0
 

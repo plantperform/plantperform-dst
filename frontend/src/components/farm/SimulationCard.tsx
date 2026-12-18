@@ -1,13 +1,9 @@
 import { Copy, Trash2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
-import {
-  useFieldYearValues,
-  useSimulationFields,
-  useSimulationView,
-} from '@/api/hooks'
+import { useSimulationFields } from '@/api/hooks'
 import { type OptimizationRun, useOptimizationRun } from '@/api/optimization-runs'
-import type { FieldRecord, Simulation, SimulationQuotaTrade } from '@/api/types'
+import type { FieldRecord, Simulation, SimulationQuotaTrade, SimulationViewData } from '@/api/types'
 import { useCatchmentLabels } from '@/components/farm/catchment-options'
 import { useEconomicsProfiles } from '@/components/farm/economics-profiles-state'
 import { EconomicsChip } from '@/components/farm/EconomicsChip'
@@ -36,6 +32,7 @@ import {
   isFieldLocked,
   perHaFigure,
   resolveFarmQuota,
+  simulationYears,
   summarizeCatchmentYearTotals,
   totalsPerHa,
   type FarmQuota,
@@ -72,65 +69,35 @@ const DeltaNote = ({ delta }: DeltaNoteProps) => (
 )
 
 type CatchmentStatusListProps = {
-  farmId: string
-  simulationId: string
-  fields: FieldRecord[]
+  view: SimulationViewData
   // The latest run's kvotehandel: an opland that traded is over in a year
   // only above its kvote moved by the trade.
   quotaTrades: SimulationQuotaTrade[]
 }
 
 const CatchmentStatusList = ({
-  farmId,
-  simulationId,
-  fields,
+  view,
   quotaTrades,
 }: CatchmentStatusListProps) => {
-  const hasValues = fields.some((field) => field.rotationId !== null)
-  const yearValues = useFieldYearValues(farmId, simulationId, fields, hasValues)
   const { catchmentLabel } = useCatchmentLabels()
-  const totalsByYear = yearValues.data
-    ? summarizeCatchmentYearTotals(fields, yearValues.data, false)
-    : null
-  const partialQuotas = partialCatchmentQuotas(fields, true)
-  const overKvote = totalsByYear
-    ? summarizeCatchmentYearStatuses(totalsByYear, false, partialQuotas)
-    : []
-  const statuses = totalsByYear
-    ? summarizeCatchmentYearStatuses(
-        totalsByYear,
-        false,
-        partialQuotas,
-        limitAfterTradesFor(quotaTrades),
-      )
-        .map((status) => ({
-          status,
-          label: catchmentLabel(status.catchmentId),
-          coveredYears: (
-            overKvote.find((own) => own.catchmentId === status.catchmentId)
-              ?.overYears ?? []
-          ).filter((year) => !status.overYears.includes(year)),
-        }))
-        .sort((left, right) => left.label.localeCompare(right.label, 'da-DK'))
-    : null
+  const totalsByYear = summarizeCatchmentYearTotals(view.fields, view.fieldYears, simulationYears(view))
+  const partialQuotas = partialCatchmentQuotas(view.fields, true)
+  const overKvote = summarizeCatchmentYearStatuses(totalsByYear, partialQuotas)
+  const statuses = summarizeCatchmentYearStatuses(
+    totalsByYear,
+    partialQuotas,
+    limitAfterTradesFor(quotaTrades),
+  )
+    .map((status) => ({
+      status,
+      label: catchmentLabel(status.catchmentId),
+      coveredYears: (
+        overKvote.find((own) => own.catchmentId === status.catchmentId)
+          ?.overYears ?? []
+      ).filter((year) => !status.overYears.includes(year)),
+    }))
+    .sort((left, right) => left.label.localeCompare(right.label, 'da-DK'))
 
-  if (!hasValues) return null
-  if (yearValues.error) {
-    return (
-      <p className="text-xs text-muted-foreground">
-        Kunne ikke hente kvotestatus pr. opland.
-      </p>
-    )
-  }
-  if (!statuses) {
-    return (
-      <div className="space-y-2" aria-busy="true">
-        <span className="sr-only">Henter kvotestatus pr. opland.</span>
-        <Skeleton className="h-5 w-full" />
-        <Skeleton className="h-5 w-4/5" />
-      </div>
-    )
-  }
   if (statuses.length === 0) return null
 
   return (
@@ -168,19 +135,17 @@ const CatchmentStatusList = ({
 }
 
 type SimulationFiguresProps = {
-  farmId: string
+  view: SimulationViewData
   simulation: Simulation
   run?: OptimizationRun
-  fields: FieldRecord[]
   totals: FieldTotals
   history: FarmQuota
 }
 
 const SimulationFigures = ({
-  farmId,
+  view,
   simulation,
   run,
-  fields,
   totals,
   history,
 }: SimulationFiguresProps) => {
@@ -189,13 +154,8 @@ const SimulationFigures = ({
   const nLoadPerHa = totalsPerHa(totals, 'nLoad')
   const historyNLoadPerHa = totalsPerHa(history.totals, 'nLoad')
   const profile = useEconomicsProfiles().appliedProfile(simulation)
-  // Shares the view the card's fields come from, so this fetches nothing new.
-  const view = useSimulationView(farmId, simulation.id)
-  const gap = displayedOptimizationGap(simulation, run, view.data?.data?.savedResult)
-  const quotaTrades = latestQuotaTrades(
-    simulation,
-    view.data?.data?.savedResult,
-  )
+  const gap = displayedOptimizationGap(simulation, run, view.savedResult)
+  const quotaTrades = latestQuotaTrades(simulation, view.savedResult)
   const db2 = db2IncludingQuotaTrades(totals.db2, quotaTrades)
   const db2PerHa = totalsPerHa({ ...totals, db2 }, 'db2')
 
@@ -236,12 +196,7 @@ const SimulationFigures = ({
         />
       </div>
       <QuotaTradeFigures trades={quotaTrades} totals={totals} />
-      <CatchmentStatusList
-        farmId={farmId}
-        simulationId={simulation.id}
-        fields={fields}
-        quotaTrades={quotaTrades}
-      />
+      <CatchmentStatusList view={view} quotaTrades={quotaTrades} />
     </>
   )
 }
@@ -294,7 +249,6 @@ const summarizeSimulation = (
 ) => {
   const { totals } = resolveFarmQuota(fields, true)
   return {
-    fields,
     totals,
     changes: describeFieldChanges({
       fieldSet,
@@ -319,6 +273,7 @@ export const SimulationCard = ({
 }: SimulationCardProps) => {
   const {
     data: fields,
+    view,
     error,
     isValidating,
     mutate: retry,
@@ -416,13 +371,12 @@ export const SimulationCard = ({
         <SimulationCreationStatus farmId={farmId} simulation={simulation} />
       ) : summaryMissing ? (
         <SimulationSummaryMissing />
-      ) : summary ? (
+      ) : summary && view ? (
         calculated ? (
           <SimulationFigures
-            farmId={farmId}
+            view={view}
             simulation={simulation}
             run={run}
-            fields={summary.fields}
             totals={summary.totals}
             history={history}
           />

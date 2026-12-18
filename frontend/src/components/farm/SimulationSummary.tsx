@@ -22,8 +22,9 @@ import {
   fieldDisplayName,
   formatFieldCount,
   formatNumber,
-  ROTATION_CALENDAR_YEARS,
+  planningPeriod,
 } from '@/lib/field-domain'
+import { configuredCalendarYears } from '@/lib/simulation-settings'
 import { cropLabelByCode, cropLabelByName } from '@/lib/crop-label'
 import { effectiveRules, formatAreaLimit } from '@/lib/field-crop-rules'
 import { libraryRotationNumber } from '@/lib/rotation-overview'
@@ -166,6 +167,7 @@ export const SimulationSummary = ({
           isPresetModified(values, fertiliserPresets) ? ' (tilpasset)' : ''
         }`
   const combinations = combinationCount(values, fieldCount)
+  const calendarYears = configuredCalendarYears(settings)
 
   return (
     <div className="space-y-4">
@@ -179,6 +181,7 @@ export const SimulationSummary = ({
             <p>Økologisk N-loft: {organicNCeiling}</p>
           )}
           <p>Udledningskvote: {OPTIMIZATION_KIND_LABELS[settings.kind]}</p>
+          <p>Simuleringsperiode: {planningPeriod(calendarYears)} ({calendarYears.length} år)</p>
           <p>Økonomiprofil: {economicsProfile.name}</p>
         </Section>
 
@@ -331,7 +334,7 @@ export const SimulationSummary = ({
             ) : settings.kind === 'yearly' ? (
               <p key={catchmentKey(catchment.catchmentId)}>
                 {catchment.label} · Loft hvert år:{' '}
-                {ROTATION_CALENDAR_YEARS.map(
+                {calendarYears.map(
                   (year) =>
                     `${year}: ${capLabel(cap ? cap.maxNLoadByYear[year] : quotas.get(catchmentKey(catchment.catchmentId)), 'kg N')}`,
                 ).join(' · ')}

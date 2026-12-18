@@ -25,9 +25,10 @@ import {
 import { summarizeOptimizationChanges } from '@/lib/optimization-run'
 
 vi.mock('@/api/hooks', () => ({
-  useSimulationFields: () => ({ data: fields }),
-  useSimulationView: () => ({ data: { data: { savedResult } } }),
-  useFieldYearValues: () => ({ data: {} }),
+  useSimulationFields: () => ({
+    data: fields,
+    view: { fields, savedResult, fieldYears: {}, yearlySummary: [] },
+  }),
   useFarmFields: () => ({ data: fields }),
   useCatchmentNames: () => ({ data: {} }),
   useFarmMembers: () => ({ data: [] }),
@@ -109,7 +110,7 @@ const saved = (
 ): SavedResultView =>
   ({
     runId,
-    response: { quotaTrades: trades },
+    response: { calendarYears: ROTATION_CALENDAR_YEARS, quotaTrades: trades },
   }) as SavedResultView
 
 let fields: FieldRecord[]
@@ -199,6 +200,7 @@ const succeededRun = (
   refreshing: false,
   response: {
     status: 'OPTIMAL',
+    calendarYears: ROTATION_CALENDAR_YEARS,
     objectiveDb2: 100_000,
     totalNLoadKg: 100,
     totalLeachingKg: 100,

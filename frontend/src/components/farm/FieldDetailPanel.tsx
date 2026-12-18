@@ -1,58 +1,30 @@
 import { ChevronLeft, ChevronRight, Locate, X } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, type ComponentProps } from 'react'
 
-import type {
-  FieldRecord,
-  DisplayYearValue,
-  Simulation,
-} from '@/api/types'
+import type { FieldRecord } from '@/api/types'
 import { FieldPanel } from '@/components/farm/FieldPanel'
 import { AppTooltip } from '@/components/ui/app-tooltip'
 import { Button } from '@/components/ui/button'
 import { fieldDisplayName } from '@/lib/field-domain'
 
-type FieldDetailPanelProps = {
-  farmId: string
-  field: FieldRecord
+type FieldDetailPanelProps = ComponentProps<typeof FieldPanel> & {
   sortedFields: FieldRecord[]
-  isSimulationView: boolean
-  simulationId?: string
-  simulation?: Simulation
-  selectedYearIndex?: number | null
-  onSelectedYearIndexChange?: (index: number | null) => void
-  yearValues?: DisplayYearValue[]
-  yearValuesLoading?: boolean
-  isDetaching: boolean
-  onRequestDetach?: () => void
   listBehind: boolean
   mapVisible: boolean
   onSelectFieldId: (fieldId: string) => void
   onClose: () => void
   onZoomToField: (fieldId: string) => void
-  onCalcOpenChange?: (open: boolean) => void
-  onError: (message: string | null) => void
 }
 
 export const FieldDetailPanel = ({
-  farmId,
   field,
   sortedFields,
-  isSimulationView,
-  simulationId,
-  simulation,
-  selectedYearIndex = null,
-  onSelectedYearIndexChange,
-  yearValues,
-  yearValuesLoading,
-  isDetaching,
-  onRequestDetach,
   listBehind,
   mapVisible,
   onSelectFieldId,
   onClose,
   onZoomToField,
-  onCalcOpenChange,
-  onError,
+  ...panelProps
 }: FieldDetailPanelProps) => {
   const position = sortedFields.findIndex(
     (candidate) => candidate.id === field.id,
@@ -163,22 +135,7 @@ export const FieldDetailPanel = ({
         </div>
       </div>
 
-      <FieldPanel
-        key={field.id}
-        farmId={farmId}
-        field={field}
-        isSimulationView={isSimulationView}
-        simulationId={simulationId}
-        simulation={simulation}
-        selectedYearIndex={selectedYearIndex}
-        onSelectedYearIndexChange={onSelectedYearIndexChange}
-        yearValues={yearValues}
-        yearValuesLoading={yearValuesLoading}
-        isDetaching={isDetaching}
-        onRequestDetach={onRequestDetach}
-        onCalcOpenChange={onCalcOpenChange}
-        onError={onError}
-      />
+      <FieldPanel key={field.id} field={field} {...panelProps} />
     </div>
   )
 }

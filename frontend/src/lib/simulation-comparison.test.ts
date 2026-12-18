@@ -4,13 +4,15 @@ import type { EconomicsStatement, FieldRecord } from '@/api/types'
 import {
   emptyMeasures,
   formatCompactDkk,
+  ROTATION_CALENDAR_YEARS,
   type CatchmentTotalsByYear,
 } from '@/lib/field-domain'
 import {
-  alignCatchmentYears,
   bestColumnIndex,
   catchmentQuotas,
   comparisonAvailability,
+  comparisonCalendar,
+  comparisonPeriod,
   curveCeilingPct,
   curveLeftPct,
   curveSegments,
@@ -40,11 +42,11 @@ import {
   sortComparison,
   STATEMENT_AVERAGE_PERIOD,
   STATEMENT_GROUPS,
-  STATEMENT_PERIODS,
   STATEMENT_RESULT,
   statementCropRows,
   statementFigures,
   statementPeriodLabel,
+  statementPeriods,
   statementPostRows,
   summarizeCatchmentComparison,
   summarizeColumnQuota,
@@ -266,27 +268,30 @@ const years = (entries: Record<number, [nLoadKg: number, quotaKgN: number]>) =>
     ]),
   )
 
-describe('alignCatchmentYears', () => {
-  it('lays the crop history 2024-2026 over 2027-2029', () => {
-    const totals: CatchmentTotalsByYear = new Map([
-      [7, years({ 2024: [10, 100], 2026: [20, 100] })],
-    ])
-    expect(alignCatchmentYears(totals, true)).toEqual(
-      new Map([[7, years({ 2027: [10, 100], 2029: [20, 100] })]]),
-    )
+describe('comparison calendar', () => {
+  it('labels mixed saved periods without attributing differences to profiles alone', () => {
+    const short = { history: false, calendarYears: [2027, 2028, 2029, 2030] }
+    const legacy = { history: false, calendarYears: ROTATION_CALENDAR_YEARS }
+    expect(comparisonPeriod([{ ...legacy, history: true }, short, short])).toBe('2027-2030')
+    expect(comparisonPeriod([legacy, short])).toBe('2027-2030 og 2027-2034')
+    const fields = [{ imkId: 1, rotationId: 'R' }] as FieldRecord[]
+    expect(describeEconomicsVerdict([
+      { title: 'A', fields, ownProfileName: 'A', calendarYears: short.calendarYears },
+      { title: 'B', fields, ownProfileName: 'B', calendarYears: legacy.calendarYears },
+    ])).toBeNull()
   })
 
-  it('turns the simulation years 1-8 into 2027-2034', () => {
-    const totals: CatchmentTotalsByYear = new Map([
-      [7, years({ 1: [10, 100], 8: [20, 100] })],
-      [null, years({ 1: [5, 0] })],
-    ])
-    expect(alignCatchmentYears(totals, false)).toEqual(
-      new Map([
-        [7, years({ 2027: [10, 100], 2034: [20, 100] })],
-        [null, years({ 2027: [5, 0] })],
-      ]),
+  it('uses the returned calendar and leaves missing years blank on the shared axis', () => {
+    const a = { calendarYears: [2035, 2036] }
+    const b = { calendarYears: [2035, 2036, 2037] }
+    const totals = new Map([[7, years({ 2035: [50, 100], 2036: [70, 100] })]])
+    const row = summarizeCatchmentComparison(
+      7, totals, undefined, undefined, false, comparisonCalendar([b, a]),
     )
+    expect(row?.years.map(({ year, quotaPct }) => [year, quotaPct])).toEqual([
+      [2035, 50], [2036, 70], [2037, null],
+    ])
+    expect(row?.average?.nLoadKg).toBe(60)
   })
 })
 
@@ -295,7 +300,7 @@ describe('summarizeCatchmentComparison', () => {
     const totals: CatchmentTotalsByYear = new Map([
       [7, years({ 2027: [90, 100], 2028: [110, 100], 2029: [0, 0] })],
     ])
-    expect(summarizeCatchmentComparison(7, totals)).toEqual({
+    expect(summarizeCatchmentComparison(7, totals, undefined, undefined, false, ROTATION_CALENDAR_YEARS)).toEqual({
       status: { catchmentId: 7, level: 'over', overYears: [2028] },
       complete: true,
       average: { nLoadKg: 100, quotaPct: 100 },
@@ -861,7 +866,7 @@ describe('describeEconomicsVerdict', () => {
     title: string,
     ownProfileName: string | null,
     fields = plan,
-  ) => ({ title, ownProfileName, fields })
+  ) => ({ title, ownProfileName, fields, calendarYears: ROTATION_CALENDAR_YEARS })
 
   it('points out two simulations with the same rotations and different profiles', () => {
     expect(
@@ -1007,7 +1012,7 @@ describe('statementFigures', () => {
   })
 
   it('names the average and each calendar year', () => {
-    expect(STATEMENT_PERIODS).toEqual([
+    expect(statementPeriods(ROTATION_CALENDAR_YEARS)).toEqual([
       'average',
       '0',
       '1',
@@ -1018,11 +1023,11 @@ describe('statementFigures', () => {
       '6',
       '7',
     ])
-    expect(statementPeriodLabel(STATEMENT_AVERAGE_PERIOD)).toBe(
+    expect(statementPeriodLabel(STATEMENT_AVERAGE_PERIOD, ROTATION_CALENDAR_YEARS)).toBe(
       'Gennemsnit pr. år',
     )
-    expect(statementPeriodLabel('0')).toBe('2027')
-    expect(statementPeriodLabel('7')).toBe('2034')
+    expect(statementPeriodLabel('0', ROTATION_CALENDAR_YEARS)).toBe('2027')
+    expect(statementPeriodLabel('7', ROTATION_CALENDAR_YEARS)).toBe('2034')
   })
 })
 

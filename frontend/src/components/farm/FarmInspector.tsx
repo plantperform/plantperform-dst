@@ -3,11 +3,9 @@ import { mutate } from 'swr'
 
 import {
   simulationViewKey,
-  useFarmHistoricalYearlySummary,
-  useFieldYearValues,
+  useFarmView,
   useRotationCategories,
   useSimulationView,
-  useSimulationYearlySummary,
 } from '@/api/hooks'
 import { updateSimulationField } from '@/api/mutations'
 import {
@@ -59,8 +57,11 @@ import { Badge } from '@/components/ui/badge'
 import { LoadError } from '@/components/ui/load-error'
 import {
   applyFieldYearValues,
+  HISTORY_CALENDAR_YEARS,
   isFieldLocked,
   orderFieldsByCatchment,
+  selectYear,
+  simulationYears,
   summarizeCatchmentYearTotals,
   summarizeFieldYears,
 } from '@/lib/field-domain'
@@ -321,23 +322,23 @@ export const FarmInspector = ({
     changeCollapsed: changeOverviewCollapsed,
   } = useOverviewCollapsed()
   const overviewId = useId()
-  const effectiveSelectedYearIndex = showYearWalkthrough
-    ? selectedYearIndex
-    : null
-  const { data: yearValues, isLoading: yearValuesLoading } = useFieldYearValues(
-    farm.id,
-    selectedSimulation?.id,
-    fields,
-    showYearWalkthrough,
-  )
   // The afgrødehistorik has no sædskifter, so only a simulation needs these.
   const { data: rotationCategories } = useRotationCategories(
     isSimulationView ? farm.id : undefined,
   )
-  // The same view as the summary, so this fetches nothing new.
   const simulationView = useSimulationView(farm.id, selectedSimulation?.id)
+  const farmView = useFarmView(isSimulationView ? undefined : farm.id)
+  const result = isSimulationView ? simulationView : farmView
+  const yearValues = result.data?.data?.fieldYears
+  const simulationData = simulationView.data?.data
+  const savedResult = simulationData?.savedResult
+  const calendarYears = isSimulationView
+    ? simulationYears(simulationData)
+    : HISTORY_CALENDAR_YEARS
+  const selectedYear = showYearWalkthrough ? selectYear(calendarYears, selectedYearIndex) : null
+  const yearIndex = selectedYear?.index ?? null
   const gap = selectedSimulation
-    ? displayedOptimizationGap(selectedSimulation, optimizationRun, simulationView.data?.data?.savedResult, 'compact')
+    ? displayedOptimizationGap(selectedSimulation, optimizationRun, savedResult, 'compact')
     : null
   const ownRotations = useOwnRotationDefinitions()
   useRefreshWhenChanged(
@@ -353,10 +354,10 @@ export const FarmInspector = ({
   const rotationNames = useMemo(
     () =>
       rotationNamesOf(rotationOptions, [
-        simulationView.data?.data?.savedResult?.rotationGroups,
+        savedResult?.rotationGroups,
         simulationView.data?.simulation.rotationGroups,
       ]),
-    [rotationOptions, simulationView.data],
+    [rotationOptions, savedResult, simulationView.data],
   )
   // Of the whole farm, so a sædskifte has the same colour in the Sædskifter tab
   // (also with an opland chosen) and on the map.
@@ -369,31 +370,24 @@ export const FarmInspector = ({
     [rotationShares],
   )
   const listFields =
-    effectiveSelectedYearIndex !== null && yearValues
-      ? applyFieldYearValues(fields, yearValues, effectiveSelectedYearIndex)
+    yearIndex !== null && yearValues
+      ? applyFieldYearValues(fields, yearValues, yearIndex)
       : fields
   const sortedFields = sortListFields(
     listFields,
     fieldsSort,
     catchmentLabel,
     effectiveHighlightedCatchmentKey,
-    effectiveSelectedYearIndex,
+    yearIndex,
     // The N-norm% column sorts by what it shows, so the list needs the years.
     fieldsSort.key === 'nNormPct'
-      ? nNormLevelByFieldId(listFields, yearValues, effectiveSelectedYearIndex)
+      ? nNormLevelByFieldId(listFields, yearValues, yearIndex)
       : undefined,
     rotationNames,
   )
-  const simulationSummary = useSimulationYearlySummary(
-    farm.id,
-    selectedSimulation?.id,
-  )
   const quotaTrades =
     isSimulationView && selectedSimulation
-      ? latestQuotaTrades(
-          selectedSimulation,
-          simulationView.data?.data?.savedResult,
-        )
+      ? latestQuotaTrades(selectedSimulation, savedResult)
       : undefined
   // Each year's own limit under Grænser, which the trades move. Only
   // Års-optimering holds oplande to them.
@@ -402,24 +396,16 @@ export const FarmInspector = ({
     selectedSimulation?.optimizationSettings?.kind === 'yearly'
       ? selectedSimulation.optimizationSettings.maxNLoadByCatchment
       : undefined
-  const historicalSummary = useFarmHistoricalYearlySummary(
-    isSimulationView ? undefined : farm.id,
-  )
-  const {
-    data: yearlySummary,
-    isLoading: yearlySummaryLoading,
-    error: yearlySummaryError,
-  } = isSimulationView ? simulationSummary : historicalSummary
   const isCatchmentScoped =
     showYearWalkthrough && effectiveHighlightedCatchmentKey !== null
-  const catchmentSummary = isCatchmentScoped
-    ? summarizeFieldYears(highlightedFields, yearValues, !isSimulationView)
-    : undefined
+  const yearlySummary = isCatchmentScoped
+    ? summarizeFieldYears(highlightedFields, yearValues, calendarYears)
+    : result.data?.data?.yearlySummary
   const catchmentColor = useCatchmentColor(fields)
   const catchmentTotalsByYear = summarizeCatchmentYearTotals(
     fields,
     yearValues,
-    !isSimulationView,
+    calendarYears,
   )
   const scopeLabel = isCatchmentScoped
     ? catchmentLabel(highlightedFields[0]?.catchmentId ?? null)
@@ -514,9 +500,7 @@ export const FarmInspector = ({
               run={optimizationRun}
               onOpenRules={isRules ? undefined : openRules}
               fields={fieldsLoading || fieldsError ? undefined : fields}
-              rotationOptionsError={
-                simulationView.data?.data?.rotationOptionsError
-              }
+              rotationOptionsError={simulationData?.rotationOptionsError}
             />
           ) : null}
           {showYearWalkthrough ? (
@@ -535,14 +519,14 @@ export const FarmInspector = ({
                 ) : null}
                 <YearWalkthrough
                   key={selectionKey}
-                  entries={catchmentSummary ?? yearlySummary}
+                  calendarYears={calendarYears}
+                  entries={yearlySummary}
                   loading={
                     fieldsLoading ||
-                    yearValuesLoading ||
+                    result.isLoading ||
                     (!isCatchmentScoped &&
-                      (yearlySummaryLoading ||
-                        (optimizationRun?.status === 'succeeded' &&
-                          optimizationRun.refreshing)))
+                      optimizationRun?.status === 'succeeded' &&
+                      optimizationRun.refreshing)
                   }
                   fields={highlightedFields}
                   scopeLabel={scopeLabel}
@@ -552,7 +536,7 @@ export const FarmInspector = ({
                   yearValues={yearValues}
                   rotationOptions={rotationOptions}
                   rotationColors={rotationColors}
-                  selectedYearIndex={selectedYearIndex}
+                  selectedYearIndex={yearIndex}
                   onSelectedYearIndexChange={onSelectedYearIndexChange}
                   catchmentLabel={catchmentLabel}
                   catchmentColor={catchmentColor}
@@ -560,8 +544,8 @@ export const FarmInspector = ({
                   quotaTrades={quotaTrades}
                   quotaCaps={quotaCaps}
                   unavailableMessage={
-                    yearlySummaryError && !isCatchmentScoped
-                      ? `Årstallene kan ikke beregnes: ${yearlySummaryError.message}`
+                    result.error && !isCatchmentScoped
+                      ? `Årstallene kan ikke beregnes: ${result.error.message}`
                       : null
                   }
                 />
@@ -623,6 +607,7 @@ export const FarmInspector = ({
                 rulesPanel ?? (
                   <FarmFieldsList
                     farmId={farm.id}
+                    calendarYears={calendarYears}
                     search={fieldSearch}
                     sortedFields={sortedFields}
                     quotaTrades={quotaTrades}
@@ -641,9 +626,9 @@ export const FarmInspector = ({
                     onZoomToField={
                       effectiveView === 'list' ? undefined : requestZoomToField
                     }
-                    selectedYearIndex={effectiveSelectedYearIndex}
+                    selectedYear={selectedYear}
                     yearValues={yearValues}
-                    yearValuesLoading={yearValuesLoading}
+                    yearValuesLoading={result.isLoading}
                     paneWidth={width}
                     onRequiredWidthChange={setListRequiredWidth}
                     detachingFieldIds={detachingFieldIds}
@@ -662,9 +647,9 @@ export const FarmInspector = ({
                   lockingFieldId={lockingFieldId}
                   onToggleLock={onToggleLock}
                   onBindRotation={onBindRotation}
-                  selectedYearIndex={effectiveSelectedYearIndex}
+                  selectedYear={selectedYear}
                   yearValues={yearValues}
-                  yearValuesLoading={yearValuesLoading}
+                  yearValuesLoading={result.isLoading}
                   rotationShares={rotationShares}
                   rotationColors={rotationColors}
                   selectedFieldId={selectedFieldId}
@@ -686,6 +671,7 @@ export const FarmInspector = ({
                   ? ({ listBehind, mapVisible }) => (
                       <FieldDetailPanel
                         farmId={farm.id}
+                        startCalendarYear={calendarYears[0]}
                         field={panelField}
                         sortedFields={sortedFields}
                         isSimulationView={isSimulationView}
@@ -699,10 +685,10 @@ export const FarmInspector = ({
                             ? selectedSimulation
                             : undefined
                         }
-                        selectedYearIndex={effectiveSelectedYearIndex}
+                        selectedYear={selectedYear}
                         onSelectedYearIndexChange={onSelectedYearIndexChange}
                         yearValues={yearValues?.[panelField.id]}
-                        yearValuesLoading={yearValuesLoading}
+                        yearValuesLoading={result.isLoading}
                         isDetaching={detachingFieldIds.includes(panelField.id)}
                         onRequestDetach={
                           canEditFields

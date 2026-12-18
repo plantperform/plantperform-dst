@@ -18,7 +18,7 @@ from app.data.db import simulation_table as setups
 from app.domain.creation import CreationActiveError
 from app.domain.economics import EconomicsSnapshot
 from app.domain.field import FieldRecord
-from app.domain.optimization import SimulationResultSummary
+from app.domain.optimization import FULL_CALENDAR_YEARS, SimulationResultSummary
 from app.domain.read_model import ReadModelNotReadyError, preparation_job
 from app.domain.rotation_candidate import RotationCandidateEvaluation, RotationCandidateRef
 from app.domain.saedskifte import RotationDefinitionError
@@ -221,10 +221,19 @@ def get_simulation_view(farm_id, simulation_id, email, *, include_data=True):
     simulation = _with_rotation_groups(simulation)
     view_data = row.view_data if include_data and status == "done" else None
     if view_data is not None:
+        view_data["yearly_summary"] = read_models.calendar_summary(view_data)
         try:
             ranges = view_data.get("crop_area_ranges", [])
-            if simulation.rotation_groups or (view_data.get("saved_result") or {}).get(
-                "rotation_groups"
+            # A settings edit leaves the previous result visible, but bounds
+            # for the next run must use the newly selected planning window.
+            if (
+                simulation.rotation_groups
+                or (view_data.get("saved_result") or {}).get("rotation_groups")
+                or (
+                    ranges
+                    and len(ranges[0]["max_ha_by_year"])
+                    != simulation.optimization_settings.planning_years
+                )
             ):
                 with repository.SessionLocal() as session:
                     setup_fields = session.execute(
@@ -365,8 +374,10 @@ def repriced_picks(setup_fields, selected):
         setup = setup_fields.get(field_id) or {}
         for name in ("economics_candidate", "economics_pick"):
             value = setup.get(name)
-            if value and RotationCandidateRef.model_validate(value["ref"]).to_id() == (
-                pick.ref.to_id()
+            if (
+                value
+                and len(value["years"]) == len(pick.years)
+                and RotationCandidateRef.model_validate(value["ref"]).to_id() == pick.ref.to_id()
             ):
                 repriced[field_id] = RotationCandidateEvaluation.model_validate(value)
                 break
@@ -455,6 +466,7 @@ def build_simulation(session, simulation_id, *, rotation_groups=None):
                 response["fields"],
                 selected,
                 repriced,
+                planning_years=len(response.get("calendar_years", FULL_CALENDAR_YEARS)),
                 selected_key=EconomicsSnapshot.model_validate(
                     output.get("economics_snapshot") or {}
                 ).overrides.cache_key(),

@@ -90,7 +90,8 @@ class SettingsTests(unittest.TestCase):
                 {"kystvand_id": OTHER, "buy_price_kr_per_kg": 40, "sell_price_kr_per_kg": 20},
             ],
         }
-        settings = quota_trade._settings_with_trade(parameters, KYSTVAND, 35)
+        settings = quota_trade._settings_with_trade(parameters, KYSTVAND, 35, long_simulation=True)
+        self.assertTrue(settings.long_simulation)
         self.assertEqual(settings.kind, "yearly")
         self.assertEqual(settings.excluded_afgrodekoder, [1, 2])
         self.assertEqual(settings.db2_swing_pct, 15)

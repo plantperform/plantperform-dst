@@ -4,6 +4,7 @@ from functools import cache
 from types import SimpleNamespace
 
 from app.domain.rotation_candidate import (
+    RotationCandidateEvaluation,
     RotationCandidateRef,
     RotationPositionOverride,
     RotationYear,
@@ -63,7 +64,7 @@ def catalog(simulation):
 def _overlay_codes(value, simulation):
     source = RotationCandidateRef.model_validate(value.get("base_ref") or value["ref"])
     if not custom.is_custom(source.saedskiftevariant):
-        return [y["year"]["afgrode_kode"] for y in value["years"][: value["active_len"]]]
+        return RotationCandidateEvaluation.model_validate(value).rotation_codes
     if (
         source.saedskiftevariant not in simulation.rotation_saedskiftevarianter
         or source.n_norm_pct not in simulation.rotation_n_norm_procenter
@@ -95,10 +96,19 @@ def contributions(simulation, fields, setup_fields):
             if allowed is None
             else [v for v in simulation.rotation_saedskiftevarianter if v in allowed]
         )
-        return [
-            read_models.compact_candidate_metadata(value)
-            for value in sequences(simulation, listed)
-        ]
+        base = []
+        for value in sequences(simulation, listed):
+            # Shift the source cycle, not its expansion to eight positions. For
+            # instance a six-year rotation starting at five grows 5,6,1,2.
+            raw = saedskifte_library.get_raw_rotation(
+                value.ref.saedskiftevariant, value.ref.variant
+            )
+            length = saedskifte_library.rotation_active_len(raw) or value.active_len
+            base.append({
+                "id": value.ref.to_id(),
+                "codes": [year.year.afgrode_kode for year in value.years[:length]],
+            })
+        return base
 
     output = {}
     for field in fields:
@@ -128,5 +138,7 @@ def contributions(simulation, fields, setup_fields):
                     RotationCandidateRef.from_id(candidate["id"]).saedskiftevariant,
                 )
             ]
-        output[field.id] = read_models.field_contribution(field, candidates)
+        output[field.id] = read_models.field_contribution(
+            field, candidates, simulation.optimization_settings.planning_years
+        )
     return output

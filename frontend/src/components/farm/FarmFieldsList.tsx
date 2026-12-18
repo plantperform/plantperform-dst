@@ -94,7 +94,6 @@ import {
   catchmentRuns,
   changedFieldIds,
   fieldDisplayName,
-  firstCalendarYear,
   formatCatchmentAmount,
   formatFieldCount,
   formatNumber,
@@ -103,6 +102,7 @@ import {
   resolveFarmQuota,
   totalsQuotaStatusLevel,
   type FieldTotals,
+  type SelectedYear,
 } from '@/lib/field-domain'
 import {
   fieldListItems,
@@ -322,6 +322,7 @@ SizerRow.displayName = 'SizerRow'
 
 type FarmFieldsListProps = {
   farmId: string
+  calendarYears: number[]
   sortedFields: FieldRecord[]
   quotaTrades?: SimulationQuotaTrade[]
   isSimulationView?: boolean
@@ -337,7 +338,7 @@ type FarmFieldsListProps = {
   catchmentColor: (catchmentId: number | null) => string
   onHighlightedCatchmentKeyChange: (key: string | null) => void
   onZoomToField?: (fieldId: string) => void
-  selectedYearIndex?: number | null
+  selectedYear?: SelectedYear | null
   yearValues?: FieldYearValues
   yearValuesLoading?: boolean
   paneWidth?: number
@@ -349,6 +350,7 @@ type FarmFieldsListProps = {
 
 export const FarmFieldsList = ({
   farmId,
+  calendarYears,
   sortedFields,
   quotaTrades = NO_QUOTA_TRADES,
   isSimulationView = false,
@@ -364,7 +366,7 @@ export const FarmFieldsList = ({
   catchmentColor,
   onHighlightedCatchmentKeyChange,
   onZoomToField,
-  selectedYearIndex = null,
+  selectedYear = null,
   yearValues,
   yearValuesLoading = false,
   paneWidth,
@@ -379,11 +381,6 @@ export const FarmFieldsList = ({
   const [headerHeight, setHeaderHeight] = useState(40)
   const [requiredWidth, setRequiredWidth] = useState<number | null>(null)
   const [rootWidth, setRootWidth] = useState<number | null>(null)
-
-  const maxYears = Math.max(
-    0,
-    ...sortedFields.map((field) => field.cropRotation.length),
-  )
 
   const { data: liveFields = [] } = useFarmFields(farmId)
   const changedFields = useMemo(
@@ -400,10 +397,8 @@ export const FarmFieldsList = ({
         : NO_QUOTA_TRADES,
     [isSimulationView, quotaTrades, sortedFields],
   )
-  const calendarYear =
-    selectedYearIndex === null
-      ? null
-      : firstCalendarYear(false) + selectedYearIndex
+  const selectedYearIndex = selectedYear?.index ?? null
+  const calendarYear = selectedYear?.calendarYear ?? null
 
   const quota = useMemo(() => {
     const limitFor = (catchmentId: number, quotaKgN: number) => {
@@ -520,8 +515,8 @@ export const FarmFieldsList = ({
     () =>
       buildFarmFieldsColumns({
         isSimulationView,
-        maxYears,
-        selectedYearIndex,
+        calendarYears,
+        selectedYear,
         fields: sortedFields,
         fertiliser,
         nNormLevels,
@@ -543,8 +538,8 @@ export const FarmFieldsList = ({
       }),
     [
       isSimulationView,
-      maxYears,
-      selectedYearIndex,
+      calendarYears,
+      selectedYear,
       sortedFields,
       fertiliser,
       nNormLevels,

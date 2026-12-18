@@ -4,9 +4,8 @@ from collections.abc import Sequence
 
 from ortools.sat.python import cp_model
 
-from app.domain.optimization import NUM_YEARS
+from app.domain.optimization import START_CALENDAR_YEAR
 from app.domain.simulation import CropAreaLimit
-from app.services.scenario.candidate_evaluator import START_CALENDAR_YEAR
 from optimizer.infeasibility import number
 from optimizer.models import OptimizationInput, YearlyOptimizationInput, YearlyRotationOption, scale
 from optimizer.stop import check_stop
@@ -22,7 +21,7 @@ def add_crop_area_limits(
         return
     yearly = isinstance(input, YearlyOptimizationInput)
     areas: dict[int, list[int | cp_model.LinearExpr]] = {
-        limit.afgrode_kode: [0] * NUM_YEARS for limit in limits
+        limit.afgrode_kode: [0] * input.planning_years for limit in limits
     }
 
     def count_rotation(crop_codes: Sequence[int], field_area: int | cp_model.LinearExpr) -> None:
@@ -30,7 +29,7 @@ def add_crop_area_limits(
         # contain the crop for each calendar year, including the chosen shift.
         if not yearly and not crop_codes:
             return
-        for year in range(NUM_YEARS):
+        for year in range(input.planning_years):
             position = year if yearly else year % len(crop_codes)
             code = crop_codes[position]
             if code in areas:
@@ -54,8 +53,10 @@ def add_crop_area_limits(
             for year, area in enumerate(annual_areas):
                 _apply_bounds(model, limit, area, f"i {START_CALENDAR_YEAR + year}")
         else:
-            # Compare totals on both sides to keep the eight-year average exact.
-            _apply_bounds(model, limit, sum(annual_areas), "i gennemsnit", years=NUM_YEARS)
+            # Compare totals on both sides to keep the period average exact.
+            _apply_bounds(
+                model, limit, sum(annual_areas), "i gennemsnit", years=input.planning_years
+            )
 
 
 def _apply_bounds(

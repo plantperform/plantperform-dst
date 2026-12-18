@@ -11,7 +11,7 @@ from ortools.sat.python import cp_model
 
 from optimizer.deadline import OptimizationDeadlineError, solver_time_limit
 from optimizer.models import OptimizationInput, YearlyOptimizationInput, YearlyRotationOption
-from optimizer.rotation_limit import RotationGroup, counted_rotation
+from optimizer.rotation_limit import RotationGroup, option_rotation
 from optimizer.search import (
     OptimizationUnknownError,
     ProgressReporter,
@@ -128,7 +128,7 @@ def _challengers(input, choice_vars, solution, outsiders, excluded, limit, deadl
             current = next(o for o in field.options if solution[choice_vars[field.id, o.key].index])
             options = []
             for option in field.options:
-                rotation = counted_rotation(option.id, (y.afgrode_kode for y in option.years))
+                rotation = option_rotation(option)
                 if rotation not in excluded:
                     options.append((rotation, _advantages(current, option, include_feed)))
             yield field.id, options

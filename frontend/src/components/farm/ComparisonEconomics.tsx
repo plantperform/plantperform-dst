@@ -22,17 +22,18 @@ import {
   quotaTradePayment,
 } from '@/lib/quota-trade-result'
 import {
+  comparisonCalendar,
   formatStatementAmount,
   formatStatementLine,
   hasStatementPeriods,
   STATEMENT_AVERAGE_PERIOD,
   STATEMENT_GROUPS,
-  STATEMENT_PERIODS,
   STATEMENT_RESULT,
   STATEMENT_UNIT_LABELS,
   statementCropRows,
   statementFigures,
   statementPeriodLabel,
+  statementPeriods,
   statementPeriodYear,
   statementPostRows,
   type StatementLine,
@@ -103,20 +104,26 @@ export const ComparisonEconomics = ({
   const periodsShown = statements.every(
     (statement) => !statement || hasStatementPeriods(statement),
   )
-  const period = periodsShown ? chosenPeriod : STATEMENT_AVERAGE_PERIOD
-  const calendarYear = statementPeriodYear(period)
+  const calendarYears = comparisonCalendar(table.columns)
+  const periods = statementPeriods(calendarYears)
+  const period =
+    periodsShown && periods.includes(chosenPeriod)
+      ? chosenPeriod
+      : STATEMENT_AVERAGE_PERIOD
+  const calendarYear = statementPeriodYear(period, calendarYears)
+  const periodFigures = statements.map((statement) => statementFigures(statement, period))
   const [breakdown, setBreakdown] = useState<StatementBreakdown>('crop')
   const cropsShown = statements.some((statement) => statement?.crops?.length)
   const postsShown = statements.some(
     (statement) => Object.keys(statement?.posts ?? {}).length > 0,
   )
-  const periodOptions = STATEMENT_PERIODS.map(
+  const periodOptions = periods.map(
     (value): SegmentedControlOption<StatementPeriod> => ({
       value,
       label:
         value === STATEMENT_AVERAGE_PERIOD
           ? 'Gennemsnit'
-          : statementPeriodLabel(value),
+          : statementPeriodLabel(value, calendarYears),
       title: periodsShown
         ? undefined
         : 'Kør Optimér igen for at se det enkelte år.',
@@ -149,15 +156,15 @@ export const ComparisonEconomics = ({
   const traded = table.columns.some((column) => column.quotaTrades.length > 0)
   const amountRow = (
     label: string,
-    amountOf: (index: number) => number,
+    amountOf: (index: number, db: number) => number,
     style: typeof LINE_ROW,
     format?: (value: number) => string,
   ) => (
     <ComparisonFigureRow key={label} label={label} {...style} {...table}>
       {(_, index) => {
-        const figures = statementFigures(statements[index], period)
+        const figures = periodFigures[index]
         return figures
-          ? formatStatementAmount(figures, amountOf(index), unit, format)
+          ? formatStatementAmount(figures, amountOf(index, figures.db), unit, format)
           : null
       }}
     </ComparisonFigureRow>
@@ -203,7 +210,7 @@ export const ComparisonEconomics = ({
           {...table}
         >
           {(_, index) => {
-            const figures = statementFigures(statements[index], period)
+            const figures = periodFigures[index]
             return figures ? formatStatementLine(figures, line, unit) : null
           }}
         </ComparisonFigureRow>
@@ -257,7 +264,7 @@ export const ComparisonEconomics = ({
       </div>
       <ComparisonColumnsTable
         compact
-        label={`${statementPeriodLabel(period)}, ${STATEMENT_UNIT_LABELS[unit]}`}
+        label={`${statementPeriodLabel(period, calendarYears)}, ${STATEMENT_UNIT_LABELS[unit]}`}
         {...table}
       >
         <ComparisonFigureRow label="Regner med" {...table}>
@@ -321,16 +328,8 @@ export const ComparisonEconomics = ({
             )}
             {amountRow(
               'Dækningsbidrag inkl. kvotehandel',
-              (index) => {
-                const figures = statementFigures(statements[index], period)
-                return figures
-                  ? db2IncludingQuotaTrades(
-                      figures.db,
-                      table.columns[index].quotaTrades,
-                      calendarYear,
-                    )
-                  : 0
-              },
+              (index, db) =>
+                db2IncludingQuotaTrades(db, table.columns[index].quotaTrades, calendarYear),
               RESULT_ROW,
             )}
           </>

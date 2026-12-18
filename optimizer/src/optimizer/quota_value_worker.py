@@ -10,7 +10,11 @@ import os
 import time
 
 from app.data import quota_value_store
-from app.domain.optimization import NUM_YEARS, YearlyOptimizeSimulationRequest
+from app.domain.optimization import (
+    START_CALENDAR_YEAR,
+    OptimizationInfeasibleError,
+    YearlyOptimizeSimulationRequest,
+)
 from app.domain.quota_value import (
     QuotaFieldChange,
     QuotaFieldRotation,
@@ -19,10 +23,8 @@ from app.domain.quota_value import (
     QuotaValuePoint,
 )
 from app.domain.rotation_candidate import RotationCandidateEvaluation
-from app.services.scenario.candidate_evaluator import START_CALENDAR_YEAR
 from optimizer.deadline import OptimizationDeadlineError, remaining_time
 from optimizer.orchestrator import (
-    OptimizationInfeasibleError,
     YearlyInputBuild,
     build_yearly_input,
     yearly_field_contribution,
@@ -162,7 +164,9 @@ def quota_value_output(
 ) -> QuotaValueOutput:
     return QuotaValueOutput(
         base_db2=analysis.base.db2,
-        base_feed_units_by_year=_by_year(analysis.base.fen_by_year or (0.0,) * NUM_YEARS),
+        base_feed_units_by_year=_by_year(
+            analysis.base.fen_by_year or (0.0,) * built.input.planning_years
+        ),
         min_fen=min_fen,
         max_fen=max_fen,
         curve=_curve(built, analysis.base, analysis.curve, base_selected, field_ids),
@@ -213,7 +217,7 @@ def build_opland_input(
         farm_id,
         simulation_id,
         POINT_TIME_LIMIT_SECONDS,
-        yearly_caps(request),
+        yearly_caps(request, simulation.optimization_settings.calendar_years),
         request.db2_swing_pct,
         frozenset(request.excluded_afgrodekoder),
         "",

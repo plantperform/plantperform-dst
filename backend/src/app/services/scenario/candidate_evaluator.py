@@ -1,7 +1,7 @@
 """Evaluate one sædskifte candidate (RotationCandidateRef) for one mark.
 
-The evaluation covers N inputs, udvaskning, and dækningsbidrag for each year
-(eight positions), plus averages over one full rotation cycle.
+The evaluation covers N inputs, udvaskning, and dækningsbidrag for each
+planning year, plus averages over the planning period.
 
 The N-input logic in compute_n_inputs is ported from the "Organisk gødning"
 sidebar in c:\\plantperform-nles\\streamlit_app.py (lines ~452-628, 911-1027).
@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import lru_cache
 
-from app.domain.optimization import FieldCropRule
+from app.domain.optimization import NUM_YEARS, START_CALENDAR_YEAR, FieldCropRule
 from app.domain.rotation_candidate import (
     RotationCandidateEvaluation,
     RotationCandidateRef,
@@ -27,9 +27,10 @@ from app.domain.simulation import (
     OEKO_N_LOFT_BASIS,
     AutumnPlan,
     GodningSettings,
+    Simulation,
     gets_oeko_n_tillaeg,
 )
-from app.domain.soil import PercolationByKategori
+from app.domain.soil import PercolationByKategori, RegistrySoilData
 from app.services.economics.db_calculator import calculate_db
 from app.services.economics.udbytterespons import KONVENTIONEL, OEKOLOGISK, har_udbytterespons
 from app.services.nles5 import bridge_v2
@@ -37,12 +38,6 @@ from app.services.nles5.engine import LowNitrogenModelError
 from app.services.rotations import afgroede_normer, autumn_n, custom, saedskifte_library
 from app.services.rotations.historical_secondary_crop import historical_secondary_crop
 from app.services.virkemidler import virkemiddel_tilladt
-
-# The displayed/calculated eight-year rotation starts in 2027 for new
-# simuleringer, but NLES5's time-trend term (τ·(Y−1991)) requires the correct
-# calendar year for each position rather than one fixed value for all eight
-# years. Position 1 = 2027, position 2 = 2028, etc.
-START_CALENDAR_YEAR = 2027
 
 _MELLEMAFGROEDE_UDLAEG_KODER = frozenset({9682, 9684})
 _TIDLIG_SAANING_UDLAEG_KODER = frozenset({9683})
@@ -225,12 +220,12 @@ def evaluate_sequence_for_mark(
     economics_key: str = "",
     autumn_plan: AutumnPlan = (),
     oeko_n_loft: int = OEKO_N_LOFT_BASIS,
+    planning_years: int = NUM_YEARS,
 ) -> RotationCandidateEvaluation:
-    """Evaluate eight positions with udvaskning and DB plus cycle averages.
+    """Evaluate the planning window with the full expanded rotation as context.
 
-    This is the core candidate evaluation over one full rotation cycle
-    (active_len). It accepts completed afgrøde/udlæg sequences directly rather
-    than looking them up in the library. It is shared by
+    The input afgrøde/udlæg sequences cover the expanded rotation (active_len),
+    which can be longer than the scored period. This evaluation is shared by
     evaluate_candidate_for_mark (library lookup) and evaluate_with_overrides
     (Phase 10, manual single-position adjustment).
 
@@ -250,9 +245,9 @@ def evaluate_sequence_for_mark(
     crop as MNCA, and the organically bound part of autumn husdyrgødning in its
     G0, and next year's crop keeps the rest for spring. Yield, cost and the
     allocated figures follow the crop, whichever year the N was spread. Whether
-    a crop stands in autumn follows the cycle, also for position 0, so all N
-    moved is both taken from one year and added to another. The first crop's
-    autumn is 2026, which is not part of the eight years.
+    a crop stands in autumn follows the cycle, also for position 0. The first
+    crop's autumn is 2026, which is outside the planning window. The final
+    scored year includes autumn N for the crop just beyond that window.
     """
     n_norm_pct = float(result_ref.n_norm_pct)
 
@@ -261,17 +256,18 @@ def evaluate_sequence_for_mark(
     # no effect, no establishment cost, and no udlæg shown.
     udlaeg_seq = list(udlaeg_seq)
     udlaeg_navn_seq = list(udlaeg_navn_seq)
+    positions = range(len(afgrode_seq))
     following_crop = afgrode_seq[0]
     source_ref = base_ref or result_ref
     if custom.is_custom(source_ref.saedskiftevariant) and not overrides:
         source_variant, _ = custom.resolve_variant(source_ref.saedskiftevariant, source_ref.variant)
         following_crop = source_variant.positions[
-            (start_year - 1 + 8) % len(source_variant.positions)
+            (start_year - 1 + len(afgrode_seq)) % len(source_variant.positions)
         ].afgrode_kode
-    for i in range(8):
+    for i in positions:
         if not virkemiddel_tilladt(
             udlaeg_seq[i], afgrode_seq[i],
-            following_crop if i == 7 else afgrode_seq[(i + 1) % active_len],
+            following_crop if i == len(afgrode_seq) - 1 else afgrode_seq[(i + 1) % active_len],
         ):
             udlaeg_seq[i] = udlaeg_navn_seq[i] = None
 
@@ -330,11 +326,11 @@ def evaluate_sequence_for_mark(
             driftsform,
             *autumn_for(i),
         )
-        for i in range(8)
+        for i in positions
     ]
-    mnca = [n_inputs[(i + 1) % active_len]["autumn_n"] for i in range(8)]
+    mnca = [n_inputs[(i + 1) % active_len]["autumn_n"] for i in positions]
     g0_by_year = [
-        n_inputs[i]["g0"] + n_inputs[(i + 1) % active_len]["autumn_g0"] for i in range(8)
+        n_inputs[i]["g0"] + n_inputs[(i + 1) % active_len]["autumn_g0"] for i in positions
     ]
 
     def lookback(i: int, offset: int) -> tuple[int | None, float, float, float]:
@@ -356,8 +352,10 @@ def evaluate_sequence_for_mark(
         f = afgroede_normer.lookup_nfix(code, jbnr, irrigated_at(code)) if code is not None else 0.0
         return code, f, n_inputs[wrapped]["mncs"] + mnca[wrapped], g0_by_year[wrapped]
 
+    # Keep the lookbacks and the following crop's autumn N identical to a long
+    # run. Only the scored years need NLES5, economics and detailed reports.
     years: list[RotationCandidateYearResult] = []
-    for i in range(8):
+    for i in range(planning_years):
         this_code = afgrode_seq[i]
         next_code = afgrode_seq[(i + 1) % active_len]
         prev_code, f1, m1, g1 = lookback(i, 1)
@@ -470,6 +468,7 @@ def evaluate_sequence_for_mark(
         ref=result_ref,
         active_len=active_len,
         years=years,
+        continuation_codes=tuple(afgrode_seq[planning_years:active_len]),
         avg_leaching_kg_n_ha=avg_leaching,
         avg_db_kr_ha=avg_db,
         avg_fen=avg_fen,
@@ -502,11 +501,11 @@ def evaluate_candidate_for_mark(
     economics_key: str = "",
     autumn_plan: AutumnPlan = (),
     oeko_n_loft: int = OEKO_N_LOFT_BASIS,
+    planning_years: int = NUM_YEARS,
 ) -> RotationCandidateEvaluation | None:
-    """Evaluate a sædskifte candidate over eight yearly positions.
+    """Evaluate a sædskifte candidate for the selected planning window.
 
-    Each position includes udvaskning and DB, with averages over one full
-    rotation cycle (active_len). Return None when (saedskiftevariant, variant)
+    Each position includes udvaskning and DB. Return None when (saedskiftevariant, variant)
     is absent from the dataset; callers should skip these rather than fail.
     """
     raw_rotation = saedskifte_library.generate_rotation(
@@ -517,9 +516,9 @@ def evaluate_candidate_for_mark(
     if active_len == 0:
         return None
 
-    afgrode_seq = [raw_rotation[i][0] for i in range(8)]
-    udlaeg_seq = [raw_rotation[i][1] for i in range(8)]
-    udlaeg_navn_seq = [raw_rotation[i][2] for i in range(8)]
+    afgrode_seq = [code for code, _, _ in raw_rotation]
+    udlaeg_seq = [under for _, under, _ in raw_rotation]
+    udlaeg_navn_seq = [name for _, _, name in raw_rotation]
 
     return evaluate_sequence_for_mark(
         ref, afgrode_seq, udlaeg_seq, udlaeg_navn_seq, active_len,
@@ -527,6 +526,7 @@ def evaluate_candidate_for_mark(
         n_indhold_kg_per_ton=n_indhold_kg_per_ton,
         irrigated=irrigated, fdato=fdato, precision_dagsbasis=precision_dagsbasis,
         majs_hoestdato=majs_hoestdato,
+        planning_years=planning_years,
         praecisionsjordbrug=praecisionsjordbrug,
         start_year=start_year,
         real_history=real_history,
@@ -543,8 +543,37 @@ def _rotation_for_ref(
     ref: RotationCandidateRef, start_year: int
 ) -> list[saedskifte_library.RawPosition]:
     if ref.saedskiftevariant == "permanent" and ref.variant.isdigit():
-        return [(int(ref.variant), None, None)] * 8
+        return [(int(ref.variant), None, None)] * NUM_YEARS
     return saedskifte_library.generate_rotation(ref.saedskiftevariant, ref.variant, start_year)
+
+
+def evaluation_args(
+    simulation: Simulation,
+    imk_id: int | None,
+    jbnr: int,
+    real_history: dict[str, dict] | None,
+    soil_data: RegistrySoilData | None,
+) -> dict:
+    """Use the same field inputs for manual edits, shifts and winning reports."""
+    percolation, org_n, s_soil = soil_data or (None, None, None)
+    return {
+        **simulation.godning.model_dump(exclude={"autumn_allocations"}),
+        "autumn_plan": simulation.godning.autumn_plan(),
+        "planning_years": simulation.optimization_settings.planning_years,
+        "jbnr": jbnr,
+        "irrigated_crops": simulation.vanding.crops_for(imk_id, jbnr),
+        "fdato": simulation.eea_fdato,
+        "precision_dagsbasis": simulation.eea_precision_dagsbasis,
+        "majs_hoestdato": simulation.majs_hoestdato,
+        "praecisionsjordbrug": simulation.praecisionsjordbrug,
+        "tidlig_saaning": simulation.tidlig_saaning,
+        "mellemafgrode": simulation.mellemafgrode,
+        "real_history": real_history,
+        "percolation_by_kategori": percolation,
+        "org_n_topsoil": org_n,
+        "s_soil": s_soil,
+        "economics_key": simulation.economics_snapshot.overrides.cache_key(),
+    }
 
 
 def evaluate_with_overrides(
@@ -574,6 +603,7 @@ def evaluate_with_overrides(
     oeko_n_loft: int = OEKO_N_LOFT_BASIS,
     crop_rule: FieldCropRule | None = None,
     excluded_crop_codes: frozenset[int] = frozenset(),
+    planning_years: int = NUM_YEARS,
 ) -> RotationCandidateEvaluation | None:
     """Evaluate a candidate after applying manual changes to the library result.
 
@@ -599,9 +629,9 @@ def evaluate_with_overrides(
     if active_len == 0:
         return None
 
-    afgrode_seq = [raw_rotation[i][0] for i in range(8)]
-    udlaeg_seq = [raw_rotation[i][1] for i in range(8)]
-    udlaeg_navn_seq = [raw_rotation[i][2] for i in range(8)]
+    afgrode_seq = [code for code, _, _ in raw_rotation]
+    udlaeg_seq = [under for _, under, _ in raw_rotation]
+    udlaeg_navn_seq = [name for _, _, name in raw_rotation]
     for override in overrides:
         afgrode_seq[override.position] = override.afgrode_kode
         if override.udlaeg_set:
@@ -641,6 +671,7 @@ def evaluate_with_overrides(
         majs_hoestdato=majs_hoestdato,
         praecisionsjordbrug=praecisionsjordbrug,
         base_ref=base_ref, overrides=overrides, start_year=start_year,
+        planning_years=planning_years,
         real_history=real_history,
         percolation_by_kategori=percolation_by_kategori,
         org_n_topsoil=org_n_topsoil,
@@ -707,6 +738,7 @@ def generate_candidates_for_field(
     economics_key: str = "",
     prepared: tuple[PreparedCandidate, ...] | None = None,
     irrigated_crops: frozenset[int] = frozenset(),
+    planning_years: int = NUM_YEARS,
 ) -> list[RotationCandidateEvaluation]:
     """Evaluate prepared rotations using this field's soil and history."""
     if prepared is None:
@@ -727,6 +759,7 @@ def generate_candidates_for_field(
             godning.only_organic,
             n_indhold_kg_per_ton=godning.n_indhold_kg_per_ton,
             irrigated_crops=irrigated_crops,
+            planning_years=planning_years,
             fdato=fdato,
             precision_dagsbasis=precision_dagsbasis,
             majs_hoestdato=majs_hoestdato,
@@ -756,6 +789,7 @@ def generate_permanent_crop_candidate(
     s_soil: float | None = None,
     economics_key: str = "",
     irrigated_crops: frozenset[int] = frozenset(),
+    planning_years: int = NUM_YEARS,
 ) -> RotationCandidateEvaluation:
     """Evaluate the "keep growing this permanent crop" candidate for a field.
 
@@ -770,10 +804,10 @@ def generate_permanent_crop_candidate(
         RotationCandidateRef(
             saedskiftevariant="permanent", variant=str(afgrode_kode), n_norm_pct="100",
         ),
-        [afgrode_kode] * 8,
-        [None] * 8,
-        [None] * 8,
-        8,
+        [afgrode_kode] * NUM_YEARS,
+        [None] * NUM_YEARS,
+        [None] * NUM_YEARS,
+        NUM_YEARS,
         jbnr,
         godning.driftsform,
         godning.org_mineral_n,
@@ -781,6 +815,7 @@ def generate_permanent_crop_candidate(
         godning.only_organic,
         n_indhold_kg_per_ton=godning.n_indhold_kg_per_ton,
         irrigated_crops=irrigated_crops,
+        planning_years=planning_years,
         fdato=fdato,
         precision_dagsbasis=precision_dagsbasis,
         majs_hoestdato=majs_hoestdato,

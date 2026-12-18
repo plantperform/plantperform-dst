@@ -1,5 +1,6 @@
 import type { OptimizationConstraints, OptimizationSettings } from '@/api/types'
 import { cropAreaLimitError } from '@/lib/crop-area-limits'
+import { ROTATION_CALENDAR_YEARS } from '@/lib/field-domain'
 import { PERIOD_AVERAGE_OFFERED } from '@/lib/optimization-run'
 
 // A new simulation starts with the kvote as a ceiling in each year. Stored
@@ -7,11 +8,17 @@ import { PERIOD_AVERAGE_OFFERED } from '@/lib/optimization-run'
 // is on.
 export const DEFAULT_OPTIMIZATION_SETTINGS: OptimizationSettings = {
   kind: 'yearly',
+  longSimulation: false,
   excludedCropCodes: [],
   maxNLoadByCatchment: [],
   db2SwingPct: null,
   quotaTrades: [],
 }
+
+// Only the settings form needs the calendar before optimization.
+export const configuredCalendarYears = (
+  settings: OptimizationSettings = DEFAULT_OPTIMIZATION_SETTINGS,
+) => settings.longSimulation ? ROTATION_CALENDAR_YEARS : ROTATION_CALENDAR_YEARS.slice(0, 4)
 
 export const DEFAULT_SIMULATION_CONSTRAINTS: OptimizationConstraints = {
   maxNLoadByCatchment: [],
@@ -48,6 +55,7 @@ export const optimizationSettingsInput = (
   settings: OptimizationSettings,
 ): OptimizationSettings => ({
   kind: PERIOD_AVERAGE_OFFERED ? settings.kind : 'yearly',
+  longSimulation: settings.longSimulation,
   excludedCropCodes: settings.excludedCropCodes,
   maxNLoadByCatchment: settings.maxNLoadByCatchment,
   db2SwingPct: settings.db2SwingPct,

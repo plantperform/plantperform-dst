@@ -92,8 +92,8 @@ describe('stored compact field years', () => {
     const selected = field({ areaHa: 2, retention: 50 })
     expect(applyFieldYearValues([selected], { field: [year] }, 0)[0])
       .toMatchObject({ db2: 2000, nLoad: 20, leaching: 40, feedUnits: 250 })
-    expect(summarizeFieldYears([selected], { field: [year] }, false)[0])
-      .toMatchObject({ totalDb2: 2000, totalNLoadKg: 20, totalFeedUnits: 250 })
+    expect(summarizeFieldYears([selected], { field: [year] }, [2035])[0])
+      .toMatchObject({ year: 2035, totalDb2: 2000, totalNLoadKg: 20, totalFeedUnits: 250 })
     expect(fieldFertiliser([year], 0)).toEqual({
       cropNormKgNHa: 100, precedingCropValueKgNHa: 10, mineralFertiliserKgNHa: 60,
       manureUtilisedKgNHa: 30, manureOrganicBoundKgNHa: 15, autumnAllocatedKgNHa: 0,
@@ -458,13 +458,22 @@ describe('summarizeCatchmentYearTotals', () => {
         excluded: [yearValue(30), yearValue(30)],
         elsewhere: [yearValue(5)],
       },
-      false,
+      [2035, 2036],
     )
     expect(totals.get(7)).toMatchObject({
-      1: { nLoadKg: 20, quotaKgN: 175 },
-      2: { nLoadKg: 40, quotaKgN: 175 },
+      2035: { nLoadKg: 20, quotaKgN: 175 },
+      2036: { nLoadKg: 40, quotaKgN: 175 },
     })
-    expect(totals.get(9)).toMatchObject({ 1: { nLoadKg: 5, quotaKgN: 40 } })
+    expect(totals.get(9)).toMatchObject({ 2035: { nLoadKg: 5, quotaKgN: 40 } })
+  })
+
+  it('aligns the crop history to the comparison calendar without closing gaps', () => {
+    const totals = summarizeCatchmentYearTotals(
+      [field({ id: 'a', areaHa: 1 })],
+      { a: [yearValue(10), yearValue(0, 0), yearValue(20)] },
+      [2027, 2028, 2029, 2030],
+    )
+    expect(Object.keys(totals.get(7)!)).toEqual(['2027', '2029'])
   })
 })
 
@@ -490,14 +499,14 @@ describe('a year where every figure is 0', () => {
     const totals = summarizeCatchmentYearTotals(
       [barley, grass],
       yearsByFieldId,
-      false,
+      [2027, 2028],
     )
     expect(totals.get(7)).toMatchObject({
-      1: { nLoadKg: 20, fieldCount: 2 },
-      2: { nLoadKg: 20, fieldCount: 1 },
+      2027: { nLoadKg: 20, fieldCount: 2 },
+      2028: { nLoadKg: 20, fieldCount: 1 },
     })
     expect(
-      summarizeFieldYears([barley, grass], yearsByFieldId, false).map(
+      summarizeFieldYears([barley, grass], yearsByFieldId, [2027, 2028]).map(
         ({ fieldCount }) => fieldCount,
       ),
     ).toEqual([2, 1])

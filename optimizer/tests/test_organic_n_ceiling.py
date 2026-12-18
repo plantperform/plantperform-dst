@@ -537,12 +537,13 @@ class RunOptimizationTest(HarmoniStubTest):
     def snapshot(names, **godning):
         simulation = SimpleNamespace(
             godning=GodningSettings(**godning),
-            optimization_settings=OptimizationSettings(),
+            optimization_settings=OptimizationSettings(long_simulation=True),
             # The rotation scope takes the groups from here instead of the database.
             rotation_groups={},
             constraints=OptimizationConstraints(),
             eea_fdato="",
             eea_precision_dagsbasis=False,
+            majs_hoestdato="29/9",
             praecisionsjordbrug=False,
             tidlig_saaning=False,
             mellemafgrode=False,

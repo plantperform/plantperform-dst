@@ -462,16 +462,16 @@ export const ManualRotationEditor = ({
   const activeYear =
     activeYearIndex !== null ? years[activeYearIndex] : undefined
   // Mellemafgrøde and tidlig såning depend on next year's afgrøde too.
-  const nextYear =
-    activeYearIndex !== null && years.length > 0
-      ? years[(activeYearIndex + 1) % years.length]
-      : undefined
+  const nextCropCode =
+    activeYearIndex === null
+      ? undefined
+      : (years[activeYearIndex + 1]?.year.cropCode ?? preview?.followingCrop?.cropCode)
 
   const { data: eligibleUndersownCropCodes } = useUndersownCropCodes(
     farmId,
     activeYear?.year.cropCode,
     simulation.fertiliser.farmingSystem,
-    nextYear?.year.cropCode,
+    nextCropCode,
   )
   const ownGroup = baseRef ? rotationGroups[baseRef.rotationVariant] : undefined
   const ownVariant =
@@ -538,7 +538,7 @@ export const ManualRotationEditor = ({
     )
   }
 
-  const rotationLength = years.length
+  const rotationLength = preview?.activeLen ?? 0
   const startYearOffset =
     rotationLength > 0
       ? (((startYear - baselineStartYear) % rotationLength) + rotationLength) %
@@ -549,7 +549,7 @@ export const ManualRotationEditor = ({
     : ''
   const slideAnimationKey = `shift-${startYear}`
   const wrapCell =
-    shiftAnimation && rotationLength > 0
+    shiftAnimation && rotationLength > 0 && rotationLength === years.length
       ? shiftAnimation === 'right'
         ? { index: rotationLength - 1, fromYear: ROTATION_START_CALENDAR_YEAR }
         : {
@@ -961,6 +961,7 @@ export const ManualRotationEditor = ({
                           <div className="@container rounded-md border bg-muted/20 p-4">
                             <RotationYearsDetail
                               years={years}
+                              followingCropName={preview?.followingCrop?.cropName}
                               areaHa={field.areaHa}
                               retention={field.retention}
                               selectedYearIndex={activeYearIndex}

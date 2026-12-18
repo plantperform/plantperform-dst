@@ -8,19 +8,19 @@ from types import SimpleNamespace
 from ortools.sat.python import cp_model
 
 from app.data import repository
-from app.data.optimizer_inputs import OptimizerCandidate, OptimizerYear
+from app.data.optimizer_inputs import OptimizerCandidate
 from app.domain.field import FieldRecord
 from app.domain.optimization import (
     NUM_YEARS,
-    FieldCropRule,
+    START_CALENDAR_YEAR,
     OptimizationInfeasibleError,
     QuotaTradeSetting,
     SimulationQuotaTrade,
     untradable_quota_reason,
 )
 from app.domain.rotation_candidate import RotationCandidateEvaluation, SimulationFieldCandidates
-from app.domain.simulation import OEKO_N_LOFT_BASIS, GodningSettings, KystvandoplandNLoadCap
-from app.domain.soil import PercolationByKategori
+from app.domain.simulation import OEKO_N_LOFT_BASIS, KystvandoplandNLoadCap, Simulation
+from app.domain.soil import RegistrySoilData
 from app.services.rotations import afgroede_normer, saedskifte_library
 from app.services.rotations.custom import with_snapshot_rotations
 from app.services.scenario import candidate_evaluator
@@ -76,10 +76,7 @@ def _exclude_afgrodekoder(
     return [
         candidate
         for candidate in candidates
-        if not any(
-            year.year.afgrode_kode in excluded_afgrodekoder
-            for year in candidate.years[: candidate.active_len]
-        )
+        if excluded_afgrodekoder.isdisjoint(candidate.rotation_codes)
     ]
 
 
@@ -154,6 +151,7 @@ def _build_options(
                 key=ref_id,
                 id=ref_id,
                 years=tuple(y.year for y in candidate.years[: candidate.active_len]),
+                candidate=candidate,
                 db2=candidate.avg_db_kr_ha * field.area_ha,
                 n_load=leaching_total * retention_factor,
                 leaching=leaching_total,
@@ -214,7 +212,9 @@ def _locked_field_contribution(
         kvotegivende=field.kvotegivende,
         area_ha=field.area_ha if candidate is not None else 0.0,
         crop_codes_by_year=crop_codes,
-        counted_rotation=counted_rotation(candidate.ref.to_id(), crop_codes) if candidate else None,
+        counted_rotation=(
+            counted_rotation(candidate.ref.to_id(), candidate.rotation_codes) if candidate else None
+        ),
         udnyttet_n=udnyttet_n,
         harmoni_area_ha=harmoni_area_ha,
     )
@@ -270,11 +270,12 @@ def _lowest_n_load_by_kystvandopland(
 def _lowest_n_load_by_kystvandopland_and_year(
     field_inputs: list[YearlyFieldInput],
     fixed_fields: list[FixedYearlyFieldContribution],
+    planning_years: int = NUM_YEARS,
 ) -> dict[NLoadKey, float]:
     lowest: dict[NLoadKey, float] = defaultdict(float)
     for field in field_inputs:
         if field.kvotegivende:
-            for year in range(NUM_YEARS):
+            for year in range(planning_years):
                 lowest[(field.kystvand_id, year)] += min(
                     option.n_load_by_year[year] for option in field.options
                 )
@@ -336,6 +337,7 @@ def _lowest_udnyttet_n_per_harmoni_ha(
 def _lowest_udnyttet_n_per_harmoni_ha_by_year(
     field_inputs: list[YearlyFieldInput],
     fixed_fields: list[FixedYearlyFieldContribution],
+    planning_years: int = NUM_YEARS,
 ) -> dict[int | None, float | None]:
     return {
         year: _lowest_average(
@@ -349,7 +351,7 @@ def _lowest_udnyttet_n_per_harmoni_ha_by_year(
             sum(fixed.udnyttet_n_by_year[year] for fixed in fixed_fields),
             sum(fixed.harmoni_area_by_year[year] for fixed in fixed_fields),
         )
-        for year in range(NUM_YEARS)
+        for year in range(planning_years)
     }
 
 
@@ -377,7 +379,7 @@ def _n_ceiling_shortfall_error(
         return None
     parts = []
     for year, value in over:
-        when = "" if year is None else f"i {candidate_evaluator.START_CALENDAR_YEAR + year} "
+        when = "" if year is None else f"i {START_CALENDAR_YEAR + year} "
         parts.append(f"{when}(laveste mulige: {_kg_per_ha(value)} kg N)")
     listed = parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} og {parts[-1]}"
     remedies = ["flere N-norm-niveauer under 100 %", "flere sædskifter"]
@@ -427,9 +429,7 @@ def _quota_shortfall_error(
     shortfalls = [
         {
             "kystvandId": catchment_id,
-            "calendarYear": (
-                None if year is None else candidate_evaluator.START_CALENDAR_YEAR + year
-            ),
+            "calendarYear": None if year is None else START_CALENDAR_YEAR + year,
             "minimumLoadKgN": value,
             "limitKgN": cap,
         }
@@ -522,6 +522,7 @@ def run_optimization(
         hint=hint,
         on_progress=on_progress,
         input=OptimizationInput(
+            planning_years=simulation.optimization_settings.planning_years,
             fields=tuple(field_inputs),
             fixed_fields=tuple(fixed_fields),
             constraints=ConstraintsInput(
@@ -600,23 +601,10 @@ def _shift_count(candidate: RotationCandidateEvaluation) -> int:
 
 def _expand_yearly_options(
     field: FieldRecord,
-    candidates: list[RotationCandidateEvaluation],
-    jbnr: int,
-    godning: GodningSettings,
-    fdato: str,
-    precision_dagsbasis: bool,
-    majs_hoestdato: str,
-    praecisionsjordbrug: bool,
-    tidlig_saaning: bool,
-    mellemafgrode: bool,
+    row: SimulationFieldCandidates,
+    simulation: Simulation,
+    soil_data: RegistrySoilData | None = None,
     excluded_afgrodekoder: frozenset[int] = frozenset(),
-    real_history: dict[str, dict] | None = None,
-    percolation_by_kategori: PercolationByKategori | None = None,
-    org_n_topsoil: float | None = None,
-    s_soil: float | None = None,
-    economics_key: str = "",
-    irrigated_crops: frozenset[int] = frozenset(),
-    crop_rule: FieldCropRule | None = None,
 ) -> tuple[YearlyRotationOption, ...]:
     """Expand each stored candidate to one variant per distinct start year.
 
@@ -634,7 +622,11 @@ def _expand_yearly_options(
     check the resulting sequence against the crop restrictions before scoring it.
     """
     retention_factor = 1 - (field.retention or 0) / 100
-    candidates = _exclude_afgrodekoder(candidates, excluded_afgrodekoder)
+    candidates = _exclude_afgrodekoder(row.candidates, excluded_afgrodekoder)
+    crop_rule = simulation.optimization_settings.crop_rule_for(field)
+    args = candidate_evaluator.evaluation_args(
+        simulation, field.imk_id, row.jbnr, row.real_history, soil_data
+    )
 
     # A candidate with base_ref and no overrides is a pure shift of another
     # candidate left by an earlier run. Shifting it again would only recreate
@@ -665,29 +657,10 @@ def _expand_yearly_options(
                 else candidate_evaluator.evaluate_with_overrides(
                     source_ref,
                     candidate.overrides,
-                    jbnr=jbnr,
-                    driftsform=godning.driftsform,
-                    org_mineral_n=godning.org_mineral_n,
-                    mineralsk_andel_pct=godning.mineralsk_andel_pct,
-                    only_organic=godning.only_organic,
-                    n_indhold_kg_per_ton=godning.n_indhold_kg_per_ton,
-                    oeko_n_loft=godning.oeko_n_loft,
-                    fdato=fdato,
-                    precision_dagsbasis=precision_dagsbasis,
-                    majs_hoestdato=majs_hoestdato,
-                    praecisionsjordbrug=praecisionsjordbrug,
-                    tidlig_saaning=tidlig_saaning,
-                    mellemafgrode=mellemafgrode,
                     start_year=shift,
-                    real_history=real_history,
-                    percolation_by_kategori=percolation_by_kategori,
-                    org_n_topsoil=org_n_topsoil,
-                    s_soil=s_soil,
-                    economics_key=economics_key,
-                    autumn_plan=godning.autumn_plan(),
-                    irrigated_crops=irrigated_crops,
                     crop_rule=crop_rule,
                     excluded_crop_codes=excluded_afgrodekoder,
+                    **args,
                 )
             )
             if variant is None:
@@ -698,30 +671,12 @@ def _expand_yearly_options(
             n_load_by_year = tuple(leaching * retention_factor for leaching in leaching_by_year)
             udnyttet_n_by_year, harmoni_area_by_year = (
                 _udnyttet_n_and_harmoni_area_by_year(variant, field.area_ha)
-                if godning.oeko_n_loft_kg_ha is not None
+                if simulation.godning.oeko_n_loft_kg_ha is not None
                 else ((), ())
             )
             ref_id = variant.ref.to_id()
             # Expanded alternatives carry numbers in memory, not rich reports.
-            compact = OptimizerCandidate(
-                ref=variant.ref,
-                base_ref=variant.base_ref,
-                overrides=variant.overrides,
-                start_year=variant.start_year,
-                active_len=variant.active_len,
-                avg_db_kr_ha=variant.avg_db_kr_ha,
-                avg_leaching_kg_n_ha=variant.avg_leaching_kg_n_ha,
-                avg_fen=variant.avg_fen,
-                years=[
-                    OptimizerYear(
-                        year=y.year,
-                        db_kr_ha=y.db_kr_ha,
-                        leaching_kg_n_ha=y.leaching_kg_n_ha,
-                        fen_fe_ha=y.fen_fe_ha,
-                    )
-                    for y in variant.years
-                ],
-            )
+            compact = OptimizerCandidate.model_validate(variant, from_attributes=True)
             options.append(
                 YearlyRotationOption(
                     key=ref_id,
@@ -755,6 +710,7 @@ def _fen_by_year(
 def _max_n_load_by_kystvandopland_and_year(
     fields: list[FieldRecord],
     requested: dict[int | None, tuple[float | None, ...]],
+    planning_years: int = NUM_YEARS,
 ) -> dict[int | None, tuple[float | None, ...]]:
     """Resolve the per-kystvandopland, per-year N-load cap for a yearly run.
 
@@ -767,7 +723,7 @@ def _max_n_load_by_kystvandopland_and_year(
     resolved = dict(requested)
     for kystvand_id, quota in _kvote_by_kystvandopland(fields).items():
         if kystvand_id not in resolved:
-            resolved[kystvand_id] = (quota,) * NUM_YEARS
+            resolved[kystvand_id] = (quota,) * planning_years
     return resolved
 
 
@@ -815,9 +771,7 @@ def yearly_field_contribution(
         kvotegivende=field.kvotegivende,
         area_ha=field.area_ha,
         crop_codes_by_year=crop_codes,
-        counted_rotation=counted_rotation(
-            candidate.ref.to_id(), crop_codes[: candidate.active_len]
-        ),
+        counted_rotation=counted_rotation(candidate.ref.to_id(), candidate.rotation_codes),
         udnyttet_n_by_year=udnyttet_n_by_year,
         harmoni_area_by_year=harmoni_area_by_year,
     )
@@ -862,6 +816,7 @@ def build_yearly_input(
         raise OptimizationInfeasibleError("Simuleringen har ingen marker at optimere.")
 
     candidates_by_field_id = {fc.field_id: fc for fc in field_candidates}
+    planning_years = simulation.optimization_settings.planning_years
     n_ceiling = simulation.godning.oeko_n_loft_kg_ha
     if hasattr(snapshot, "contexts"):
         soil_data_by_imk_id = {
@@ -881,11 +836,11 @@ def build_yearly_input(
         check_stop()
         check_deadline()
         field_candidates_row = candidates_by_field_id.get(field.id)
-        base_candidates = field_candidates_row.candidates if field_candidates_row else []
-
         if field.allowed_rotation_ids:
             fixed = _locked_yearly_field_contribution(
-                field, base_candidates, with_udnyttet_n=n_ceiling is not None
+                field,
+                field_candidates_row.candidates if field_candidates_row else [],
+                with_udnyttet_n=n_ceiling is not None,
             )
             if fixed is None:
                 raise OptimizationInfeasibleError(
@@ -895,31 +850,12 @@ def build_yearly_input(
             fixed_fields.append(fixed)
             continue
 
-        jbnr = field_candidates_row.jbnr if field_candidates_row else 0
-        real_history = field_candidates_row.real_history if field_candidates_row else None
-        soil_data = soil_data_by_imk_id.get(field.imk_id)
-        percolation, org_n_topsoil, s_soil = (
-            soil_data if soil_data is not None else (None, None, None)
-        )
-        options = _expand_yearly_options(
-            field,
-            base_candidates,
-            jbnr=jbnr,
-            godning=simulation.godning,
-            fdato=simulation.eea_fdato,
-            precision_dagsbasis=simulation.eea_precision_dagsbasis,
-            majs_hoestdato=simulation.majs_hoestdato,
-            praecisionsjordbrug=simulation.praecisionsjordbrug,
-            tidlig_saaning=simulation.tidlig_saaning,
-            mellemafgrode=simulation.mellemafgrode,
-            excluded_afgrodekoder=excluded_afgrodekoder,
-            crop_rule=simulation.optimization_settings.crop_rule_for(field),
-            real_history=real_history,
-            percolation_by_kategori=percolation,
-            org_n_topsoil=org_n_topsoil,
-            s_soil=s_soil,
-            economics_key=simulation.economics_snapshot.overrides.cache_key(),
-            irrigated_crops=simulation.vanding.crops_for(field.imk_id, jbnr),
+        options = (
+            _expand_yearly_options(
+                field, field_candidates_row, simulation,
+                soil_data_by_imk_id.get(field.imk_id), excluded_afgrodekoder,
+            )
+            if field_candidates_row else ()
         )
         if not options:
             raise OptimizationInfeasibleError(
@@ -941,9 +877,11 @@ def build_yearly_input(
     max_n_load_by_year = _max_n_load_by_kystvandopland_and_year(
         fields,
         max_n_load_by_kystvandopland,
+        planning_years,
     )
     return YearlyInputBuild(
         input=YearlyOptimizationInput(
+            planning_years=planning_years,
             fields=tuple(field_inputs),
             fixed_fields=(*fixed_fields, *extra_fixed_fields),
             constraints=YearlyConstraintsInput(
@@ -1017,7 +955,9 @@ def run_yearly_optimization(
     if output.status == "INFEASIBLE":
         traded = {trade.kystvand_id for trade in quota_trades}
         error = _quota_shortfall_error(
-            _lowest_n_load_by_kystvandopland_and_year(field_inputs, fixed_fields),
+            _lowest_n_load_by_kystvandopland_and_year(
+                field_inputs, fixed_fields, built.input.planning_years
+            ),
             {
                 (kystvand_id, year): cap
                 for kystvand_id, caps in (
@@ -1030,7 +970,10 @@ def run_yearly_optimization(
         )
         if error is None and n_ceiling is not None:
             error = _n_ceiling_shortfall_error(
-                n_ceiling, _lowest_udnyttet_n_per_harmoni_ha_by_year(field_inputs, fixed_fields)
+                n_ceiling,
+                _lowest_udnyttet_n_per_harmoni_ha_by_year(
+                    field_inputs, fixed_fields, built.input.planning_years
+                ),
             )
         raise error or OptimizationInfeasibleError(explain_conflict(model))
     del model  # Release the CP-SAT model before assembling the result.
@@ -1064,7 +1007,7 @@ def run_yearly_optimization(
             SimulationQuotaTrade(
                 kystvand_id=trade.kystvand_id,
                 trade_kg_by_year={
-                    candidate_evaluator.START_CALENDAR_YEAR + y: kg
+                    START_CALENDAR_YEAR + y: kg
                     for y, kg in enumerate(output.quota_trades[trade.kystvand_id])
                 },
                 buy_price_kr_per_kg=trade.buy_price_kr_per_kg,
@@ -1074,7 +1017,7 @@ def run_yearly_optimization(
                     kg * (trade.buy_price_kr_per_kg if kg >= 0 else trade.sell_price_kr_per_kg)
                     for kg in output.quota_trades[trade.kystvand_id]
                 )
-                / NUM_YEARS,
+                / built.input.planning_years,
             )
             for trade in quota_trades
         ),

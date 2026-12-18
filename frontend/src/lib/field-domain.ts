@@ -7,6 +7,7 @@ import type {
   NamedRotation,
   DisplayYearValue,
   RotationYear,
+  SimulationViewData,
   YearlySummaryEntry,
 } from '@/api/types'
 import {
@@ -84,15 +85,26 @@ export const formatCrop = (crop: Crop) => {
 export const formatCropRotation = (rotation: Crop[]) =>
   rotation.length > 0 ? rotation.map(formatCrop).join(' - ') : 'Ukendt'
 
-// Starting calendar year for the eight-year rotation. This must match
-// candidate_evaluator.py::START_CALENDAR_YEAR in the backend. Position 1 is
-// this year, position 2 is +1, etc. (position 1 maps to RotationYear index 0).
+// Calendar for rotation setup, before a result supplies its own years.
+// Matches START_CALENDAR_YEAR in the backend's domain/optimization.py.
 export const ROTATION_START_CALENDAR_YEAR = 2027
 export const NUM_ROTATION_YEARS = 8
 export const ROTATION_CALENDAR_YEARS = Array.from(
   { length: NUM_ROTATION_YEARS },
   (_, index) => ROTATION_START_CALENDAR_YEAR + index,
 )
+
+export const planningPeriod = (years: number[]) =>
+  years.length > 1 ? `${years[0]}-${years.at(-1)}` : years.join('')
+
+export const simulationYears = (data?: SimulationViewData | null) =>
+  data?.savedResult?.response.calendarYears ?? data?.yearlySummary.map(({ year }) => year) ?? []
+
+export type SelectedYear = { index: number; calendarYear: number }
+
+export const selectYear = (years: number[], index: number | null): SelectedYear | null =>
+  index !== null && years[index] !== undefined ? { index, calendarYear: years[index] } : null
+
 export const CURRENT_CALENDAR_YEAR = new Date().getFullYear()
 
 export const yearNLoadKgHa = (
@@ -106,6 +118,10 @@ export const yearNLoadKgHa = (
 // forward-looking scenario rotation.
 export const REAL_HISTORY_START_CALENDAR_YEAR = 2024
 export const NUM_HISTORY_YEARS = 3
+export const HISTORY_CALENDAR_YEARS = Array.from(
+  { length: NUM_HISTORY_YEARS },
+  (_, index) => REAL_HISTORY_START_CALENDAR_YEAR + index,
+)
 
 export const firstCalendarYear = (history: boolean): number =>
   history ? REAL_HISTORY_START_CALENDAR_YEAR : ROTATION_START_CALENDAR_YEAR
@@ -940,9 +956,6 @@ export const rotationEconomicsMissing = (
 export const yearResultHasValues = (year: DisplayYearValue): boolean =>
   year.year.cropCode > 0
 
-const calendarYearOf = (index: number, history: boolean): number =>
-  history ? REAL_HISTORY_START_CALENDAR_YEAR + index : index + 1
-
 const yearResultNLoadKg = (
   field: FieldRecord,
   yearResult: DisplayYearValue,
@@ -952,15 +965,15 @@ const yearResultNLoadKg = (
 export const summarizeFieldYears = (
   fields: FieldRecord[],
   yearsByFieldId: FieldYearValues | undefined,
-  history: boolean,
+  calendarYears: number[],
 ): YearlySummaryEntry[] => {
   const buckets = new Map<number, YearlySummaryEntry>()
   for (const field of fields) {
     const years = yearsByFieldId?.[field.id]
     if (!years) continue
     years.forEach((yearResult, index) => {
-      if (!yearResultHasValues(yearResult)) return
-      const year = calendarYearOf(index, history)
+      const year = calendarYears[index]
+      if (year === undefined || !yearResultHasValues(yearResult)) return
       const bucket = buckets.get(year) ?? {
         year,
         totalNLoadKg: 0,
@@ -1027,7 +1040,7 @@ export type CatchmentTotalsByYear = Map<
 export const summarizeCatchmentYearTotals = (
   fields: FieldRecord[],
   yearsByFieldId: FieldYearValues | undefined,
-  history: boolean,
+  calendarYears: number[],
 ): CatchmentTotalsByYear => {
   const quotaByCatchment = new Map<number | null, number>()
   for (const field of fields) {
@@ -1044,8 +1057,8 @@ export const summarizeCatchmentYearTotals = (
     const byYear = byCatchment.get(field.catchmentId) ?? {}
     byCatchment.set(field.catchmentId, byYear)
     years.forEach((yearResult, index) => {
-      if (!yearResultHasValues(yearResult)) return
-      const year = calendarYearOf(index, history)
+      const year = calendarYears[index]
+      if (year === undefined || !yearResultHasValues(yearResult)) return
       const totals =
         byYear[year] ??
         (byYear[year] = {

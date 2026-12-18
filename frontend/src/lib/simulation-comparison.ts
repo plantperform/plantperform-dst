@@ -14,21 +14,21 @@ import {
   formatWholeNumber,
   groupFieldsByCatchment,
   isFieldCalculated,
-  NUM_HISTORY_YEARS,
-  NUM_ROTATION_YEARS,
+  HISTORY_CALENDAR_YEARS,
+  planningPeriod,
   perHa,
   perHaUnit,
   quotaPercent,
   quotaStatusLevel,
-  REAL_HISTORY_START_CALENDAR_YEAR,
-  ROTATION_CALENDAR_YEARS,
-  ROTATION_START_CALENDAR_YEAR,
+  summarizeCatchmentYearTotals,
+  summarizeCropDistribution,
   type CatchmentTotalsByYear,
   type CatchmentYearTotals,
   type QuotaStatusLevel,
 } from '@/lib/field-domain'
 import {
   describeYears,
+  partialCatchmentQuotas,
   summarizeCatchmentYearStatuses,
   tradedCatchmentYearStatus,
   type CatchmentYearStatus,
@@ -37,9 +37,22 @@ import {
 
 export const MAX_COMPARED_SIMULATIONS = 3
 
-export const COMPARISON_PERIOD = `${ROTATION_START_CALENDAR_YEAR}-${ROTATION_START_CALENDAR_YEAR + NUM_ROTATION_YEARS - 1}`
+// Runs share a start year. The longest saved calendar provides the axis;
+// shorter runs have blank cells beyond their last harvest.
+export const comparisonCalendar = (columns: { calendarYears: number[] }[]) =>
+  columns.reduce<number[]>(
+    (years, column) => column.calendarYears.length > years.length ? column.calendarYears : years,
+    [],
+  )
 
-export const HISTORY_PERIOD = `${REAL_HISTORY_START_CALENDAR_YEAR}-${REAL_HISTORY_START_CALENDAR_YEAR + NUM_HISTORY_YEARS - 1}`
+export const comparisonPeriod = (columns: { history: boolean; calendarYears: number[] }[]) => {
+  const periods = columns
+    .filter((column) => !column.history)
+    .map((column) => planningPeriod(column.calendarYears))
+  return [...new Set(periods)].sort().join(' og ') || 'de valgte perioder'
+}
+
+export const HISTORY_PERIOD = planningPeriod(HISTORY_CALENDAR_YEARS)
 
 export const parseComparisonIds = (value: string | null): string[] =>
   (value ?? '')
@@ -172,27 +185,6 @@ export const placeFeedUnitRequirements = (
   }
 }
 
-const HISTORY_YEAR_OFFSET =
-  ROTATION_START_CALENDAR_YEAR - REAL_HISTORY_START_CALENDAR_YEAR
-
-export const alignCatchmentYears = (
-  totalsByYear: CatchmentTotalsByYear,
-  history: boolean,
-): CatchmentTotalsByYear => {
-  const aligned: CatchmentTotalsByYear = new Map()
-  for (const [catchmentId, byYear] of totalsByYear) {
-    const years: Record<number, CatchmentYearTotals> = {}
-    for (const [year, totals] of Object.entries(byYear)) {
-      const calendarYear = history
-        ? Number(year) + HISTORY_YEAR_OFFSET
-        : ROTATION_START_CALENDAR_YEAR + Number(year) - 1
-      years[calendarYear] = totals
-    }
-    aligned.set(catchmentId, years)
-  }
-  return aligned
-}
-
 export type CatchmentYearQuota = {
   year: number
   quotaPct: number | null
@@ -221,19 +213,18 @@ export const summarizeCatchmentComparison = (
   partialQuotaKgN?: number,
   limitFor?: YearLimitFor,
   traded = false,
+  calendarYears?: number[],
 ): CatchmentComparison | null => {
   const byYear: Record<number, CatchmentYearTotals> =
     totalsByYear.get(catchmentId) ?? {}
   const yearQuotaKgN = (year: number): number =>
     byYear[year] === undefined ? 0 : (partialQuotaKgN ?? byYear[year].quotaKgN)
-  const quotaYears = ROTATION_CALENDAR_YEARS.filter(
-    (year) => yearQuotaKgN(year) > 0,
-  )
+  const years = calendarYears ?? Object.keys(byYear).map(Number)
+  const quotaYears = years.filter((year) => yearQuotaKgN(year) > 0)
   if (quotaYears.length === 0 && partialQuotaKgN === undefined) return null
   const single: CatchmentTotalsByYear = new Map([[catchmentId, byYear]])
   const [yearStatus] = summarizeCatchmentYearStatuses(
     single,
-    true,
     partialQuotaKgN === undefined
       ? new Map()
       : new Map([[catchmentId, partialQuotaKgN]]),
@@ -260,7 +251,7 @@ export const summarizeCatchmentComparison = (
             nLoadKg: nLoadKg / quotaYears.length,
             quotaPct: quotaPercent(nLoadKg, quotaKgN) ?? 0,
           },
-    years: ROTATION_CALENDAR_YEARS.map((year) => {
+    years: years.map((year) => {
       const yearNLoadKg = byYear[year]?.nLoadKg ?? 0
       const level = quotaStatusLevel(yearNLoadKg, yearLimitKgN(year), true)
       const limitPct = traded
@@ -314,6 +305,23 @@ export const hasMissingYearValues = (
     (field) =>
       isFieldCalculated(field, !history) && !(field.id in yearsByFieldId),
   )
+
+export const comparisonFigures = (
+  fields: FieldRecord[],
+  values: FieldYearValues | undefined,
+  calendarYears: number[],
+  history: boolean,
+) => {
+  const complete = values && !hasMissingYearValues(fields, values, history)
+  return {
+    fields,
+    history,
+    calendarYears,
+    partialQuotas: partialCatchmentQuotas(fields, !history),
+    catchments: complete ? summarizeCatchmentYearTotals(fields, values, calendarYears) : undefined,
+    cropShares: complete ? summarizeCropDistribution(fields, values, null, 'group') : undefined,
+  }
+}
 
 export type ColumnQuotaSummary = {
   yearsOver: number
@@ -574,6 +582,7 @@ export const haveSameFieldPlans = (
 
 type EconomicsVerdictColumn = {
   title: string
+  calendarYears: number[]
   ownProfileName: string | null
   fields: FieldRecord[]
 }
@@ -587,6 +596,7 @@ export const describeEconomicsVerdict = (
       .find(
         (right) =>
           right.ownProfileName !== left.ownProfileName &&
+          right.calendarYears.join() === left.calendarYears.join() &&
           haveSameFieldPlans(left.fields, right.fields),
       )
     if (twin) {
@@ -691,17 +701,17 @@ export type StatementPeriod = 'average' | `${number}`
 
 export const STATEMENT_AVERAGE_PERIOD: StatementPeriod = 'average'
 
-export const statementPeriodYear = (period: StatementPeriod): number | null =>
+export const statementPeriodYear = (period: StatementPeriod, calendarYears: number[]): number | null =>
   period === STATEMENT_AVERAGE_PERIOD
     ? null
-    : ROTATION_START_CALENDAR_YEAR + Number(period)
+    : calendarYears[Number(period)]
 
-export const statementPeriodLabel = (period: StatementPeriod): string =>
-  String(statementPeriodYear(period) ?? 'Gennemsnit pr. år')
+export const statementPeriodLabel = (period: StatementPeriod, calendarYears: number[]): string =>
+  String(statementPeriodYear(period, calendarYears) ?? 'Gennemsnit pr. år')
 
-export const STATEMENT_PERIODS: StatementPeriod[] = [
+export const statementPeriods = (calendarYears: number[]): StatementPeriod[] => [
   STATEMENT_AVERAGE_PERIOD,
-  ...ROTATION_CALENDAR_YEARS.map((_, index): StatementPeriod => `${index}`),
+  ...calendarYears.map((_, index): StatementPeriod => `${index}`),
 ]
 
 const EMPTY_FIGURES: StatementFigures = {

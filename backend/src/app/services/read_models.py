@@ -4,6 +4,7 @@ from collections import defaultdict
 from types import SimpleNamespace
 
 from app.domain.field import FieldRecord
+from app.domain.optimization import FULL_CALENDAR_YEARS, NUM_YEARS
 from app.domain.read_model import EconomicsStatement, FieldYearValue
 from app.domain.rotation_candidate import RotationCandidateRef
 from app.services.economics import statement_posts
@@ -63,7 +64,6 @@ def compact_years(candidate):
 
 _NOT_A_LINE = {"area_ha", "db", "years", "crops", "posts"}
 _STATEMENT_LINES = EconomicsStatement.model_fields.keys() - _NOT_A_LINE
-_CALENDAR_YEARS = 8
 
 
 def _add_year(figures, area, year):
@@ -101,7 +101,9 @@ def saved_response(response, repriced, field_years):
     }
 
 
-def saved_statement(fields, selected, repriced, *, selected_key="", repriced_key=""):
+def saved_statement(
+    fields, selected, repriced, *, selected_key="", repriced_key="", planning_years=NUM_YEARS
+):
     """The regnskab of a saved result: the optimizer's areas and rotations, priced as now.
 
     A saved result does not change when a field is edited after the run, but a
@@ -118,6 +120,7 @@ def saved_statement(fields, selected, repriced, *, selected_key="", repriced_key
         ],
         {**selected, **repriced},
         selected_key,
+        planning_years=planning_years,
     )
 
 
@@ -135,20 +138,18 @@ def _post_list(by_name):
     return sorted(posts, key=lambda post: (-abs(post["average"]), post["navn"]))
 
 
-def economics_statement(fields, candidates, economics_key=""):
+def economics_statement(fields, candidates, economics_key="", *, planning_years=NUM_YEARS):
     """The farm's regnskab as an average year, per calendar year, crop and post.
 
-    The average is the mean over each field's rotation cycle. The calendar years
-    are the candidate's eight years, which repeat the cycle, so a cycle that does
-    not divide eight gives years whose mean differs a little from the average.
+    The saved run determines the years, even after a change of settings.
     A field may name the overrides its candidate was priced with in `economics_key`;
     the others use the argument.
     """
     statement = dict.fromkeys(["area_ha", "db", *_STATEMENT_LINES], 0.0)
-    years = [defaultdict(float) for _ in range(_CALENDAR_YEARS)]
+    years = [defaultdict(float) for _ in range(planning_years)]
     crops = {}
     posts = defaultdict(
-        lambda: defaultdict(lambda: {"average": 0.0, "years": [0.0] * _CALENDAR_YEARS})
+        lambda: defaultdict(lambda: {"average": 0.0, "years": [0.0] * planning_years})
     )
 
     def crop_figures(year):
@@ -157,13 +158,13 @@ def economics_statement(fields, candidates, economics_key=""):
             key,
             {
                 "average": defaultdict(float),
-                "years": [defaultdict(float) for _ in range(_CALENDAR_YEARS)],
+                "years": [defaultdict(float) for _ in range(planning_years)],
             },
         )
 
     for field in fields:
         candidate = candidates.get(field["id"])
-        cycle = candidate.years[: candidate.active_len] if candidate else []
+        cycle = candidate.years[: min(candidate.active_len, planning_years)] if candidate else []
         if field.get("rotation_id") is None or field.get("economics_missing") or not cycle:
             continue
         area = field["area_ha"]
@@ -172,7 +173,7 @@ def economics_statement(fields, candidates, economics_key=""):
         statement["db"] += field["db2"]
         key = field.get("economics_key", economics_key)
         year_posts = [statement_posts.year_posts(year, key) for year in candidate.years]
-        calendar = candidate.years[:_CALENDAR_YEARS]
+        calendar = candidate.years[:planning_years]
         for index, year in enumerate(cycle):
             for line in _STATEMENT_LINES:
                 statement[line] += weight * (year.db_detail.get(line) or 0)
@@ -209,6 +210,7 @@ def candidate_metadata(candidate):
         "base_ref": candidate.base_ref.model_dump(mode="json") if candidate.base_ref else None,
         "active_len": candidate.active_len,
         "years": [y.year.model_dump(mode="json") for y in candidate.years],
+        "continuation_codes": list(getattr(candidate, "continuation_codes", ())),
     }
 
 
@@ -221,11 +223,11 @@ def compact_candidate_metadata(candidate):
             "id": RotationCandidateRef.model_validate(candidate["ref"]).to_id(),
             "codes": [
                 year["afgrode_kode"] for year in candidate["years"][: candidate["active_len"]]
-            ],
+            ] + candidate.get("continuation_codes", []),
         }
     return {
         "id": candidate.ref.to_id(),
-        "codes": [year.year.afgrode_kode for year in candidate.years[: candidate.active_len]],
+        "codes": list(candidate.rotation_codes),
     }
 
 
@@ -296,20 +298,20 @@ def overlay_metadata(base, overlays):
     return list(values.values())
 
 
-def field_contribution(field, candidates):
+def field_contribution(field, candidates, planning_years=NUM_YEARS):
     compact = [compact_candidate_metadata(candidate) for candidate in candidates]
     thin = [
         SimpleNamespace(
             ref=RotationCandidateRef.from_id(candidate["id"]),
             active_len=len(candidate["codes"]),
-            years=[
-                SimpleNamespace(year=SimpleNamespace(afgrode_kode=code))
-                for code in candidate["codes"]
-            ],
+            rotation_codes=tuple(candidate["codes"]),
         )
         for candidate in compact
     ]
-    return [vars(value) for value in crop_area_ranges.crop_area_ranges([field], {field.id: thin})]
+    return [
+        vars(value)
+        for value in crop_area_ranges.crop_area_ranges([field], {field.id: thin}, planning_years)
+    ]
 
 
 def combine_contributions(contributions):
@@ -323,8 +325,8 @@ def combine_contributions(contributions):
                     "afgrode_kode": code,
                     "min_average_ha": 0,
                     "max_average_ha": 0,
-                    "min_ha_by_year": [0.0] * 8,
-                    "max_ha_by_year": [0.0] * 8,
+                    "min_ha_by_year": [0.0] * len(value["min_ha_by_year"]),
+                    "max_ha_by_year": [0.0] * len(value["max_ha_by_year"]),
                     "yearly_max_average_ha": 0,
                 },
             )
@@ -348,6 +350,17 @@ def flag_fields_without_economics(response, field_years):
             for field in response["fields"]
         ],
     }
+
+
+def calendar_summary(data):
+    """Translate stored simulation positions once, for both view and summary reads."""
+    saved = data.get("saved_result") or {}
+    years = saved.get("response", {}).get("calendar_years", FULL_CALENDAR_YEARS)
+    return [
+        {**entry, "year": years[entry["year"] - 1]}
+        for entry in data["yearly_summary"]
+        if 1 <= entry["year"] <= len(years)
+    ]
 
 
 def yearly_totals(fields, field_years, *, history=False):

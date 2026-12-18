@@ -123,12 +123,20 @@ class RotationCandidateEvaluation(CamelModel):
     ref: RotationCandidateRef
     active_len: int
     years: list[RotationCandidateYearResult]
+    # The unscored end of an expanded rotation still matters for eligibility,
+    # rotation limits and the crop following the last displayed harvest.
+    continuation_codes: tuple[int, ...] = Field(default=(), exclude_if=lambda codes: not codes)
     avg_leaching_kg_n_ha: float
     avg_db_kr_ha: float
     avg_fen: float
     base_ref: RotationCandidateRef | None = None
     overrides: list[RotationPositionOverride] = Field(default_factory=list)
     start_year: int = 1
+
+    @property
+    def rotation_codes(self) -> tuple[int, ...]:
+        scored = tuple(y.year.afgrode_kode for y in self.years[: self.active_len])
+        return scored + self.continuation_codes
 
 
 class SimulationFieldCandidates(CamelModel):

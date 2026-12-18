@@ -49,7 +49,7 @@ def _snapshot(catchments=(1,), kvotes=None, leaching_by_year=(150,) * NUM_YEARS)
             )
             for leaching in leaching_by_year
         ],
-        avg_leaching_kg_n_ha=sum(leaching_by_year) / NUM_YEARS,
+        avg_leaching_kg_n_ha=sum(leaching_by_year) / len(leaching_by_year),
         avg_db_kr_ha=2_000,
         avg_fen=0,
     )
@@ -131,6 +131,20 @@ class QuotaTradeRunTests(unittest.TestCase):
         result = self.run_optimization(trades=(trade,), snapshot=snapshot)
 
         self.assertEqual(result.quota_trades[0].payment_kr_per_year, (7 * 1_750 - 1_500) / 8)
+
+    def test_short_run_prices_exactly_four_years_of_a_locked_field(self):
+        snapshot = _snapshot(leaching_by_year=(150, 50, 100, 100))
+        snapshot.simulation.optimization_settings.long_simulation = False
+        for same, kgs, payment in [(True, [50] * 4, 1750), (False, [50, -50, 0, 0], 62.5)]:
+            trade = TRADE.model_copy(update={"same_each_year": same})
+            result = self.run_optimization(trades=(trade,), snapshot=snapshot)
+            self.assertEqual(result.quota_trades[0].payment_kr_per_year, payment)
+            self.assertEqual(
+                result.quota_trades[0].trade_kg_by_year,
+                dict(zip(range(2027, 2031), kgs, strict=True)),
+            )
+            self.assertEqual(result.output.total_n_load_kg, 100)
+            self.assertEqual(result.output.db2_upper_bound, 2000 - payment)
 
     def test_yearly_trade_mode_is_preserved_in_the_response(self):
         trade = TRADE.model_copy(update={"same_each_year": False})

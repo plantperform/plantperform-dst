@@ -349,6 +349,7 @@ export type CreateSimulationInput = {
 
 export type OptimizationSettings = {
   kind: 'optimize' | 'yearly'
+  longSimulation: boolean
   excludedCropCodes: number[]
   maxNLoadByCatchment: CatchmentYearlyNLoadCaps[]
   db2SwingPct: number | null
@@ -405,6 +406,7 @@ export type RotationAssignment = {
 
 export type OptimizeSimulationResponse = {
   status: OptimizationStatus
+  calendarYears: number[]
   stoppedEarly?: boolean
   gapLimitPct?: number
   optimalityGapPct?: number | null
@@ -632,6 +634,7 @@ export type RotationPositionOverride = {
 export type RotationCandidateEvaluation = {
   ref: RotationCandidateRef
   activeLen: number
+  followingCrop?: RotationYear | null
   years: RotationCandidateYearResult[]
   avgLeachingKgNHa: number
   avgDbDkkHa: number

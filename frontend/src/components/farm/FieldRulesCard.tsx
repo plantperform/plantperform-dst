@@ -22,7 +22,7 @@ import {
   fieldMatchesQuery,
   formatNumber,
   isFieldLocked,
-  ROTATION_CALENDAR_YEARS,
+  ROTATION_START_CALENDAR_YEAR,
 } from '@/lib/field-domain'
 import { compareFields } from '@/lib/field-sort'
 import { cropLabel } from '@/lib/crop-label'
@@ -42,13 +42,11 @@ const NO_CROPS: CropCodeOption[] = []
 const NO_ROTATIONS: string[] = []
 
 const rotationByYear = (field: FieldRecord) =>
-  field.cropRotation.length === 0
-    ? []
-    : ROTATION_CALENDAR_YEARS.map((year, index) => {
-        const { cropCode, cropName } =
-          field.cropRotation[index % field.cropRotation.length]
-        return { year, name: cropName, label: cropLabel(cropCode, cropName) }
-      })
+  field.cropRotation.map(({ cropCode, cropName }, index) => ({
+    year: ROTATION_START_CALENDAR_YEAR + index,
+    name: cropName,
+    label: cropLabel(cropCode, cropName),
+  }))
 
 type FieldRuleRowProps = {
   field: FieldRecord

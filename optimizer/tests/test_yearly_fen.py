@@ -15,7 +15,7 @@ from app.domain.rotation_candidate import (
     RotationYear,
     SimulationFieldCandidates,
 )
-from app.domain.simulation import CropAreaLimit, GodningSettings
+from app.domain.simulation import CropAreaLimit, Simulation
 from optimizer.feed_allocation import fractional_feed_hint
 from optimizer.models import (
     FixedYearlyFieldContribution,
@@ -69,6 +69,7 @@ def _field(area_ha: float, locked_to: RotationCandidateEvaluation | None = None)
     locked_id = locked_to.ref.to_id() if locked_to is not None else None
     return SimpleNamespace(
         id="a",
+        imk_id=None,
         area_ha=area_ha,
         retention=None,
         kystvand_id=None,
@@ -80,6 +81,7 @@ def _field(area_ha: float, locked_to: RotationCandidateEvaluation | None = None)
 
 class FenByYearTests(unittest.TestCase):
     def setUp(self):
+        self.simulation = Simulation(id="sim", farm_id="farm", name="Test", created_at="2026-10-14")
         # These fixtures are one-year synthetic cycles, independent of loaded
         # reference rotations. Keep the FEN unit tests database-free.
         self.enterContext(
@@ -103,14 +105,8 @@ class FenByYearTests(unittest.TestCase):
         # used as-is without re-evaluating it through NLES5 and the DB tables.
         options = _expand_yearly_options(
             _field(4),
-            [_candidate((GRASS,))],
-            jbnr=1,
-            godning=GodningSettings(),
-            fdato="20/8",
-            precision_dagsbasis=False,
-            praecisionsjordbrug=False,
-            tidlig_saaning=True,
-            mellemafgrode=True,
+            SimulationFieldCandidates(field_id="a", jbnr=1, candidates=[_candidate((GRASS,))]),
+            self.simulation,
         )
         self.assertEqual(len(options), 1)
         self.assertEqual(options[0].fen_by_year, (GRASS_FE_HA * 4,) * NUM_YEARS)
@@ -129,18 +125,8 @@ class FenByYearTests(unittest.TestCase):
         one_year = _candidate((GRASS,))
         compact_one_year = parse_optimizer_input(
             optimizer_input(SimulationFieldCandidates(field_id="a", jbnr=1, candidates=[one_year]))
-        ).candidates[0]
-        options = _expand_yearly_options(
-            _field(4),
-            [compact_one_year],
-            jbnr=1,
-            godning=GodningSettings(),
-            fdato="20/8",
-            precision_dagsbasis=False,
-            praecisionsjordbrug=False,
-            tidlig_saaning=True,
-            mellemafgrode=True,
         )
+        options = _expand_yearly_options(_field(4), compact_one_year, self.simulation)
         self.assertEqual(options[0].fen_by_year, (GRASS_FE_HA * 4,) * NUM_YEARS)
 
 

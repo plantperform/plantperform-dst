@@ -1328,6 +1328,8 @@ const EconomicDetailSection = ({
 
 type RotationYearsDetailProps = {
   years: RotationCandidateYearResult[]
+  startCalendarYear?: number
+  followingCropName?: string
   areaHa: number
   retention: number | null
   selectedYearIndex?: number
@@ -1340,6 +1342,7 @@ type RotationYearsDetailProps = {
 
 export const RotationYearsDetail = ({
   years,
+  followingCropName,
   areaHa,
   retention,
   selectedYearIndex,
@@ -1348,8 +1351,8 @@ export const RotationYearsDetail = ({
   hideNNormLevel = false,
   hideEconomics = false,
   history = false,
+  startCalendarYear = firstCalendarYear(history),
 }: RotationYearsDetailProps) => {
-  const startCalendarYear = firstCalendarYear(history)
   const fieldEconomics = useContext(FieldEconomicsContext)
   const openAtYearIndex = fieldEconomics?.openAtYearIndex
   const onOpenedAtYear = fieldEconomics?.onOpenedAtYear
@@ -1434,7 +1437,7 @@ export const RotationYearsDetail = ({
 
       <KeyMetricsSection
         year={year}
-        nextCropName={years[(yearIndex + 1) % years.length].year.cropName}
+        nextCropName={years[yearIndex + 1]?.year.cropName ?? followingCropName}
         calendarYear={startCalendarYear + yearIndex}
         areaHa={areaHa}
         retention={retention}

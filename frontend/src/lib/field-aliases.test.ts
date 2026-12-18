@@ -110,6 +110,7 @@ describe('personal field display names', () => {
       runId: 'run',
       resultRevision: 3,
       response: {
+        calendarYears: [2027, 2028, 2029, 2030],
         fields: [field('result', 'first')],
         objectiveDb2: 100,
         status: 'OPTIMAL',

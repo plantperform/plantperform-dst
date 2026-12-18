@@ -194,6 +194,19 @@ def _by_code(ranges):
 
 
 class CropAreaRangeTests(unittest.TestCase):
+    def test_a_late_crop_is_reachable_only_by_shifting_a_free_field(self):
+        candidate = _candidate("62", (BARLEY,) * 4 + (BEANS, BARLEY))
+        candidate.years = candidate.years[:4]
+        candidate.continuation_codes = (BEANS, BARLEY)
+        ranges = _by_code(crop_area_ranges(
+            [_field("a", 12), _field("b", 10, locked_to="62")],
+            {"a": [candidate], "b": [candidate]}, planning_years=4,
+        ))
+        self.assertEqual(ranges[BEANS].max_average_ha, 0)
+        self.assertEqual(ranges[BEANS].yearly_max_average_ha, 3)
+        self.assertEqual(ranges[BEANS].max_ha_by_year, (12,) * 4)
+        self.assertEqual(ranges[BARLEY].min_ha_by_year, (10,) * 4)
+
     def test_average_is_capped_by_how_often_a_rotation_has_the_crop(self) -> None:
         beans_rotation = _candidate("62", (BARLEY, BARLEY, BEANS, BARLEY))
         barley_only = _candidate("1", (BARLEY,))

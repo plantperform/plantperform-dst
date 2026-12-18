@@ -7,8 +7,9 @@ import { GlossaryInfo, type GlossaryTerm } from '@/components/GlossaryInfo'
 import { useFarmReadOnly } from '@/components/farm/farm-access-context'
 import { Button } from '@/components/ui/button'
 import { cropLabelByCode } from '@/lib/crop-label'
-import { formatNumber } from '@/lib/field-domain'
+import { formatNumber, planningPeriod } from '@/lib/field-domain'
 import { maizeHarvestLabel } from '@/lib/nles5-detail-labels'
+import { configuredCalendarYears } from '@/lib/simulation-settings'
 import {
   autumnAllocationLabel,
   catchCropSowingLabel,
@@ -44,6 +45,10 @@ const basisValues = (
       value: nNormPercentagesLabel(simulation.nNormPercentages),
     },
     { label: 'Driftsform', value: fertiliser.farmingSystem },
+    {
+      label: 'Simuleringsperiode',
+      value: planningPeriod(configuredCalendarYears(simulation.optimizationSettings)),
+    },
     ...(organicNCeiling === null
       ? []
       : [{ label: 'Økologisk N-loft', value: organicNCeiling }]),

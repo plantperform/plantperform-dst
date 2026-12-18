@@ -5,13 +5,13 @@ from functools import cache
 
 from app.data import repository, simulation_store
 from app.data.optimizer_inputs import optimizer_input, parse_optimizer_input, with_udnyttet_n
+from app.domain.optimization import OptimizationInfeasibleError
 from app.domain.rotation_candidate import RotationCandidateEvaluation
 from app.domain.saedskifte import RotationDefinitionError
 from app.domain.simulation import CreateSimulationRequest, OptimizationConstraints
 from app.services.rotations.custom import simulation_scope, with_simulation_rotations
 from app.services.scenario import candidate_evaluator
 from optimizer.deadline import check_deadline
-from optimizer.orchestrator import OptimizationInfeasibleError
 from optimizer.stop import check_stop
 
 
@@ -31,27 +31,6 @@ class PreparedSnapshot:
 
     def __getitem__(self, index):
         return (self.simulation, self.fields, self.candidates)[index]
-
-
-def evaluation_args(simulation, registry, real_history, jbnr, imk_id):
-    soil = repository._soil_data_for_context(registry)
-    percolation, org_n, s_soil = soil if soil else (None, None, None)
-    return {
-        **simulation.godning.model_dump(exclude={"autumn_allocations"}),
-        "autumn_plan": simulation.godning.autumn_plan(),
-        "jbnr": jbnr,
-        "irrigated_crops": simulation.vanding.crops_for(imk_id, jbnr),
-        "fdato": simulation.eea_fdato,
-        "precision_dagsbasis": simulation.eea_precision_dagsbasis,
-        "praecisionsjordbrug": simulation.praecisionsjordbrug,
-        "tidlig_saaning": simulation.tidlig_saaning,
-        "mellemafgrode": simulation.mellemafgrode,
-        "real_history": real_history,
-        "percolation_by_kategori": percolation,
-        "org_n_topsoil": org_n,
-        "s_soil": s_soil,
-        "economics_key": simulation.economics_snapshot.overrides.cache_key(),
-    }
 
 
 def compact_candidates(simulation, full):
@@ -127,7 +106,10 @@ def prepare(simulation, fields, setup_fields, contexts, *, yearly=False):
             economics_key=simulation.economics_snapshot.overrides.cache_key(),
         )
         previous = setup_fields.get(field.id, {})
-        args = evaluation_args(simulation, registry, full.real_history, full.jbnr, field.imk_id)
+        args = candidate_evaluator.evaluation_args(
+            simulation, field.imk_id, full.jbnr, full.real_history,
+            repository._soil_data_for_context(registry),
+        )
         for key in ("manual_candidate", "fixed_candidate"):
             value = previous.get(key)
             if not value or (
@@ -172,8 +154,8 @@ def prepare(simulation, fields, setup_fields, contexts, *, yearly=False):
             if selected is None:
                 conflicts.append(field.name)
             elif selected.ref.saedskiftevariant != "permanent" and any(
-                y.year.afgrode_kode in simulation.optimization_settings.excluded_afgrodekoder
-                for y in selected.years[: selected.active_len]
+                code in simulation.optimization_settings.excluded_afgrodekoder
+                for code in selected.rotation_codes
             ):
                 conflicts.append(field.name)
             else:
@@ -232,8 +214,9 @@ def _hydrate(snapshot, selected):
             candidate.base_ref or candidate.ref,
             candidate.overrides,
             start_year=candidate.start_year,
-            **evaluation_args(
-                snapshot.simulation, registry, row.real_history, row.jbnr, imk_ids[field_id]
+            **candidate_evaluator.evaluation_args(
+                snapshot.simulation, imk_ids[field_id], row.jbnr, row.real_history,
+                repository._soil_data_for_context(registry),
             ),
         )
         if value is None:

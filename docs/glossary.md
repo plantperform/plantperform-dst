@@ -50,6 +50,8 @@ field" column is the name on the wire.
 | udledningsgrænse | `nLoadLimitKgNHa` | `udledningsgraenseKgnHa` | |
 | udledningsloft | `maxNLoadByCatchment` | `maxNLoadByKystvandopland` | |
 | gennemsnit for perioden, loft hvert år | `OptimizationKind` (`'optimize'`, `'yearly'`), `PERIOD_AVERAGE_OFFERED` | `kind` | How the udledningskvote holds in a simulation: for the average of its years, or as a ceiling in each year. Gennemsnit for perioden is hidden while `PERIOD_AVERAGE_OFFERED` is false, so every simulation is saved and run with loft hvert år |
+| lang simulering, simuleringsperiode | `longSimulation`, `calendarYears` | `longSimulation`, `calendarYears` | The setting controls the next run. A saved result supplies its own calendar years. |
+| efterfølgende afgrøde | `followingCrop` | `followingCrop` | The crop following the last harvest shown in a rotation preview or calculation. |
 | kvotegivende | `quotaEligible` | `kvotegivende` | |
 | kvotehandel (fast pris) | `QuotaTrade`, `quotaTrades`, `QuotaTradeDraft`, `SimulationQuotaTradeOptions`, `RulesQuotaTrades` | `quotaTrades` | The Kvotehandel step in Ny simulering, shown read-only under Regler › Grænser. Års-optimering may buy or sell kvote in the chosen kystvandoplande at a fixed price, an amount for each year. Needs a cap in every year and kvotegivende marker |
 | samme mængde i alle år | `sameEachYear` | `sameEachYear` | A kvotehandel that trades one amount in every year instead of an amount per year. Off for a new kvotehandel; on for trades saved before the choice existed |
@@ -207,7 +209,7 @@ field" column is the name on the wire.
 | omkostninger i alt | `totalCosts` | `omkostninger_total`, `omkostningerTotal` | |
 | regnskab for en simulering | `EconomicsStatement`, `StatementFigures`, `economicsStatement`, `STATEMENT_GROUPS`, `STATEMENT_RESULT`, `formatStatementLine` | `economicsStatement` | A saved result's dækningsbidrag line by line on Sammenlign: each calculated mark's average year times its area, summed, grouped as indtægter and omkostninger. It also holds each calendar year, each crop and each regnskabspost behind the average |
 | kr/ha eller kr i alt | `StatementUnit`, `STATEMENT_UNIT_LABELS` | | The unit the regnskab on Sammenlign is shown in |
-| enkelt år eller gennemsnit | `StatementPeriod`, `STATEMENT_PERIODS`, `statementPeriodLabel`, `statementFigures` | `years` | The period the regnskab on Sammenlign is shown for: the average year or one of the eight calendar years. A result saved before the breakdown has the average only |
+| enkelt år eller gennemsnit | `StatementPeriod`, `statementPeriods`, `statementPeriodLabel`, `statementFigures` | `years` | The period the regnskab on Sammenlign is shown for: the average year or one of the saved calendar years. A result saved before the breakdown has the average only |
 | afgrøde i regnskabet | `StatementCrop`, `statementCropRows`, `byCrop` | `crops`, `afgrodeKode`, `afgrodeNavn` | A crop under an unfolded line when Afgrøder is chosen: its average year and each calendar year, left out when it earns or costs nothing on the line |
 | regnskabspost | `StatementPost`, `statementPostRows`, `postsKey` | `posts`, `navn` | An item of an indtægt, tilskud or cost line, such as Udbytte, Halm or Pløjning, shown under the line when Poster is chosen |
 | omkostningslinjer | `lines`, `CostLine`, `treatment`, `costDkkHa` | `linjer`, `behandling`, `udgift_kr_ha` | |

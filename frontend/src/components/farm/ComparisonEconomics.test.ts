@@ -51,10 +51,16 @@ const bought: SimulationQuotaTrade = {
   paymentDkkPerYear: 8_000,
 }
 
-const column = (key: string, quotaTrades: SimulationQuotaTrade[]) =>
-  ({ key, title: key, history: false, quotaTrades }) as ComparedColumn
+const column = (
+  key: string,
+  quotaTrades: SimulationQuotaTrade[],
+  calendarYears = ROTATION_CALENDAR_YEARS,
+) => ({ key, title: key, history: false, calendarYears, quotaTrades }) as ComparedColumn
 
-const view = (columns: ComparedColumn[]) =>
+const view = (
+  columns: ComparedColumn[],
+  statements = columns.map(() => statement),
+) =>
   createElement(
     MemoryRouter,
     null,
@@ -67,7 +73,7 @@ const view = (columns: ComparedColumn[]) =>
         onHighlight: vi.fn(),
         profiles: columns.map(() => STANDARD_PROFILE),
         simulations: columns.map(() => undefined),
-        statements: columns.map(() => statement),
+        statements,
       }),
     ),
   )
@@ -101,6 +107,23 @@ describe('ComparisonEconomics', () => {
   afterEach(async () => {
     await act(async () => root.unmount())
     container.remove()
+  })
+
+  it('only offers years in the saved statements and leaves missing cells empty', async () => {
+    const short = { ...statement, years: Array(4).fill({ db: 100 }) }
+    const long = { ...statement, years: Array(8).fill({ db: 200 }) }
+    const columns = [column('Kort', [], [2027, 2028, 2029, 2030]), column('Lang', [])]
+    await act(async () => root.render(view(columns.slice(0, 1), [short])))
+    expect(container.textContent).toContain('2030')
+    expect(container.textContent).not.toContain('2031')
+    await act(async () => root.render(view(columns, [short, long])))
+    const last = [...container.querySelectorAll('button')].find(
+      (button) => button.textContent === '2034',
+    )
+    await act(async () => last!.click())
+    const cells = row(container.innerHTML, 'Dækningsbidrag')
+    expect(cells?.[1]).not.toMatch(/\d/)
+    expect(cells?.[2]).toBe('200')
   })
 
   it('adds kvotehandel to the regnskab when a simulation traded', () => {

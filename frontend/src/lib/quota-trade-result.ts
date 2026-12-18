@@ -13,7 +13,6 @@ import {
   formatSigned,
   formatWholeNumber,
   perHa,
-  ROTATION_CALENDAR_YEARS,
   type PerHaFigure,
 } from '@/lib/field-domain'
 
@@ -200,12 +199,10 @@ export const limitAfterTradesFor =
 // The same limit as limitAfterTradesFor, averaged over the period, for a
 // status of the average year.
 export const averageLimitAfterTradesFor = (trades: SimulationQuotaTrade[]) => {
-  const limitFor = limitAfterTradesFor(trades)
-  return (catchmentId: number, quotaKgN: number): number =>
-    ROTATION_CALENDAR_YEARS.reduce(
-      (sum, year) => sum + limitFor(catchmentId, year, quotaKgN),
-      0,
-    ) / ROTATION_CALENDAR_YEARS.length
+  return (catchmentId: number, quotaKgN: number): number => {
+    const trade = trades.find((entry) => entry.catchmentId === catchmentId)
+    return trade ? Math.round(quotaKgN) + quotaTradeKgIn(trade, null) : quotaKgN
+  }
 }
 
 export const limitAfterTradeIn = (
@@ -233,12 +230,11 @@ export const describeAfterTrade = (
 }
 
 // An opland's own limit in a calendar year: the cap saved under Grænser, or
-// its kvote where none is saved. With calendarYear null, the average over the
-// period.
+// its kvote where none is saved. Pass the result's calendar for the average.
 export const yearLimitKgN = (
   caps: CatchmentYearlyNLoadCaps[],
   catchmentId: number | null,
-  calendarYear: number | null,
+  period: number | number[],
   quotaKgN: number,
 ): number => {
   const saved = caps.find(
@@ -246,11 +242,9 @@ export const yearLimitKgN = (
   )?.maxNLoadByYear
   if (!saved) return quotaKgN
   const limitIn = (year: number) => saved[year] ?? quotaKgN
-  if (calendarYear !== null) return limitIn(calendarYear)
-  return (
-    ROTATION_CALENDAR_YEARS.reduce((sum, year) => sum + limitIn(year), 0) /
-    ROTATION_CALENDAR_YEARS.length
-  )
+  if (typeof period === 'number') return limitIn(period)
+  if (period.length === 0) return quotaKgN
+  return period.reduce((sum, year) => sum + limitIn(year), 0) / period.length
 }
 
 // Where a limit before any trade sits on a bar drawn so the kvote sits at

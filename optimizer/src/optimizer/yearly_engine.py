@@ -13,8 +13,7 @@ from collections.abc import Mapping
 
 from ortools.sat.python import cp_model
 
-from app.domain.optimization import NUM_YEARS
-from app.services.scenario.candidate_evaluator import START_CALENDAR_YEAR
+from app.domain.optimization import START_CALENDAR_YEAR
 from optimizer.crop_area import add_crop_area_limits
 from optimizer.deadline import OptimizationDeadlineError, solver_time_limit
 from optimizer.feed_allocation import fractional_feed_hint
@@ -58,14 +57,14 @@ def _highest_kvotegivende_n_load_by_year(
     input: YearlyOptimizationInput, kystvand_id: int
 ) -> list[float]:
     """The most udledning an opland's kvotegivende marker can have in each year."""
-    highest = [0.0] * NUM_YEARS
+    highest = [0.0] * input.planning_years
     for field in input.fields:
         if field.kvotegivende and field.kystvand_id == kystvand_id:
-            for y in range(NUM_YEARS):
+            for y in range(input.planning_years):
                 highest[y] += max(option.n_load_by_year[y] for option in field.options)
     for fixed in input.fixed_fields:
         if fixed.kvotegivende and fixed.kystvand_id == kystvand_id:
-            for y in range(NUM_YEARS):
+            for y in range(input.planning_years):
                 highest[y] += fixed.n_load_by_year[y]
     return highest
 
@@ -81,12 +80,12 @@ def _trade_bounds_by_year(
     """
     highest = _highest_kvotegivende_n_load_by_year(input, kystvand_id)
     return [
-        (-math.floor(kvote), max(0, math.ceil(highest[y] - kvote)) + 1) for y in range(NUM_YEARS)
+        (-math.floor(kvote), max(0, math.ceil(load - kvote)) + 1) for load in highest
     ]
 
 
 def _infeasible_output(
-    status: str, db2_upper_bound: float | None = None
+    status: str, planning_years: int, db2_upper_bound: float | None = None
 ) -> YearlyOptimizationOutput:
     return YearlyOptimizationOutput(
         status=status,
@@ -95,8 +94,8 @@ def _infeasible_output(
         total_n_load_kg=0,
         total_leaching_kg=0,
         total_fen=0,
-        total_db2_by_year=tuple(0.0 for _ in range(NUM_YEARS)),
-        total_n_load_by_year=tuple(0.0 for _ in range(NUM_YEARS)),
+        total_db2_by_year=(0.0,) * planning_years,
+        total_n_load_by_year=(0.0,) * planning_years,
         db2_upper_bound=db2_upper_bound,
     )
 
@@ -185,14 +184,15 @@ class YearlyModel:
                 field_choice_vars.append(variable)
             model.Add(sum(field_choice_vars) == 1)
 
-        db2_terms_by_year: list[list] = [[] for _ in range(NUM_YEARS)]
+        years = range(input.planning_years)
+        db2_terms_by_year: list[list] = [[] for _ in years]
         n_load_terms_by_kystvand_year: dict[int | None, list[list]] = defaultdict(
-            lambda: [[] for _ in range(NUM_YEARS)]
+            lambda: [[] for _ in years]
         )
         kvotegivende_n_load_terms_by_kystvand_year: dict[int | None, list[list]] = defaultdict(
-            lambda: [[] for _ in range(NUM_YEARS)]
+            lambda: [[] for _ in years]
         )
-        fen_terms_by_year: list[list] = [[] for _ in range(NUM_YEARS)]
+        fen_terms_by_year: list[list] = [[] for _ in years]
         for field in input.fields:
             check_stop()
             year_terms = n_load_terms_by_kystvand_year[field.kystvand_id]
@@ -203,7 +203,7 @@ class YearlyModel:
             )
             for option in field.options:
                 variable = choice_vars[(field.id, option.key)]
-                for y in range(NUM_YEARS):
+                for y in years:
                     db2_terms_by_year[y].append(_scale(option.db2_by_year[y]) * variable)
                     n_load_term = _scale(option.n_load_by_year[y]) * variable
                     year_terms[y].append(n_load_term)
@@ -223,7 +223,7 @@ class YearlyModel:
                 if fixed.kvotegivende
                 else None
             )
-            for y in range(NUM_YEARS):
+            for y in years:
                 db2_terms_by_year[y].append(_scale(fixed.db2_by_year[y]))
                 n_load_term = _scale(fixed.n_load_by_year[y])
                 year_terms[y].append(n_load_term)
@@ -247,7 +247,7 @@ class YearlyModel:
                 total_n_load_by_kystvand_year[kystvand_id][y]
                 for kystvand_id in total_n_load_by_kystvand_year
             )
-            for y in range(NUM_YEARS)
+            for y in years
         ]
         total_db2 = sum(total_db2_by_year)
 
@@ -271,7 +271,7 @@ class YearlyModel:
             year_totals = kvotegivende_n_load_by_kystvand_year.get(kystvand_id)
             if year_totals is None or kystvand_id in trades:
                 continue
-            for y in range(NUM_YEARS):
+            for y in years:
                 if caps[y] is not None:
                     cap = model.NewIntVar(-_NO_CAP, _NO_CAP, f"cap_{kystvand_id}_{y}")
                     self.cap_vars[(kystvand_id, y)] = cap
@@ -297,7 +297,7 @@ class YearlyModel:
                 for y, (lower, upper) in enumerate(bounds)
             ]
             if trade.same_each_year:
-                trade_vars *= NUM_YEARS
+                trade_vars *= input.planning_years
             quota_payments.extend(
                 _scale(trade.buy_price_kr_per_kg) * bought
                 - _scale(trade.sell_price_kr_per_kg) * sold
@@ -314,7 +314,7 @@ class YearlyModel:
         # does for the period; a mark may exceed it if the others stay below.
         ceiling = constraints.max_udnyttet_n_per_harmoni_ha
         if ceiling is not None:
-            for y in range(NUM_YEARS):
+            for y in years:
                 chosen_excess = sum(
                     _ceil_scale(
                         option.udnyttet_n_by_year[y] - ceiling * option.harmoni_area_by_year[y]
@@ -338,18 +338,19 @@ class YearlyModel:
             pct = constraints.db2_swing_pct
             upper = round(100 + pct)
             lower = round(max(0, 100 - pct))
-            for y in range(NUM_YEARS):
-                model.Add(total_db2_by_year[y] * NUM_YEARS * 100 <= total_db2 * upper).with_name(
+            for y in years:
+                annual = total_db2_by_year[y] * input.planning_years * 100
+                model.Add(annual <= total_db2 * upper).with_name(
                     f"højst {number(pct)} % udsving i DB2 i {START_CALENDAR_YEAR + y}"
                 )
-                model.Add(total_db2_by_year[y] * NUM_YEARS * 100 >= total_db2 * lower).with_name(
+                model.Add(annual >= total_db2 * lower).with_name(
                     f"højst {number(pct)} % udsving i DB2 i {START_CALENDAR_YEAR + y}"
                 )
 
         # Unlike the scenarie-average bound in engine.py's solve(), min_fen/max_fen
         # hold in every calendar year: a herd needs its foderenheder each year, so a
         # surplus in one year cannot make up for a shortfall in another.
-        for y in range(NUM_YEARS):
+        for y in years:
             if constraints.min_fen is not None:
                 model.Add(total_fen_by_year[y] >= _scale(constraints.min_fen)).with_name(
                     f"mindst {number(constraints.min_fen)} foderenheder i {START_CALENDAR_YEAR + y}"
@@ -359,7 +360,7 @@ class YearlyModel:
                     f"højst {number(constraints.max_fen)} foderenheder i {START_CALENDAR_YEAR + y}"
                 )
 
-        # total_db2 adds up all NUM_YEARS years, and each year's trade is paid in
+        # total_db2 adds up all planning years, and each year's trade is paid in
         # that year. The swing limit above stays on the crops' DB2, also when the
         # trade varies by year: the limit is about the crops' income varying.
         self.net_db2 = total_db2 - sum(quota_payments)
@@ -436,6 +437,7 @@ class YearlyModel:
         on_progress: ProgressReporter | None = None,
     ) -> YearlyOptimizationOutput:
         input = self.input
+        years = input.planning_years
         self._set_caps(caps)
         verified = None
         if feed_hint or (hint and require_solution and input.constraints.min_fen and input.fields):
@@ -458,14 +460,14 @@ class YearlyModel:
                 "yearly_feed_start verified=%s duration_seconds=%.3f", verified is not None, elapsed
             )
             if status == cp_model.INFEASIBLE:
-                return _infeasible_output("INFEASIBLE")
+                return _infeasible_output("INFEASIBLE", years)
             time_limit_seconds = max(0, time_limit_seconds - elapsed)
         verified_bounds = None
         if verified is None:
             set_rotation_hint(self.model, self.choice_vars, hint)
         else:
             # Include trade amounts and caps: this is a complete feasible hint.
-            verified_bounds = SearchBounds(-math.inf, SCALE * NUM_YEARS, on_progress)
+            verified_bounds = SearchBounds(-math.inf, SCALE * years, on_progress)
             verified_bounds.update(math.inf, verified.value(self.net_db2))
             self.model.clear_hints()
             values = verified.response_proto.solution
@@ -481,7 +483,7 @@ class YearlyModel:
                     self.rotation_groups,
                     time_limit_seconds,
                     relative_gap_limit,
-                    SCALE * NUM_YEARS,
+                    SCALE * years,
                     on_progress,
                     verified_plan=(verified, verified.value(self.net_db2)) if verified else None,
                 )
@@ -491,7 +493,7 @@ class YearlyModel:
                     time_limit_seconds,
                     relative_gap_limit,
                     require_solution=require_solution,
-                    objective_units_per_dkk_year=SCALE * NUM_YEARS,
+                    objective_units_per_dkk_year=SCALE * years,
                     on_progress=on_progress,
                     bounds=verified_bounds,
                 )
@@ -513,40 +515,35 @@ class YearlyModel:
             solver, status = verified, cp_model.FEASIBLE
         # The objective sums the scaled DB2 of every year, less any quota
         # payments; total_db2 is the unscaled yearly average.
-        db2_upper_bound = bound / (SCALE * NUM_YEARS) if math.isfinite(bound) else None
+        db2_upper_bound = bound / (SCALE * years) if math.isfinite(bound) else None
 
         if status == cp_model.OPTIMAL:
             output_status = "OPTIMAL"
         elif status == cp_model.FEASIBLE:
             output_status = "FEASIBLE"
         elif status == cp_model.INFEASIBLE:
-            return _infeasible_output("INFEASIBLE")
+            return _infeasible_output("INFEASIBLE", years)
         else:
-            return _infeasible_output("UNKNOWN", db2_upper_bound)
+            return _infeasible_output("UNKNOWN", years, db2_upper_bound)
 
         assignments = []
         # Same averaging convention as the solved fields below: db2_by_year/
         # n_load_by_year/leaching_by_year hold one real calendar-year value each.
-        total_db2_value = sum(sum(fixed.db2_by_year) / NUM_YEARS for fixed in input.fixed_fields)
+        total_db2_value = sum(sum(fixed.db2_by_year) / years for fixed in input.fixed_fields)
         total_n_load_value = sum(
-            sum(fixed.n_load_by_year) / NUM_YEARS for fixed in input.fixed_fields
+            sum(fixed.n_load_by_year) / years for fixed in input.fixed_fields
         )
         total_leaching_value = sum(
-            sum(fixed.leaching_by_year) / NUM_YEARS for fixed in input.fixed_fields
+            sum(fixed.leaching_by_year) / years for fixed in input.fixed_fields
         )
         total_fen_value = sum(fixed.fen for fixed in input.fixed_fields)
         for field in input.fields:
             for option in field.options:
                 if solver.BooleanValue(self.choice_vars[(field.id, option.key)]):
-                    # db2_by_year/n_load_by_year/leaching_by_year hold one real
-                    # calendar-year value each (8 entries) — summing all 8 gives
-                    # a whole rotation-cycle total, 8x too large compared to what
-                    # every other code path (engine.py's solve(), _build_options,
-                    # apply_manual_rotation) treats a field's db2/n_load/leaching
-                    # as: one representative year. Average, don't sum, to match.
-                    db2_value = sum(option.db2_by_year) / NUM_YEARS
-                    n_load_value = sum(option.n_load_by_year) / NUM_YEARS
-                    leaching_value = sum(option.leaching_by_year) / NUM_YEARS
+                    # Field figures represent an average year, not a period total.
+                    db2_value = sum(option.db2_by_year) / years
+                    n_load_value = sum(option.n_load_by_year) / years
+                    leaching_value = sum(option.leaching_by_year) / years
                     assignments.append(
                         AssignedRotation(
                             field_id=field.id,
@@ -567,7 +564,7 @@ class YearlyModel:
         scaled_db2_by_year = tuple(solver.value(total) for total in self.total_db2_by_year)
         saved_net_db2 = sum(scaled_db2_by_year)
         total_n_load_by_year_value = tuple(
-            solver.Value(self.total_n_load_by_year[y]) / SCALE for y in range(NUM_YEARS)
+            solver.Value(total) / SCALE for total in self.total_n_load_by_year
         )
 
         quota_trades = {}
@@ -583,10 +580,10 @@ class YearlyModel:
                     -math.floor(kvote),
                     -((_scale(kvote) - solver.Value(year_totals[y])) // SCALE),
                 )
-                for y in range(NUM_YEARS)
+                for y in range(years)
             )
             quota_trades[kystvand_id] = (
-                (max(needed),) * NUM_YEARS if trade.same_each_year else needed
+                (max(needed),) * years if trade.same_each_year else needed
             )
             saved_net_db2 -= sum(
                 kg * _scale(trade.buy_price_kr_per_kg if kg >= 0 else trade.sell_price_kr_per_kg)

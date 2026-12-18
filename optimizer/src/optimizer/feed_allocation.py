@@ -8,7 +8,7 @@ from itertools import chain
 
 from ortools.linear_solver import pywraplp
 
-from app.domain.optimization import NUM_YEARS, OptimizationInfeasibleError
+from app.domain.optimization import OptimizationInfeasibleError
 from optimizer.infeasibility import number
 from optimizer.models import (
     SCALE,
@@ -33,6 +33,7 @@ class _Limit:
 
 def _certified_feed_bound(
     fields: tuple[YearlyFieldInput, ...],
+    planning_years: int,
     rows: list[_Limit],
     coefficients: Callable[[YearlyFieldInput, YearlyRotationOption], Iterable[tuple[int, int]]],
     deadline: float,
@@ -47,7 +48,7 @@ def _certified_feed_bound(
         if not math.isfinite(price):
             return None
         weights.append(max(0, round(price)))
-    feed_weight = sum(weights[:NUM_YEARS])
+    feed_weight = sum(weights[:planning_years])
     if not feed_weight:
         return None
     rhs = sum(p * row.rhs for p, row in zip(weights, rows, strict=True))
@@ -62,7 +63,7 @@ def _certified_feed_bound(
 
 
 def fractional_feed_hint(input: YearlyOptimizationInput, deadline: float) -> dict[str, str] | None:
-    """Maximize the worst year's FEN with the same field fractions across all eight years.
+    """Maximize the worst year's FEN with the same field fractions across all planning years.
 
     Crop area and non-traded catchment caps hold here. The integer search checks
     the other rules (including trades) and verifies every whole-field choice.
@@ -76,7 +77,7 @@ def fractional_feed_hint(input: YearlyOptimizationInput, deadline: float) -> dic
     worst_year = lp.NumVar(-lp.infinity(), lp.infinity(), "worst_year")
     lp.Maximize(worst_year)
     lp.SetSolverSpecificParametersAsString("use_dual_simplex: true")
-    years = range(NUM_YEARS)
+    years = range(input.planning_years)
     rows = []
 
     def upper_bound(rhs: int, unit: int) -> int:
@@ -158,7 +159,9 @@ def fractional_feed_hint(input: YearlyOptimizationInput, deadline: float) -> dic
 
     required = scale(minimum)
     if worst_year.solution_value() * _FEED_UNIT < required:
-        highest = _certified_feed_bound(input.fields, rows, coefficients, deadline)
+        highest = _certified_feed_bound(
+            input.fields, input.planning_years, rows, coefficients, deadline
+        )
         if highest is not None and highest < required:
             raise OptimizationInfeasibleError(
                 "Med de valgte sædskifter og grænser kan bedriften højst opnå "

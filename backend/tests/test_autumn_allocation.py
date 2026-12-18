@@ -10,11 +10,11 @@ os.environ.setdefault(
 )
 
 from app.api.v0 import rotation_candidates
+from app.api.v0.simulations import RotationDetailResponse
 from app.domain.rotation_candidate import RotationCandidateRef
 from app.domain.simulation import GodningSettings
 from app.services.rotations import autumn_n
 from app.services.scenario import candidate_evaluator
-from optimizer import preparation
 
 VAARBYG = 1
 VINTERHVEDE = 11
@@ -159,10 +159,7 @@ class GodningSettingsTests(unittest.TestCase):
             autumn_allocations=[{"afgrode_kode": VINTERRAPS, "kg_n_ha": 40.0}]
         )
         simulation = unittest.mock.MagicMock(godning=godning)
-        with patch.object(
-            preparation.repository, "_soil_data_for_context", return_value=None
-        ):
-            args = preparation.evaluation_args(simulation, None, None, 4, None)
+        args = candidate_evaluator.evaluation_args(simulation, None, 4, None, None)
         self.assertEqual(args["autumn_plan"], ((VINTERRAPS, 40.0, False),))
         self.assertNotIn("autumn_allocations", args)
 
@@ -290,7 +287,9 @@ class EvaluateSequenceTests(unittest.TestCase):
         self.db_inputs.setdefault(code, []).append(values)
         return {"db": 0.0, "udbytte": 0.0, "udbytteenhed": ""}
 
-    def evaluate(self, crops, secondary=None, plan=(), org=0.0, real_history=None):
+    def evaluate(
+        self, crops, secondary=None, plan=(), org=0.0, real_history=None, planning_years=8,
+    ):
         count = len(crops)
         secondary = secondary or [None] * count
         return candidate_evaluator.evaluate_sequence_for_mark(
@@ -306,10 +305,30 @@ class EvaluateSequenceTests(unittest.TestCase):
             False,
             real_history=real_history,
             autumn_plan=plan,
+            planning_years=planning_years,
         )
 
     def position(self, index: int) -> dict:
         return self.leaching_inputs[candidate_evaluator.START_CALENDAR_YEAR + index]
+
+    def test_fourth_year_uses_fifth_harvest_and_keeps_cyclic_lookbacks(self):
+        crops = [VAARBYG] * 4 + [VINTERRAPS, VAARBYG, VINTERHVEDE, GRAES]
+        plan = ((VINTERRAPS, 40.0, True),)
+        long = self.evaluate(crops, plan=plan, org=100)
+        expected = [self.position(i) for i in range(4)]
+        self.leaching_inputs.clear()
+        self.db_inputs.clear()
+        short = self.evaluate(crops, plan=plan, org=100, planning_years=4)
+        self.assertEqual(short.years, long.years[:4])
+        self.assertEqual(short.rotation_codes, tuple(crops))
+        self.assertEqual(list(self.leaching_inputs.values()), expected)
+        self.assertEqual(set(self.db_inputs), {VAARBYG})
+        self.assertEqual(self.position(0)["prev_afgrode_kode"], GRAES)
+        self.assertEqual(self.position(3)["next_afgrode_kode"], VINTERRAPS)
+        self.assertEqual(self.position(3)["mnca"], 40)
+        self.assertAlmostEqual(self.position(3)["g0"], 140 * 30 / 70)
+        detail = RotationDetailResponse.model_validate(short, from_attributes=True)
+        self.assertEqual(detail.following_crop, long.years[4].year)
 
     def test_autumn_n_counts_in_the_year_before_the_harvest(self) -> None:
         self.evaluate([VINTERHVEDE, VINTERRAPS], plan=((VINTERRAPS, 40.0, False),))

@@ -1,7 +1,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
-from pydantic import Field
+from pydantic import Field, computed_field
 from starlette.status import HTTP_204_NO_CONTENT
 
 from app.api.v0.memberships import require_farm_write_access
@@ -60,11 +60,12 @@ from app.domain.quota_value import (
     QuotaValueRequest,
     QuotaValueResult,
 )
-from app.domain.read_model import SimulationView
+from app.domain.read_model import SimulationView, YearlyTotal
 from app.domain.rotation_candidate import (
     RotationCandidateEvaluation,
     RotationCandidateRef,
     RotationPositionOverride,
+    RotationYear,
 )
 from app.domain.saedskifte import RotationDefinitionError
 from app.domain.simulation import (
@@ -87,11 +88,7 @@ from app.services.optimization.jobs import (
 )
 from app.services.optimization.local import execute_quota_value_when_ready
 from app.services.rotations import afgroede_normer
-from app.services.rotations.custom import simulation_scope
 from app.services.scenario import options
-from app.services.scenario.candidate_evaluator import (
-    evaluate_with_overrides,
-)
 from app.services.scenario.quota_trade import (
     TradeSimulationConflictError,
     TradeSimulationNotFoundError,
@@ -100,9 +97,8 @@ from app.services.scenario.quota_trade import (
 from app.services.scenario.rotations import (
     ManualRotationNotFoundError,
     apply_manual_rotation,
+    evaluate_manual_rotation,
 )
-
-NUM_ROTATION_YEARS = 8
 
 CurrentUser = Annotated[AuthenticatedUser, Depends(current_user)]
 
@@ -140,14 +136,6 @@ router = APIRouter(
     tags=["simulations"],
     dependencies=[Depends(require_farm_write_access), Depends(require_completed_creation)],
 )
-
-
-class YearlySummaryEntryResponse(CamelModel):
-    year: int
-    total_n_load_kg: float
-    total_db2: float
-    total_fen: float
-    field_count: int
 
 
 @router.get("", response_model=list[Simulation])
@@ -572,9 +560,24 @@ def patch_farm_simulation_field(
     return field
 
 
+class RotationDetailResponse(RotationCandidateEvaluation):
+    continuation_codes: tuple[int, ...] = Field(default=(), exclude=True)
+
+    @computed_field
+    @property
+    def following_crop(self) -> RotationYear | None:
+        if not self.continuation_codes:
+            return self.years[0].year if self.years else None
+        code = self.continuation_codes[0]
+        return RotationYear(
+            afgrode_kode=code,
+            afgrode_navn=afgroede_normer.lookup_crop_params(code).get("navn", str(code)),
+        )
+
+
 @router.get(
     "/{simulation_id}/fields/{field_id}/candidate-detail",
-    response_model=RotationCandidateEvaluation,
+    response_model=RotationDetailResponse,
 )
 def get_farm_simulation_field_candidate_detail(
     farm_id: str,
@@ -606,7 +609,7 @@ class RecomputeFieldRotationRequest(CamelModel):
 
 @router.post(
     "/{simulation_id}/fields/{field_id}/preview-rotation",
-    response_model=RotationCandidateEvaluation,
+    response_model=RotationDetailResponse,
 )
 def post_farm_simulation_field_preview_rotation(
     farm_id: str,
@@ -639,36 +642,9 @@ def post_farm_simulation_field_preview_rotation(
         raise HTTPException(status_code=409, detail=str(error)) from error
     if field is None:
         raise HTTPException(status_code=404, detail="Mark ikke fundet")
-    soil_data = candidates_row.soil_data
-    percolation, org_n_topsoil, s_soil = soil_data if soil_data is not None else (None, None, None)
-
-    godning = simulation.godning
-    with simulation_scope(simulation):
-        candidate = evaluate_with_overrides(
-            request.base_ref,
-            request.overrides,
-            jbnr=candidates_row.jbnr,
-            driftsform=godning.driftsform,
-            org_mineral_n=godning.org_mineral_n,
-            mineralsk_andel_pct=godning.mineralsk_andel_pct,
-            only_organic=godning.only_organic,
-            n_indhold_kg_per_ton=godning.n_indhold_kg_per_ton,
-            oeko_n_loft=godning.oeko_n_loft,
-            fdato=simulation.eea_fdato,
-            precision_dagsbasis=simulation.eea_precision_dagsbasis,
-            majs_hoestdato=simulation.majs_hoestdato,
-            praecisionsjordbrug=simulation.praecisionsjordbrug,
-            tidlig_saaning=simulation.tidlig_saaning,
-            mellemafgrode=simulation.mellemafgrode,
-            start_year=request.start_year,
-            real_history=candidates_row.real_history,
-            percolation_by_kategori=percolation,
-            org_n_topsoil=org_n_topsoil,
-            s_soil=s_soil,
-            economics_key=simulation.economics_snapshot.overrides.cache_key(),
-            autumn_plan=godning.autumn_plan(),
-            irrigated_crops=simulation.vanding.crops_for(field.imk_id, candidates_row.jbnr),
-        )
+    candidate = evaluate_manual_rotation(
+        simulation, field, candidates_row, request.base_ref, request.overrides, request.start_year
+    )
     if candidate is None:
         raise HTTPException(status_code=422, detail="Rotationen kunne ikke beregnes")
 
@@ -715,17 +691,17 @@ def post_farm_simulation_field_apply_rotation(
 
 @router.get(
     "/{simulation_id}/yearly-summary",
-    response_model=list[YearlySummaryEntryResponse],
+    response_model=list[YearlyTotal],
 )
 def get_farm_simulation_yearly_summary(
     farm_id: str,
     simulation_id: str,
     user: CurrentUser,
-) -> list[YearlySummaryEntryResponse]:
+) -> list[YearlyTotal]:
     summary = simulation_part(farm_id, simulation_id, user.email, "yearly_summary")
     if summary is None:
         raise HTTPException(status_code=404, detail="Simulering ikke fundet")
-    return [YearlySummaryEntryResponse.model_validate(value) for value in summary]
+    return [YearlyTotal.model_validate(value) for value in summary]
 
 
 def _economics_action(action, *args):

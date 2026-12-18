@@ -35,8 +35,12 @@ def _reprice_pick(setup, pick, candidate, simulation, snapshot, jbnr):
     setup.pop("economics_pick", None)
     if not pick:
         return
-    if candidate is None or candidate.ref.to_id() != (
-        RotationCandidateRef.model_validate(pick["ref"]).to_id()
+    # A manual edit after switching horizons can reuse the same rotation ID
+    # while pricing a different set of harvests.
+    if (
+        candidate is None
+        or len(candidate.years) != len(pick["years"])
+        or candidate.ref.to_id() != RotationCandidateRef.model_validate(pick["ref"]).to_id()
     ):
         setup["economics_pick"] = recalculate_document(pick, simulation, snapshot, jbnr)
 

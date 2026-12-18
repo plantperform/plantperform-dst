@@ -60,9 +60,9 @@ import {
   fieldDisplayName,
   fieldOwnerName,
   fieldTitle,
-  firstCalendarYear,
   formatFieldCount,
   isFieldLocked,
+  type SelectedYear,
   yearNLoadKgHa,
 } from '@/lib/field-domain'
 import {
@@ -229,7 +229,7 @@ type FarmFieldsMapProps = {
   lockingFieldId: string | null
   onToggleLock: (field: FieldRecord) => void
   onBindRotation: (field: FieldRecord) => void
-  selectedYearIndex?: number | null
+  selectedYear: SelectedYear | null
   yearValues?: FieldYearValues
   yearValuesLoading?: boolean
   // The sædskifter of the whole farm and their colours, as in the Sædskifter
@@ -314,7 +314,7 @@ export const FarmFieldsMap = ({
   lockingFieldId,
   onToggleLock,
   onBindRotation,
-  selectedYearIndex = null,
+  selectedYear,
   yearValues,
   yearValuesLoading = false,
   rotationShares = NO_ROTATION_SHARES,
@@ -372,10 +372,9 @@ export const FarmFieldsMap = ({
   const [previousHasSelectedYear, setPreviousHasSelectedYear] = useState(false)
   const [colorByBeforeYear, setColorByBeforeYear] =
     useState<ColorAttribute | null>(null)
-  const hasSelectedYear = mode !== 'rules' && selectedYearIndex !== null
-  const yearIndex = hasSelectedYear ? selectedYearIndex : null
-  const selectedCalendarYear =
-    yearIndex !== null ? firstCalendarYear(!isSimulationView) + yearIndex : null
+  const hasSelectedYear = mode !== 'rules' && selectedYear !== null
+  const yearIndex = hasSelectedYear ? selectedYear.index : null
+  const selectedCalendarYear = hasSelectedYear ? selectedYear.calendarYear : null
   const selectedColorBy =
     colorBySelection.forMode === mode
       ? colorBySelection.value

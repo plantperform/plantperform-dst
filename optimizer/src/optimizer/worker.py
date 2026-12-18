@@ -11,10 +11,10 @@ from app.data import optimization_store
 from app.domain.optimization import (
     EXECUTION_TIMEOUT_SECONDS,
     MAX_JOB_ATTEMPTS,
-    NUM_YEARS,
     RETRY_DELAY_SECONDS,
     DeliveryOutcome,
     ExecutionResult,
+    OptimizationInfeasibleError,
     OptimizeSimulationRequest,
     OptimizeSimulationResponse,
     YearlyOptimizeSimulationRequest,
@@ -22,7 +22,6 @@ from app.domain.optimization import (
 from app.domain.soil import MissingSoilDataError
 from app.services.optimization.failures import is_transient
 from app.services.rotations.custom import simulation_scope
-from app.services.scenario.candidate_evaluator import START_CALENDAR_YEAR
 from optimizer.deadline import (
     SOLVER_TIME_LIMIT_SECONDS,
     OptimizationDeadlineError,
@@ -31,7 +30,6 @@ from optimizer.deadline import (
 )
 from optimizer.memory import memory_observation
 from optimizer.orchestrator import (
-    OptimizationInfeasibleError,
     QuotaShortfallError,
     UntradableQuotaError,
     run_optimization,
@@ -72,12 +70,11 @@ def _timed_phase(phase, simulation_id, run_id, *, field_count=None, candidate_co
 
 def yearly_caps(
     request: YearlyOptimizeSimulationRequest,
+    calendar_years: tuple[int, ...],
 ) -> dict[int | None, tuple[float | None, ...]]:
-    """The request's per-calendar-year caps as one tuple of NUM_YEARS per opland."""
+    """Only apply saved caps inside the captured planning window."""
     return {
-        cap.kystvand_id: tuple(
-            cap.max_n_load_by_year.get(START_CALENDAR_YEAR + i) for i in range(NUM_YEARS)
-        )
+        cap.kystvand_id: tuple(cap.max_n_load_by_year.get(year) for year in calendar_years)
         for cap in request.max_n_load_by_kystvandopland
     }
 
@@ -157,6 +154,7 @@ def execute(
                 else OptimizeSimulationRequest
             )
             request = request_type.model_validate(row["parameters"])
+            calendar_years = snapshot[0].optimization_settings.calendar_years
             args = (farm_id, simulation_id, SOLVER_TIME_LIMIT_SECONDS)
             excluded = frozenset(request.excluded_afgrodekoder)
             hint = {
@@ -167,7 +165,7 @@ def execute(
                 if row["kind"] == "yearly":
                     solved = run_yearly_optimization(
                         *args,
-                        yearly_caps(request),
+                        yearly_caps(request, calendar_years),
                         request.db2_swing_pct,
                         excluded,
                         row["requested_by"],
@@ -199,6 +197,7 @@ def execute(
                 return ExecutionResult(DeliveryOutcome.ACK)
             check_deadline()
             response = OptimizeSimulationResponse(
+                calendar_years=calendar_years,
                 status="FEASIBLE" if interrupted.is_set() else solved.output.status,
                 stopped_early=interrupted.is_set(),
                 gap_limit_pct=solved.output.gap_limit_pct,
@@ -213,11 +212,11 @@ def execute(
                     for a in solved.output.assignments
                 ],
                 total_db2_by_year={
-                    START_CALENDAR_YEAR + i: v
+                    calendar_years[i]: v
                     for i, v in enumerate(getattr(solved.output, "total_db2_by_year", ()))
                 },
                 total_n_load_by_year={
-                    START_CALENDAR_YEAR + i: v
+                    calendar_years[i]: v
                     for i, v in enumerate(getattr(solved.output, "total_n_load_by_year", ()))
                 },
                 quota_trades=list(getattr(solved, "quota_trades", ())),

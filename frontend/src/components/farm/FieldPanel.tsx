@@ -12,7 +12,6 @@ import type {
 } from '@/api/types'
 import { GlossaryInfo, type GlossaryTerm } from '@/components/GlossaryInfo'
 import { useCatchmentLabels } from '@/components/farm/catchment-options'
-import { CropGroupTile } from '@/components/farm/CropGroupTile'
 import { TEXT_LINK_CLASS } from '@/components/farm/economics-ui'
 import { useFarmReadOnly } from '@/components/farm/farm-access-context'
 import {
@@ -28,8 +27,6 @@ import { RotationDetailPanel } from '@/components/farm/RotationDetailPanel'
 import { AppTooltip } from '@/components/ui/app-tooltip'
 import { Button } from '@/components/ui/button'
 import { DisclosureButton } from '@/components/ui/disclosure-button'
-import { cropGroupFor } from '@/lib/crop-groups'
-import { cropLabel } from '@/lib/crop-label'
 import {
   EXCLUDED_FROM_CALCULATION,
   fieldFigure,
@@ -41,6 +38,7 @@ import {
   QUOTA_STATUS_STYLES,
   type PerHaFigure,
   type QuotaStatus,
+  type SelectedYear,
 } from '@/lib/field-domain'
 import { cn } from '@/lib/utils'
 
@@ -136,11 +134,12 @@ const MetricCard = ({
 
 type FieldPanelProps = {
   farmId: string
+  startCalendarYear?: number
   field: FieldRecord
   isSimulationView: boolean
   simulationId?: string
   simulation?: Simulation
-  selectedYearIndex?: number | null
+  selectedYear: SelectedYear | null
   onSelectedYearIndexChange?: (index: number | null) => void
   yearValues?: DisplayYearValue[]
   yearValuesLoading?: boolean
@@ -152,11 +151,12 @@ type FieldPanelProps = {
 
 export const FieldPanel = ({
   farmId,
+  startCalendarYear,
   field,
   isSimulationView,
   simulationId,
   simulation,
-  selectedYearIndex = null,
+  selectedYear,
   onSelectedYearIndexChange,
   yearValues,
   yearValuesLoading = false,
@@ -202,23 +202,18 @@ export const FieldPanel = ({
       : calculated
         ? { value: figure.value, detail: figure.total }
         : { value: 'Ikke beregnet', muted: true }
-  const rotationStartYear = firstCalendarYear(!isSimulationView)
+  const rotationStartYear = startCalendarYear ?? firstCalendarYear(!isSimulationView)
   const quotaStatus = getFieldQuotaStatus(field, isSimulationView)
   const canShowCalcSection =
     !isSimulationView || (Boolean(simulationId) && field.rotationId !== null)
   const canEditRotation = isSimulationView && Boolean(simulationId)
   const rotationYearCount = yearValues?.length ?? field.cropRotation.length
   const highlightIndex =
-    selectedYearIndex !== null && selectedYearIndex < rotationYearCount
-      ? selectedYearIndex
-      : null
+    selectedYear && selectedYear.index < rotationYearCount ? selectedYear.index : null
   const hasYearValues = yearValues !== undefined && yearValues.length > 0
-  const selectedCalendarYear =
-    selectedYearIndex !== null ? rotationStartYear + selectedYearIndex : null
+  const selectedCalendarYear = selectedYear?.calendarYear ?? null
   const yearOutsideRotation =
     selectedCalendarYear !== null && highlightIndex === null
-  const restartYear = rotationStartYear + field.cropRotation.length
-  const firstYear = field.cropRotation[0]
 
   const metaParts = [
     `${formatNumber(field.areaHa)} ha`,
@@ -336,7 +331,7 @@ export const FieldPanel = ({
             {field.cropRotation.length > 0 ? (
               <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
                 {isSimulationView
-                  ? `Marken følger en fast plan på ${field.cropRotation.length} år, der gentager sig. Markens tal er gennemsnittet over planens år.`
+                  ? 'Markens tal er gennemsnittet for de viste år.'
                   : 'Markens registrerede afgrøder de seneste år, fra markregistret.'}
               </p>
             ) : null}
@@ -359,8 +354,7 @@ export const FieldPanel = ({
               />
               {yearOutsideRotation ? (
                 <p className="pt-2 text-xs text-muted-foreground">
-                  {selectedCalendarYear} ligger uden for markens sædskifte (
-                  {rotationYearCount} år)
+                  Der er ingen beregning for marken i {selectedCalendarYear}.
                 </p>
               ) : null}
               {!hasYearValues && !yearValuesLoading ? (
@@ -369,17 +363,6 @@ export const FieldPanel = ({
                     ? 'Ikke beregnet endnu - kør Optimér for tal pr. år'
                     : 'Ingen beregnet udledning for markens historik'}
                 </p>
-              ) : null}
-              {isSimulationView ? (
-                <div className="mt-2 flex items-center gap-1.5 border-t pt-2 text-xs leading-4 text-muted-foreground tabular-nums">
-                  <CropGroupTile
-                    group={cropGroupFor(firstYear.cropCode, firstYear.cropName)}
-                  />
-                  <span>
-                    {restartYear}: forfra med{' '}
-                    {cropLabel(firstYear.cropCode, firstYear.cropName)}
-                  </span>
-                </div>
               ) : null}
             </>
           )}
@@ -408,9 +391,10 @@ export const FieldPanel = ({
                   {isSimulationView ? (
                     <RotationDetailPanel
                       farmId={farmId}
+                      startCalendarYear={rotationStartYear}
                       simulationId={simulationId as string}
                       fieldId={field.id}
-                      rotationId={field.rotationId}
+                      assignmentKey={`${field.rotationId}:${field.cropRotation.length}`}
                       areaHa={field.areaHa}
                       retention={field.retention}
                       selectedYearIndex={highlightIndex ?? undefined}

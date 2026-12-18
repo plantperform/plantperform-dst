@@ -49,16 +49,16 @@ const field = (overrides: Partial<FieldRecord>): FieldRecord => ({
 describe('summarizeCatchmentYearStatuses', () => {
   it('lists the calendar years a simulation is over the quota', () => {
     const totals: CatchmentTotalsByYear = new Map([
-      [7, years({ 1: [90, 100], 2: [110, 100], 3: [80, 100], 6: [120, 100] })],
+      [7, years({ 2035: [90, 100], 2036: [110, 100], 2037: [80, 100], 2040: [120, 100] })],
     ])
-    expect(summarizeCatchmentYearStatuses(totals, false)).toEqual([
-      { catchmentId: 7, level: 'over', overYears: [2028, 2032] },
+    expect(summarizeCatchmentYearStatuses(totals)).toEqual([
+      { catchmentId: 7, level: 'over', overYears: [2036, 2040] },
     ])
   })
 
   it('measures each year against the limit after a kvotehandel', () => {
     const totals: CatchmentTotalsByYear = new Map([
-      [7, years({ 1: [110, 100], 2: [130, 100], 3: [60, 100] })],
+      [7, years({ 2027: [110, 100], 2028: [130, 100], 2029: [60, 100] })],
     ])
     // Bought 20 kg N each year: only 2028 is still over. Selling 50 kg N in
     // 2029 makes that year over too.
@@ -66,7 +66,6 @@ describe('summarizeCatchmentYearStatuses', () => {
     expect(
       summarizeCatchmentYearStatuses(
         totals,
-        false,
         new Map(),
         (catchmentId, calendarYear, quotaKgN) =>
           catchmentId === 7
@@ -80,79 +79,79 @@ describe('summarizeCatchmentYearStatuses', () => {
     const totals: CatchmentTotalsByYear = new Map([
       [7, years({ 2024: [80, 100], 2026: [105, 100] })],
     ])
-    expect(summarizeCatchmentYearStatuses(totals, true)).toEqual([
+    expect(summarizeCatchmentYearStatuses(totals)).toEqual([
       { catchmentId: 7, level: 'over', overYears: [2026] },
     ])
   })
 
   it('is near the quota when no year is over but the average is at least 90 %', () => {
     const totals: CatchmentTotalsByYear = new Map([
-      [7, years({ 1: [95, 100], 2: [88, 100] })],
+      [7, years({ 2027: [95, 100], 2028: [88, 100] })],
     ])
-    expect(summarizeCatchmentYearStatuses(totals, false)).toEqual([
+    expect(summarizeCatchmentYearStatuses(totals)).toEqual([
       { catchmentId: 7, level: 'near', overYears: [] },
     ])
   })
 
   it('is under the quota when the average is below 90 %', () => {
     const totals: CatchmentTotalsByYear = new Map([
-      [7, years({ 1: [70, 100], 2: [90, 100] })],
+      [7, years({ 2027: [70, 100], 2028: [90, 100] })],
     ])
-    expect(summarizeCatchmentYearStatuses(totals, false)).toEqual([
+    expect(summarizeCatchmentYearStatuses(totals)).toEqual([
       { catchmentId: 7, level: 'ok', overYears: [] },
     ])
   })
 
   it('has no quota when no year carries one', () => {
     const totals: CatchmentTotalsByYear = new Map([
-      [7, years({ 1: [40, 0], 2: [50, 0] })],
+      [7, years({ 2027: [40, 0], 2028: [50, 0] })],
     ])
-    expect(summarizeCatchmentYearStatuses(totals, false)).toEqual([
+    expect(summarizeCatchmentYearStatuses(totals)).toEqual([
       { catchmentId: 7, level: 'noData', overYears: [] },
     ])
   })
 
   it('skips fields without a kystvandopland and sorts by catchment', () => {
     const totals: CatchmentTotalsByYear = new Map([
-      [12, years({ 1: [10, 100] })],
-      [null, years({ 1: [500, 0] })],
-      [3, years({ 1: [10, 100] })],
+      [12, years({ 2027: [10, 100] })],
+      [null, years({ 2027: [500, 0] })],
+      [3, years({ 2027: [10, 100] })],
     ])
     expect(
-      summarizeCatchmentYearStatuses(totals, false).map(
+      summarizeCatchmentYearStatuses(totals).map(
         (status) => status.catchmentId,
       ),
     ).toEqual([3, 12])
   })
 
   it('has no statuses before any field has figures', () => {
-    expect(summarizeCatchmentYearStatuses(new Map(), false)).toEqual([])
+    expect(summarizeCatchmentYearStatuses(new Map())).toEqual([])
   })
 
   it('is partly calculated when a catchment has fields without figures', () => {
     const totals: CatchmentTotalsByYear = new Map([
-      [7, years({ 1: [60, 50], 2: [70, 50] })],
+      [7, years({ 2027: [60, 50], 2028: [70, 50] })],
     ])
     expect(
-      summarizeCatchmentYearStatuses(totals, false, new Map([[7, 150]])),
+      summarizeCatchmentYearStatuses(totals, new Map([[7, 150]])),
     ).toEqual([{ catchmentId: 7, level: 'partial', overYears: [] }])
   })
 
   it('keeps the years over the full quota when a catchment is partly calculated', () => {
     const totals: CatchmentTotalsByYear = new Map([
-      [7, years({ 1: [160, 100], 2: [70, 100] })],
+      [7, years({ 2027: [160, 100], 2028: [70, 100] })],
     ])
     expect(
-      summarizeCatchmentYearStatuses(totals, false, new Map([[7, 150]])),
+      summarizeCatchmentYearStatuses(totals, new Map([[7, 150]])),
     ).toEqual([{ catchmentId: 7, level: 'over', overYears: [2027] }])
   })
 
   it('lists a partly calculated catchment that has no figures yet', () => {
     const totals: CatchmentTotalsByYear = new Map([
-      [3, years({ 1: [10, 100] })],
+      [3, years({ 2027: [10, 100] })],
     ])
     expect(
-      summarizeCatchmentYearStatuses(totals, false, new Map([[7, 150]])),
+      summarizeCatchmentYearStatuses(totals, new Map([[7, 150]])),
     ).toEqual([
       { catchmentId: 3, level: 'ok', overYears: [] },
       { catchmentId: 7, level: 'partial', overYears: [] },

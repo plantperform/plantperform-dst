@@ -32,9 +32,7 @@ import {
   EMPTY_FIELD_ALIASES,
 } from '@/lib/field-aliases'
 import { useOptimizationRunsContext } from '@/api/optimization-runs'
-import type { RequestProgress } from '@/api/request-progress'
 import type {
-  FieldYearValues,
   SimulationView,
   SavedResultView,
   CropAreaRange,
@@ -211,6 +209,7 @@ export const useSimulationFields = (
   return {
     ...response,
     data: response.data?.data?.fields,
+    view: response.data?.data,
     isLoading: response.isLoading || isViewPreparing(response.data),
     error:
       response.error ??
@@ -440,50 +439,6 @@ export const useFieldHistoricalDetail = (farmId?: string, fieldId?: string) =>
     fieldHistoricalDetailKey(farmId, fieldId),
     fetcher,
   )
-export const useFieldYearValues = (
-  farmId: string | undefined,
-  simulationId: string | undefined,
-  _fields: FieldRecord[],
-  enabled: boolean,
-) => {
-  const farm = useFarmView(enabled && !simulationId ? farmId : undefined)
-  const simulation = useSimulationView(
-    enabled ? farmId : undefined,
-    simulationId,
-  )
-  const response = simulationId ? simulation : farm
-  return {
-    ...response,
-    data: response.data?.data?.fieldYears as FieldYearValues | undefined,
-  }
-}
-
-export const useFieldYearValuesProgress = (
-  farmId: string | undefined,
-  simulationId: string | undefined,
-  fields: FieldRecord[],
-  enabled: boolean,
-): RequestProgress => {
-  const values = useFieldYearValues(farmId, simulationId, fields, enabled)
-  return { total: fields.length, done: values.data ? fields.length : 0 }
-}
-
-export const simulationYearlySummaryKey = (
-  farmId?: string,
-  simulationId?: string,
-) => {
-  if (!farmId || !simulationId) return null
-
-  return `/farms/${encodeURIComponent(farmId)}/simulations/${encodeURIComponent(simulationId)}/yearly-summary`
-}
-
-export const useSimulationYearlySummary = (
-  farmId?: string,
-  simulationId?: string,
-) => {
-  const response = useSimulationView(farmId, simulationId)
-  return { ...response, data: response.data?.data?.yearlySummary }
-}
 
 export const quotaValueKey = (farmId?: string, simulationId?: string) => {
   if (!farmId || !simulationId) return null
@@ -510,17 +465,6 @@ export const useQuotaValues = (farmId?: string, simulationId?: string) => {
   const running = response.data?.some(isQuotaValueRunning) ?? false
   if (running !== polling) setPolling(running)
   return response
-}
-
-export const farmHistoricalYearlySummaryKey = (farmId?: string) => {
-  if (!farmId) return null
-
-  return `/farms/${encodeURIComponent(farmId)}/fields/historical-yearly-summary`
-}
-
-export const useFarmHistoricalYearlySummary = (farmId?: string) => {
-  const response = useFarmView(farmId)
-  return { ...response, data: response.data?.data?.yearlySummary }
 }
 
 export const useRegistryFieldsByCvr = (cvr?: string, limit = 100) =>

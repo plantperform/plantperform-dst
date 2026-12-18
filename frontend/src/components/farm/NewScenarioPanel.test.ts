@@ -709,6 +709,43 @@ describe('simulation wizard steps', () => {
     expect(currentStep()).toBe('Vanding')
   })
 
+  it('preserves later annual limits when changing the four-year cap and enabling a long run', async () => {
+    await mount({
+      ...source,
+      optimizationSettings: {
+        ...DEFAULT_OPTIMIZATION_SETTINGS,
+        maxNLoadByCatchment: [{
+          catchmentId: 1,
+          maxNLoadByYear: { 2027: 90, 2028: 90, 2029: 90, 2030: 90, 2034: 50 },
+        }],
+      },
+    })
+    await click('Grænser')
+    await change('Kg N i hvert år', '70')
+    await click('Bekræft')
+    expect(container.textContent).toContain('2030: 70 kg N')
+    expect(container.textContent).not.toContain('2031:')
+    await click('Grundlag')
+    const long = [...container.querySelectorAll('label')]
+      .find((entry) => entry.textContent?.includes('Lang simulering'))
+      ?.querySelector('input')
+    expect(long?.checked).toBe(false)
+    await act(async () => long!.click())
+    await click('Grænser')
+    expect(container.textContent).toContain('2034')
+    await click('Bekræft')
+    expect(container.textContent).toContain('2027-2034 (8 år)')
+    expect(container.textContent).toContain('2034: 50 kg N')
+    await click('Gem')
+    expect(queries.update.mock.calls[0][2].optimizationSettings).toMatchObject({
+      longSimulation: true,
+      maxNLoadByCatchment: [{
+        catchmentId: 1,
+        maxNLoadByYear: { 2027: 70, 2028: 70, 2029: 70, 2030: 70, 2034: 50 },
+      }],
+    })
+  })
+
   it('creates a new simulation through all ten steps', async () => {
     await mount(null)
     await change('Simuleringens navn', 'Ny simulering')
@@ -737,10 +774,13 @@ describe('simulation wizard steps', () => {
     expect(currentStep()).toBe('Bekræft')
     expect(container.textContent).toContain('Ingen kvotehandel')
     expect(container.textContent).toContain('Ingen vandingsmarker')
+    expect(container.textContent).toContain('2027-2030 (4 år)')
+    expect(container.textContent).not.toContain('2031:')
     await click('Gem')
     expect(queries.create).toHaveBeenCalledOnce()
     expect(queries.create.mock.calls[0][1]).toMatchObject({
       name: 'Ny simulering',
+      optimizationSettings: { longSimulation: false },
       allowedRotationVariants: ['1'],
     })
     expect(

@@ -6,9 +6,57 @@ from uuid import uuid4
 from app.domain.optimization import (
     OptimizationSettings,
     OptimizeSimulationRequest,
+    OptimizeSimulationResponse,
     YearlyOptimizeSimulationRequest,
 )
 from app.domain.simulation import CreateSimulationRequest, Simulation, UpdateSimulationRequest
+from app.services.read_models import calendar_summary
+
+
+class PlanningYearsTests(unittest.TestCase):
+    def test_creation_defaults_to_four_and_old_snapshots_keep_eight(self):
+        created = CreateSimulationRequest(name="New")
+        self.assertEqual(created.optimization_settings.planning_years, 4)
+        saved = dict(id="sim", farm_id="farm", name="Saved", created_at="2026-10-14")
+        self.assertEqual(Simulation(**saved).optimization_settings.planning_years, 8)
+        for kind in ("optimize", "yearly"):
+            for flag, years in [
+                ({}, 8),
+                ({"longSimulation": True}, 8),
+                ({"longSimulation": False}, 4),
+            ]:
+                simulation = Simulation(**saved, optimization_settings={"kind": kind, **flag})
+                snapshot = Simulation.model_validate(simulation.model_dump(mode="json"))
+                self.assertEqual(snapshot.optimization_settings.planning_years, years)
+                self.assertEqual(
+                    snapshot.model_dump(by_alias=True)["optimizationSettings"]["longSimulation"],
+                    years == 8,
+                )
+
+    def test_old_result_has_eight_years_even_without_annual_totals(self):
+        result = OptimizeSimulationResponse(
+            status="OPTIMAL",
+            objective_db2=100,
+            total_n_load_kg=10,
+            total_leaching_kg=20,
+            total_fen=0,
+            fields=[],
+            assignments=[],
+        )
+        self.assertEqual(
+            result.model_dump(mode="json", by_alias=True)["calendarYears"], list(range(2027, 2035))
+        )
+
+    def test_manual_figures_supply_the_calendar_before_the_first_run(self):
+        entries = calendar_summary({"yearly_summary": [{"year": i} for i in range(1, 5)]})
+        self.assertEqual([entry["year"] for entry in entries], [2027, 2028, 2029, 2030])
+
+    def test_summary_uses_saved_calendar_even_for_sparse_figures(self):
+        data = {
+            "saved_result": {"response": {"calendar_years": [2035, 2036, 2037]}},
+            "yearly_summary": [{"year": 2, "total_db2": 42}],
+        }
+        self.assertEqual(calendar_summary(data), [{"year": 2036, "total_db2": 42}])
 
 
 class ServerDurationTests(unittest.TestCase):

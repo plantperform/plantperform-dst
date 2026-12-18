@@ -9,7 +9,6 @@ import {
 import {
   formatWholeNumber,
   QUOTA_STATUS_STYLES,
-  ROTATION_CALENDAR_YEARS,
 } from '@/lib/field-domain'
 import {
   coveredYearCount,
@@ -37,8 +36,6 @@ export type CurveRow = {
   status: CatchmentYearStatus | null
   afterTrade?: string
 }
-
-const YEAR_COUNT = ROTATION_CALENDAR_YEARS.length
 
 const marked = (level: CatchmentYearQuota['level']): level is 'over' | 'near' =>
   level === 'over' || level === 'near'
@@ -103,24 +100,24 @@ const describeCount = (
   }
 }
 
-const describeYear = (index: number, rows: CurveRow[]) =>
-  `${ROTATION_CALENDAR_YEARS[index]}: ${rows
+const describeYear = (year: number, index: number, rows: CurveRow[]) =>
+  `${year}: ${rows
     .map((row) => {
       const quotaPct = row.years?.[index]?.quotaPct ?? null
       return `${row.title} ${quotaPct === null ? 'ingen tal' : `${formatWholeNumber(quotaPct)} %`}`
     })
     .join(', ')}`
 
-const pointStyle = (index: number, quotaPct: number, ceilingPct: number) => ({
-  left: `${curveLeftPct(index, YEAR_COUNT)}%`,
+const pointStyle = (index: number, quotaPct: number, ceilingPct: number, yearCount: number) => ({
+  left: `${curveLeftPct(index, yearCount)}%`,
   top: `${curveTopPct(quotaPct, ceilingPct)}%`,
 })
 
-const YearGuide = ({ index }: { index: number | null }) =>
+const YearGuide = ({ index, yearCount }: { index: number | null; yearCount: number }) =>
   index === null ? null : (
     <div
       className="absolute inset-y-0 border-l border-[#C9C9C4]"
-      style={{ left: `${curveLeftPct(index, YEAR_COUNT)}%` }}
+      style={{ left: `${curveLeftPct(index, yearCount)}%` }}
     />
   )
 
@@ -149,7 +146,7 @@ const TradeBands = ({
         className="absolute w-3.5 -translate-x-1/2"
         style={{
           ...QUOTA_TRADE_BAND_STYLES[limitPct > 100 ? 'bought' : 'sold'],
-          left: `${curveLeftPct(index, YEAR_COUNT)}%`,
+          left: `${curveLeftPct(index, years.length)}%`,
           top: `${top}%`,
           height: `${bottom - top}%`,
         }}
@@ -157,11 +154,11 @@ const TradeBands = ({
     )
   })
 
-const YearZones = ({ onHover }: { onHover: (index: number) => void }) => (
+const YearZones = ({ onHover, yearCount }: { onHover: (index: number) => void; yearCount: number }) => (
   <div className="absolute inset-0 flex">
-    {ROTATION_CALENDAR_YEARS.map((year, index) => (
+    {Array.from({ length: yearCount }, (_, index) => (
       <div
-        key={year}
+        key={index}
         className="min-w-0 flex-1"
         onMouseEnter={() => onHover(index)}
       />
@@ -207,6 +204,7 @@ const CurveLine = ({
 )
 
 type CurveRowViewProps = {
+  yearCount: number
   row: CurveRow
   ceilingPct: number
   hovered: number | null
@@ -216,6 +214,7 @@ type CurveRowViewProps = {
 }
 
 const CurveRowView = ({
+  yearCount,
   row,
   ceilingPct,
   hovered,
@@ -248,7 +247,7 @@ const CurveRowView = ({
         <span className="truncate">{row.title}</span>
       </div>
       <div aria-hidden="true" className="relative h-15 min-w-0 flex-8">
-        <YearGuide index={hovered} />
+        <YearGuide index={hovered} yearCount={yearCount} />
         <QuotaLine ceilingPct={ceilingPct} />
         {row.years === null ? null : (
           <>
@@ -262,7 +261,7 @@ const CurveRowView = ({
             {row.years.map(({ year, quotaPct, level, limitPct }, index) => {
               if (quotaPct === null) return null
               const isHovered = index === hovered
-              const point = pointStyle(index, quotaPct, ceilingPct)
+              const point = pointStyle(index, quotaPct, ceilingPct, yearCount)
               return (
                 <div key={year}>
                   <div
@@ -284,7 +283,7 @@ const CurveRowView = ({
                       style={{
                         ...point,
                         transform:
-                          index >= YEAR_COUNT - 2
+                          index >= yearCount - 2
                             ? 'translate(calc(-100% - 8px), -50%)'
                             : 'translate(8px, -50%)',
                       }}
@@ -297,7 +296,7 @@ const CurveRowView = ({
             })}
           </>
         )}
-        <YearZones onHover={onHover} />
+        <YearZones onHover={onHover} yearCount={yearCount} />
       </div>
       <div className="flex w-27.5 shrink-0 items-center justify-end text-[13px] text-muted-foreground tabular-nums">
         {row.averagePct === null
@@ -317,6 +316,7 @@ const CurveRowView = ({
 }
 
 type CurveOverlayProps = {
+  yearCount: number
   rows: CurveRow[]
   ceilingPct: number
   hovered: number | null
@@ -327,6 +327,7 @@ type CurveOverlayProps = {
 }
 
 const CurveOverlay = ({
+  yearCount,
   rows,
   ceilingPct,
   hovered,
@@ -391,7 +392,7 @@ const CurveOverlay = ({
         })}
       </ul>
       <div aria-hidden="true" className="relative h-42.5 min-w-0 flex-8">
-        <YearGuide index={hovered} />
+        <YearGuide index={hovered} yearCount={yearCount} />
         <QuotaLine ceilingPct={ceilingPct} />
         {drawn.map(({ row, tone }) =>
           row.years === null ? null : (
@@ -418,7 +419,7 @@ const CurveOverlay = ({
                             : TONE_DOT_CLASSES[tone],
                         )}
                         style={{
-                          ...pointStyle(index, quotaPct, ceilingPct),
+                          ...pointStyle(index, quotaPct, ceilingPct, yearCount),
                           transform: 'translate(-50%, -50%)',
                         }}
                       />
@@ -427,13 +428,14 @@ const CurveOverlay = ({
             </Fragment>
           ),
         )}
-        <YearZones onHover={onHover} />
+        <YearZones onHover={onHover} yearCount={yearCount} />
       </div>
     </div>
   )
 }
 
 type CatchmentYearCurvesProps = {
+  calendarYears: number[]
   id: string
   rows: CurveRow[]
   hoveredYear: number | null
@@ -446,6 +448,7 @@ type CatchmentYearCurvesProps = {
 }
 
 export const CatchmentYearCurves = ({
+  calendarYears,
   id,
   rows,
   hoveredYear,
@@ -493,11 +496,11 @@ export const CatchmentYearCurves = ({
           </button>
         </p>
         <div className="flex min-w-0 flex-8">
-          {ROTATION_CALENDAR_YEARS.map((year, index) => (
+          {calendarYears.map((year, index) => (
             <button
               key={year}
               type="button"
-              aria-label={describeYear(index, rows)}
+              aria-label={describeYear(year, index, rows)}
               onFocus={() => onHoverYear(index)}
               onBlur={() => onHoverYear(null)}
               onMouseEnter={() => onHoverYear(index)}
@@ -525,6 +528,7 @@ export const CatchmentYearCurves = ({
       </div>
       {overlay ? (
         <CurveOverlay
+          yearCount={calendarYears.length}
           rows={rows}
           ceilingPct={ceilingPct}
           hovered={hoveredYear}
@@ -536,6 +540,7 @@ export const CatchmentYearCurves = ({
       ) : (
         rows.map((row) => (
           <CurveRowView
+            yearCount={calendarYears.length}
             key={row.key}
             row={row}
             ceilingPct={ceilingPct}

@@ -9,7 +9,7 @@ from app.domain.rotation_candidate import (
     RotationCandidateRef,
     RotationPositionOverride,
 )
-from app.services.rotations.custom import simulation_scope
+from app.services.rotations.custom import with_simulation_rotations
 from app.services.scenario import candidate_evaluator
 
 
@@ -34,6 +34,21 @@ def selected_locked_candidate(
 
 class ManualRotationNotFoundError(Exception):
     """The simulering, mark, or its stored candidate set (jbnr source) is missing."""
+
+
+@with_simulation_rotations
+def evaluate_manual_rotation(
+    simulation, field, context, base_ref, overrides, start_year, *, crop_rule=None
+):
+    return candidate_evaluator.evaluate_with_overrides(
+        base_ref,
+        overrides,
+        start_year=start_year,
+        crop_rule=crop_rule,
+        **candidate_evaluator.evaluation_args(
+            simulation, field.imk_id, context.jbnr, context.real_history, context.soil_data
+        ),
+    )
 
 
 def apply_manual_rotation(
@@ -68,40 +83,13 @@ def apply_manual_rotation(
     if candidates_row is None:
         raise ManualRotationNotFoundError
 
-    godning = simulation.godning
-    soil_data = candidates_row.soil_data
-    percolation, org_n_topsoil, s_soil = soil_data if soil_data is not None else (None, None, None)
-    with simulation_scope(simulation):
-        candidate = candidate_evaluator.evaluate_with_overrides(
-            base_ref,
-            overrides,
-            jbnr=candidates_row.jbnr,
-            driftsform=godning.driftsform,
-            org_mineral_n=godning.org_mineral_n,
-            mineralsk_andel_pct=godning.mineralsk_andel_pct,
-            only_organic=godning.only_organic,
-            n_indhold_kg_per_ton=godning.n_indhold_kg_per_ton,
-            oeko_n_loft=godning.oeko_n_loft,
-            fdato=simulation.eea_fdato,
-            precision_dagsbasis=simulation.eea_precision_dagsbasis,
-            praecisionsjordbrug=simulation.praecisionsjordbrug,
-            tidlig_saaning=simulation.tidlig_saaning,
-            mellemafgrode=simulation.mellemafgrode,
-            start_year=start_year,
-            real_history=candidates_row.real_history,
-            percolation_by_kategori=percolation,
-            org_n_topsoil=org_n_topsoil,
-            s_soil=s_soil,
-            economics_key=simulation.economics_snapshot.overrides.cache_key(),
-            autumn_plan=godning.autumn_plan(),
-            irrigated_crops=simulation.vanding.crops_for(field.imk_id, candidates_row.jbnr),
-            crop_rule=simulation.optimization_settings.crop_rule_for(field),
-        )
+    candidate = evaluate_manual_rotation(
+        simulation, field, candidates_row, base_ref, overrides, start_year,
+        crop_rule=simulation.optimization_settings.crop_rule_for(field),
+    )
     if candidate is None:
         return None
 
-    retention_factor = 1 - (field.retention or 0) / 100
-    leaching_total = candidate.avg_leaching_kg_n_ha * field.area_ha
     rotation_id = candidate.ref.to_id()
     return repository.save_manual_rotation(
         farm_id,
@@ -111,10 +99,7 @@ def apply_manual_rotation(
         UpdateFieldRequest(
             crop_rotation=[y.year for y in candidate.years[: candidate.active_len]],
             rotation_id=rotation_id,
-            db2=candidate.avg_db_kr_ha * field.area_ha,
-            n_load=leaching_total * retention_factor,
-            leaching=leaching_total,
-            fen=candidate.avg_fen * field.area_ha,
+            **repository._candidate_figures(field, candidate),
             allowed_rotation_ids=[rotation_id],
         ),
         email,

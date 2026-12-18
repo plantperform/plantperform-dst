@@ -208,13 +208,11 @@ const field = (areaHa: number, codes: number[] = []) =>
   ({ areaHa, cropRotation: codes.map(year) }) as FieldRecord
 
 describe('currentCropAreaHa', () => {
-  it('averages each rotation repeated through the eight planning years', () => {
-    const fields = [
-      field(10, [POTATOES, 1]),
-      field(20, [2, POTATOES, 2]),
-      field(5),
-    ]
-    expect(currentCropAreaHa(fields, POTATOES)).toBe(12.5)
+  it('averages only the harvests returned for each field', () => {
+    const fields = [field(10, [POTATOES, 1, POTATOES, 1]), field(5)]
+    const rotation = [2, POTATOES, 2, 2, POTATOES, 2, 2, POTATOES]
+    expect(currentCropAreaHa([...fields, field(20, rotation)], POTATOES)).toBe(12.5)
+    expect(currentCropAreaHa([...fields, field(20, rotation.slice(0, 4))], POTATOES)).toBe(10)
   })
 
   it('describes the average area', () => {

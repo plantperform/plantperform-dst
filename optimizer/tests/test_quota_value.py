@@ -204,6 +204,27 @@ class WindowLimitTests(unittest.TestCase):
 
 
 class KvoteTests(unittest.TestCase):
+    def test_short_curve_keeps_four_loads_caps_and_feed_values_at_every_point(self):
+        def option(key, load, db):
+            return replace(
+                _option(key, load, db, fen=123),
+                db2_by_year=(db,) * 4,
+                n_load_by_year=(load,) * 4,
+                leaching_by_year=(load,) * 4,
+                fen_by_year=(123,) * 4,
+            )
+
+        field = _field("a", KYSTVAND, option("low", 90, 1000), option("high", 110, 1500))
+        farm = replace(_input([field], {KYSTVAND: 100}), planning_years=4)
+        analysis = analyse_quota_value(farm, KYSTVAND, price_kr_per_kg=10)
+        self.assertEqual(analysis.base.db2, 1000)
+        self.assertTrue(analysis.curve.points)
+        for point in analysis.curve.points:
+            self.assertEqual(len(point.cap_by_year), 4)
+            if point.feasible:
+                self.assertEqual(len(point.n_load_by_year), 4)
+                self.assertEqual(point.fen_by_year, (123,) * 4)
+
     def test_the_kvote_bounds_the_opland_and_no_cap_or_other_opland_does(self):
         # Grænser caps the opland at 300, but a trade starts from its kvote of
         # 120. The other opland's cap of 10 is below anything it can let out.

@@ -302,7 +302,13 @@ describe('kvotehandel results', () => {
     ]
     expect(yearLimitKgN(caps, 1, first, 336.7)).toBe(150)
     expect(yearLimitKgN(caps, 1, second, 336.7)).toBe(337)
-    expect(yearLimitKgN(caps, 1, null, 336.7)).toBe((150 + 7 * 337) / 8)
+    expect(yearLimitKgN(caps, 1, ROTATION_CALENDAR_YEARS, 336.7)).toBe((150 + 7 * 337) / 8)
+    expect(yearLimitKgN(caps, 1, [2027, 2028, 2029, 2030], 336.7)).toBe((150 + 3 * 337) / 4)
+    const short = {
+      ...buy,
+      tradeKgByYear: { 2027: 30, 2028: -10, 2029: 0, 2030: 40 },
+    }
+    expect(averageLimitAfterTradesFor([short])(1, 336.7)).toBe(337 + 15)
     // No caps saved for the opland: the kvote itself, not rounded.
     expect(yearLimitKgN(caps, 2, first, 99.6)).toBe(99.6)
     // A year left without a cap ("Ingen grænse") falls back to the kvote.

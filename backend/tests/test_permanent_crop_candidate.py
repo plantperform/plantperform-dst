@@ -111,6 +111,15 @@ class PermanentCropCandidateTests(unittest.TestCase):
         self.assertEqual({year.year.afgrode_kode for year in candidate.years}, {PERMANENT_GRASS})
         self.assertEqual({year.n_norm_pct for year in candidate.years}, {100.0})
 
+    def test_short_permanent_crop_has_four_harvests_and_one_annual_average(self):
+        candidate = candidate_evaluator.generate_permanent_crop_candidate(
+            PERMANENT_GRASS, 3, ORGANIC, real_history=HISTORY, planning_years=4,
+        )
+        self.assertEqual(len(candidate.years), 4)
+        self.assertEqual(candidate.avg_fen, 5000)
+        self.assertEqual(candidate.avg_db_kr_ha, 1800)
+        self.assertEqual(candidate.rotation_codes, (PERMANENT_GRASS,) * 8)
+
     def test_lookback_to_2025_and_2026_keeps_the_real_history(self) -> None:
         self.candidate(ORGANIC)
         first = self.leaching_inputs[0]
@@ -138,8 +147,7 @@ class PermanentCropCandidateTests(unittest.TestCase):
         # a matching parameter would fail every optimization.
         accepted = inspect.signature(candidate_evaluator.evaluate_with_overrides).parameters
         simulation = MagicMock(godning=GodningSettings())
-        with patch.object(preparation.repository, "_soil_data_for_context", return_value=None):
-            arguments = preparation.evaluation_args(simulation, None, None, 4, None)
+        arguments = candidate_evaluator.evaluation_args(simulation, None, 4, None, None)
         self.assertIn("oeko_n_loft", arguments)
         self.assertLessEqual(set(arguments), set(accepted))
 

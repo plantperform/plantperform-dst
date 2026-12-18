@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FieldRecord, SimulationQuotaTrade } from '@/api/types'
 import { FarmFieldsList } from '@/components/farm/FarmFieldsList'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { emptyMeasures, ROTATION_CALENDAR_YEARS } from '@/lib/field-domain'
+import { emptyMeasures, ROTATION_CALENDAR_YEARS, selectYear } from '@/lib/field-domain'
 
 type VirtualOptions = VirtualizerOptions<Element, Element>
 const viewport = vi.hoisted(() => {
@@ -173,6 +173,7 @@ describe('the field list', () => {
     root = createRoot(container)
     props = {
       farmId: 'farm',
+      calendarYears: ROTATION_CALENDAR_YEARS,
       sortedFields: [field()],
       quotaTrades: [trade()],
       isSimulationView: true,
@@ -345,8 +346,11 @@ describe('the field list', () => {
   })
 
   it('uses the selected year’s payment for both the row and footer', async () => {
-    props.quotaTrades = [trade(1, -100, 20)]
-    props.selectedYearIndex = 1
+    props.calendarYears = [2035, 2036]
+    props.quotaTrades = [
+      { ...trade(), tradeKgByYear: { 2035: -100, 2036: 20 } },
+    ]
+    props.selectedYear = selectYear(props.calendarYears, 1)
     props.yearValues = {}
 
     await render()
@@ -365,7 +369,7 @@ describe('the field list', () => {
 
   it('keeps the row when the selected year has no trade', async () => {
     props.quotaTrades = [trade(1, 0, 20)]
-    props.selectedYearIndex = 0
+    props.selectedYear = selectYear(props.calendarYears, 0)
     props.yearValues = {}
 
     await render()
@@ -374,7 +378,7 @@ describe('the field list', () => {
   })
 
   it('shows a pending footer while the selected year’s values are loading', async () => {
-    props.selectedYearIndex = 0
+    props.selectedYear = selectYear(props.calendarYears, 0)
     props.yearValuesLoading = true
 
     await render()

@@ -62,13 +62,14 @@ def _point(farm_id, simulation_id, request, email) -> tuple[QuotaValuePoint, str
 
 
 def _settings_with_trade(
-    parameters: dict, kystvand_id: int, price_kr_per_kg: float
+    parameters: dict, kystvand_id: int, price_kr_per_kg: float, *, long_simulation: bool
 ) -> OptimizationSettings:
     """The curve's own Års-optimering settings, trading the opland's kvote at the price."""
     run = YearlyOptimizeSimulationRequest.model_validate(parameters)
     trades = [trade for trade in run.quota_trades if trade.kystvand_id != kystvand_id]
     return OptimizationSettings(
         kind="yearly",
+        long_simulation=long_simulation,
         excluded_afgrodekoder=run.excluded_afgrodekoder,
         max_n_load_by_kystvandopland=run.max_n_load_by_kystvandopland,
         db2_swing_pct=run.db2_swing_pct,
@@ -105,7 +106,8 @@ def create_trade_simulation(
                 "n_norm_procenter": base.rotation_n_norm_procenter,
                 "name": request.name,
                 "optimization_settings": _settings_with_trade(
-                    parameters, request.kystvand_id, request.price_kr_per_kg
+                    parameters, request.kystvand_id, request.price_kr_per_kg,
+                    long_simulation=base.optimization_settings.long_simulation,
                 ).model_dump(mode="json"),
                 "economics_module_id": base.economics_module_id,
                 "request_id": None,

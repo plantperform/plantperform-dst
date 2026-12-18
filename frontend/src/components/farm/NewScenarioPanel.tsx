@@ -920,6 +920,26 @@ export const NewScenarioPanel = ({
               onChange={(ceiling) => updateValue('organicNCeiling', ceiling)}
             />
           ) : null}
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={optimizationSettings.longSimulation}
+              disabled={running || isCreating}
+              onChange={(event) => {
+                const longSimulation = event.target.checked
+                setOptimizationSettings((current) => ({ ...current, longSimulation }))
+                setSettingsEdited(true)
+              }}
+            />
+            <span>
+              <span className="font-medium">Lang simulering (8 år)</span>
+              <span className="mt-1 block text-xs text-muted-foreground">
+                Som standard optimeres de næste 4 år. Længere sædskifter kan
+                bruges i begge perioder.
+              </span>
+            </span>
+          </label>
           <SimulationQuotaChoice
             kind={optimizationSettings.kind}
             disabled={running || isCreating}
