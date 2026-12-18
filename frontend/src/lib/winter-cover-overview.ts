@@ -1,5 +1,5 @@
 import type { FieldRecord, FieldYearValues } from '@/api/types'
-import { yearResultHasValues } from '@/lib/field-domain'
+import { calculationAreaHa, yearResultHasValues } from '@/lib/field-domain'
 import {
   rotationCovers,
   winterCoverDefinition,
@@ -73,7 +73,7 @@ export const summarizeWinterCover = (
           yearResultHasValues(years[index]),
       )
     if (indexes.length === 0) continue
-    const areaPerYear = field.areaHa / indexes.length
+    const areaPerYear = calculationAreaHa(field) / indexes.length
     for (const index of indexes) {
       const yearResult = years[index]
       const detail =

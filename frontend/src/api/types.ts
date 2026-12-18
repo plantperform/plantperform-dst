@@ -118,6 +118,9 @@ export type FieldRecord = {
   feedUnits: number
   name: string
   areaHa: number
+  // The part of areaHa that gives no kvote and is left out of every per-ha
+  // figure; see calculationAreaHa. A mark stored before it was kept has none.
+  deductionAreaHa?: number | null
   inTakeoutPlan: string
   nLoadLimitKgNHa: number
   nLoadQuotaKgN: number

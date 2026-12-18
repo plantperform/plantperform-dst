@@ -18,6 +18,7 @@ import {
   type FertiliserFigures,
 } from '@/lib/fertiliser-overview'
 import {
+  calculationAreaHa,
   describeSeparateQuotas,
   describeUncalculatedCount,
   EXCLUDED_FROM_CALCULATION,
@@ -415,11 +416,12 @@ const detachColumn = (
 const nLoadQuotaContent = (field: FieldRecord): PerHaFigure | string => {
   if (!field.quotaEligible) return 'Ikke kvotegivende areal'
   if (field.nLoadQuotaKgN === 0) return 'Ingen data'
+  const areaHa = calculationAreaHa(field)
   return {
     value: `${formatNumber(field.nLoadQuotaKgN)} kg N`,
     total:
-      field.areaHa > 0
-        ? `${formatNumber(field.nLoadQuotaKgN / field.areaHa)} kg N/ha`
+      areaHa > 0
+        ? `${formatNumber(field.nLoadQuotaKgN / areaHa)} kg N/ha`
         : undefined,
   }
 }
@@ -565,7 +567,7 @@ const fertiliserColumn = (
       total:
         (secondary
           ? secondary(figures)
-          : describeTotal(value * field.areaHa)) ?? undefined,
+          : describeTotal(value * calculationAreaHa(field))) ?? undefined,
     }
   }
   const label = (

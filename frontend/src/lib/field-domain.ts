@@ -100,6 +100,13 @@ export const yearNLoadKgHa = (
   retention: number | null,
 ): number => leachingKgNHa * (1 - (retention ?? 0) / 100)
 
+// The area every per-ha figure of a mark is multiplied by: the markareal
+// without its fradragsareal, which is the area the kvote is given for (SGAV's
+// A69). A mark stored before the fradragsareal was kept has none.
+export const calculationAreaHa = (
+  field: Pick<FieldRecord, 'areaHa' | 'deductionAreaHa'>,
+): number => Math.max(field.areaHa - (field.deductionAreaHa ?? 0), 0)
+
 // Starting calendar year for the actual history in the "Aktuel" field overview
 // (must match field_history_evaluator.py::REAL_HISTORY_YEARS in the backend).
 // The three positions are the field's actual 2024-2026 crops, not a
@@ -142,6 +149,10 @@ const oneDecimalFormat = new Intl.NumberFormat('da-DK', {
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
 })
+const twoDecimalFormat = new Intl.NumberFormat('da-DK', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})
 
 export const formatNumber = (value: number) => numberFormat.format(value)
 
@@ -150,6 +161,11 @@ export const formatWholeNumber = (value: number) =>
 
 export const formatHectares = (areaHa: number) =>
   oneDecimalFormat.format(areaHa)
+
+// A fradragsareal is often a few hundredths of a hectare, which one decimal
+// would show as 0.
+export const formatDeductionAreaHa = (areaHa: number) =>
+  twoDecimalFormat.format(areaHa)
 
 export const formatShare = (share: number) => {
   const percent = share * 100
@@ -209,13 +225,14 @@ export const formatLockTooltip = (field: FieldRecord): string => {
     lines.push(field.cropRotation.map(rotationYearLabel).join(' - '))
   }
 
-  if (field.areaHa > 0) {
+  const areaHa = calculationAreaHa(field)
+  if (areaHa > 0) {
     const figures = [
       field.economicsMissing
         ? null
-        : `DB2 ${formatPerHa(field.db2 / field.areaHa, 'db2')}`,
-      `Udledning ${formatPerHa(field.nLoad / field.areaHa, 'nLoad')}`,
-      `Udvaskning ${formatPerHa(field.leaching / field.areaHa, 'leaching')}`,
+        : `DB2 ${formatPerHa(field.db2 / areaHa, 'db2')}`,
+      `Udledning ${formatPerHa(field.nLoad / areaHa, 'nLoad')}`,
+      `Udvaskning ${formatPerHa(field.leaching / areaHa, 'leaching')}`,
     ]
     lines.push(figures.filter((figure) => figure !== null).join(' · '))
   }
@@ -580,6 +597,8 @@ export type FieldTotals = {
   uncalculatedCount: number
   excludedCount: number
   areaHa: number
+  // areaHa without the fradragsarealer: the hectares the figures cover.
+  calculationAreaHa: number
   calculatedAreaHa: number
   nLoadAreaHa: number
   // The calculated area that has economics: an afgrøde without a cost budget
@@ -602,6 +621,7 @@ export const computeFieldTotals = (
     uncalculatedCount: 0,
     excludedCount: 0,
     areaHa: 0,
+    calculationAreaHa: 0,
     calculatedAreaHa: 0,
     nLoadAreaHa: 0,
     economicsAreaHa: 0,
@@ -613,7 +633,10 @@ export const computeFieldTotals = (
   }
 
   for (const field of fields) {
+    // The per-ha averages divide by the area the figures are calculated on.
+    const calculationArea = calculationAreaHa(field)
     totals.areaHa += field.areaHa
+    totals.calculationAreaHa += calculationArea
     // The quota is a property of the mark/kystvandopland, not of whether a
     // rotation has been assigned to it yet - an unoptimised mark still draws
     // on the catchment's quota, so this must not wait for isFieldCalculated.
@@ -624,9 +647,9 @@ export const computeFieldTotals = (
     }
     if (!isFieldCalculated(field, isSimulationView)) continue
     totals.calculatedCount += 1
-    totals.calculatedAreaHa += field.areaHa
+    totals.calculatedAreaHa += calculationArea
     if (!field.economicsMissing) {
-      totals.economicsAreaHa += field.areaHa
+      totals.economicsAreaHa += calculationArea
       totals.db2 += field.db2
     }
     totals.feedUnits += field.feedUnits
@@ -634,7 +657,7 @@ export const computeFieldTotals = (
     // contribute to the N load it is compared against either - see
     // getFieldQuotaStatus.
     if (field.quotaEligible) {
-      totals.nLoadAreaHa += field.areaHa
+      totals.nLoadAreaHa += calculationArea
       totals.nLoad += field.nLoad
       totals.leaching += field.leaching
     }
@@ -704,7 +727,7 @@ export const fieldFigure = (
   metric === 'db2' && field.economicsMissing
     ? { value: NO_ECONOMICS }
     : perHaFigure(
-        perHa(field[metric], field.areaHa),
+        perHa(field[metric], calculationAreaHa(field)),
         metric,
         formatMetricTotal(field[metric], metric),
       )
@@ -947,7 +970,9 @@ const yearResultNLoadKg = (
   field: FieldRecord,
   yearResult: DisplayYearValue,
 ): number =>
-  yearResult.leachingKgNHa * field.areaHa * (1 - (field.retention ?? 0) / 100)
+  yearResult.leachingKgNHa *
+  calculationAreaHa(field) *
+  (1 - (field.retention ?? 0) / 100)
 
 export const summarizeFieldYears = (
   fields: FieldRecord[],
@@ -971,8 +996,9 @@ export const summarizeFieldYears = (
       if (field.quotaEligible) {
         bucket.totalNLoadKg += yearResultNLoadKg(field, yearResult)
       }
-      bucket.totalDb2 += yearResult.dbDkkHa * field.areaHa
-      bucket.totalFeedUnits += yearFeedUnitsPerHa(yearResult) * field.areaHa
+      bucket.totalDb2 += yearResult.dbDkkHa * calculationAreaHa(field)
+      bucket.totalFeedUnits +=
+        yearFeedUnitsPerHa(yearResult) * calculationAreaHa(field)
       bucket.fieldCount += 1
       buckets.set(year, bucket)
     })
@@ -997,15 +1023,14 @@ export const applyFieldYearValues = (
         feedUnits: 0,
       }
     }
+    const areaHa = calculationAreaHa(field)
     return {
       ...field,
-      db2: yearResult.dbDkkHa * field.areaHa,
+      db2: yearResult.dbDkkHa * areaHa,
       economicsMissing: yearEconomicsMissing(yearResult),
-      nLoad:
-        yearNLoadKgHa(yearResult.leachingKgNHa, field.retention) *
-        field.areaHa,
-      leaching: yearResult.leachingKgNHa * field.areaHa,
-      feedUnits: yearFeedUnitsPerHa(yearResult) * field.areaHa,
+      nLoad: yearNLoadKgHa(yearResult.leachingKgNHa, field.retention) * areaHa,
+      leaching: yearResult.leachingKgNHa * areaHa,
+      feedUnits: yearFeedUnitsPerHa(yearResult) * areaHa,
     }
   })
 
@@ -1098,8 +1123,9 @@ export const summarizeCropDistribution = (
       yearIndex === null ? years : years.slice(yearIndex, yearIndex + 1)
     const counted = candidates.filter(yearResultHasValues)
     if (counted.length === 0) continue
-    const areaPerYear = field.areaHa / counted.length
-    totalHa += field.areaHa
+    const areaHa = calculationAreaHa(field)
+    const areaPerYear = areaHa / counted.length
+    totalHa += areaHa
     for (const yearResult of counted) {
       const { cropCode, cropName } = yearResult.year
       const group = cropGroupFor(cropCode, cropName)

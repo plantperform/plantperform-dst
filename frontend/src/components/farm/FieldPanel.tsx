@@ -33,6 +33,7 @@ import {
   EXCLUDED_FROM_CALCULATION,
   fieldFigure,
   firstCalendarYear,
+  formatDeductionAreaHa,
   formatNumber,
   formatQuotaAmount,
   getFieldQuotaStatus,
@@ -218,8 +219,11 @@ export const FieldPanel = ({
   const restartYear = rotationStartYear + field.cropRotation.length
   const firstYear = field.cropRotation[0]
 
+  const deductionAreaHa = field.deductionAreaHa ?? 0
   const metaParts = [
-    `${formatNumber(field.areaHa)} ha`,
+    deductionAreaHa > 0
+      ? `${formatNumber(field.areaHa)} ha, heraf ${formatDeductionAreaHa(deductionAreaHa)} ha fradragsareal`
+      : `${formatNumber(field.areaHa)} ha`,
     field.soilTypeNumber !== null ? `JB ${field.soilTypeNumber}` : 'JB ukendt',
     field.retention !== null
       ? `Retention ${formatNumber(field.retention)}`
@@ -412,6 +416,7 @@ export const FieldPanel = ({
                       fieldId={field.id}
                       rotationId={field.rotationId}
                       areaHa={field.areaHa}
+                      deductionAreaHa={field.deductionAreaHa}
                       retention={field.retention}
                       selectedYearIndex={highlightIndex ?? undefined}
                       onSelectedYearIndexChange={
@@ -426,6 +431,7 @@ export const FieldPanel = ({
                       farmId={farmId}
                       fieldId={field.id}
                       areaHa={field.areaHa}
+                      deductionAreaHa={field.deductionAreaHa}
                       retention={field.retention}
                     />
                   )}

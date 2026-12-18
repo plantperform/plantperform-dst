@@ -1,5 +1,9 @@
 import type { CropAreaLimit, CropAreaRange, FieldRecord } from '@/api/types'
-import { NUM_ROTATION_YEARS, ROTATION_CALENDAR_YEARS } from '@/lib/field-domain'
+import {
+  calculationAreaHa,
+  NUM_ROTATION_YEARS,
+  ROTATION_CALENDAR_YEARS,
+} from '@/lib/field-domain'
 import { PERIOD_AVERAGE_OFFERED } from '@/lib/optimization-run'
 
 export type AreaUnit = 'ha' | '%'
@@ -29,8 +33,10 @@ const parseInput = (value: string): number | null => {
 const isNumber = (value: number | null): value is number =>
   value !== null && !Number.isNaN(value)
 
+// An afgrøde's hectares are counted in calculation area, as the optimization
+// counts them.
 export const totalFieldAreaHa = (fields: FieldRecord[]) =>
-  fields.reduce((total, field) => total + field.areaHa, 0)
+  fields.reduce((total, field) => total + calculationAreaHa(field), 0)
 
 const areaToInput = (value: number | null) =>
   value === null ? '' : String(value)
@@ -142,7 +148,7 @@ export const currentCropAreaHa = (
     if (rotation.length === 0) continue
     for (let year = 0; year < NUM_ROTATION_YEARS; year += 1) {
       if (rotation[year % rotation.length].cropCode === cropCode) {
-        totalHa += field.areaHa
+        totalHa += calculationAreaHa(field)
       }
     }
   }
@@ -162,7 +168,7 @@ const MAX_SUM_WORK = 20_000_000
 
 export const fieldAreaSums = (fields: FieldRecord[]): FieldAreaSums | null => {
   const units = fields
-    .map((field) => Math.round(field.areaHa * SUM_UNITS_PER_HA))
+    .map((field) => Math.round(calculationAreaHa(field) * SUM_UNITS_PER_HA))
     .filter((unit) => unit > 0)
   const totalUnits = units.reduce((total, unit) => total + unit, 0)
   if (totalUnits * units.length > MAX_SUM_WORK) return null

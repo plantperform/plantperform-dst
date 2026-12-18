@@ -962,6 +962,7 @@ export const ManualRotationEditor = ({
                             <RotationYearsDetail
                               years={years}
                               areaHa={field.areaHa}
+                              deductionAreaHa={field.deductionAreaHa}
                               retention={field.retention}
                               selectedYearIndex={activeYearIndex}
                               hideYearSelector

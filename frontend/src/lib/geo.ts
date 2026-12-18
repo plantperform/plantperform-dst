@@ -3,6 +3,7 @@ import type { Feature, FeatureCollection } from 'geojson'
 import type { FieldRecord, GeoJSONMultiPolygon, GeoJSONPolygon } from '@/api/types'
 import { classifyCrop, CROP_GROUP_INDEX } from '@/lib/crop-groups'
 import {
+  calculationAreaHa,
   fieldDisplayName,
   isFieldCalculated,
   isFieldLocked,
@@ -248,6 +249,7 @@ export const fieldsToFeatureCollection = (
         yearProperties !== undefined
           ? (field.cropRotation[yearProperties.yearIndex] ?? null)
           : null
+      const areaHa = calculationAreaHa(field)
       const yearNLoadKgHa = field.quotaEligible
         ? (yearProperties?.nLoadKgHaByFieldId[field.id] ?? null)
         : null
@@ -255,7 +257,7 @@ export const fieldsToFeatureCollection = (
         yearNLoadKgHa === null
           ? null
           : quotaStatusLevel(
-              yearNLoadKgHa * field.areaHa,
+              yearNLoadKgHa * areaHa,
               field.nLoadQuotaKgN,
               true,
             )
@@ -264,9 +266,8 @@ export const fieldsToFeatureCollection = (
           ? YEAR_QUOTA_STATUS_VALUES[yearQuotaLevel]
           : null
       const hasPerHaValues =
-        field.areaHa > 0 && isFieldCalculated(field, isSimulationView)
-      const perHa = (value: number) =>
-        hasPerHaValues ? value / field.areaHa : null
+        areaHa > 0 && isFieldCalculated(field, isSimulationView)
+      const perHa = (value: number) => (hasPerHaValues ? value / areaHa : null)
       const quotaValue = (yearValue: number | null, total: number) =>
         field.quotaEligible ? (yearProperties ? yearValue : perHa(total)) : null
       return {
