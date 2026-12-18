@@ -378,11 +378,14 @@ export type FieldCropRule = {
   mode: 'blacklist' | 'whitelist'
   cropCodes: number[]
   allowedRotationVariants?: string[] | null
+  exemptFromSmallFieldRule?: boolean
 }
 
 export type FieldCropRules = Record<string, FieldCropRule>
 
-export type SmallFieldRule = FieldCropRule & { areaBelowHa: number }
+export type SmallFieldRule = Omit<FieldCropRule, 'exemptFromSmallFieldRule'> & {
+  areaBelowHa: number
+}
 
 // The prices of a kvotehandel, per kg N per year. The sell price is never
 // above the buy price.

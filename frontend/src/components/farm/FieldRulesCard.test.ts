@@ -2,7 +2,7 @@
 
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { FieldCropRules, FieldRecord } from '@/api/types'
 import { FieldRulesCard } from '@/components/farm/FieldRulesCard'
@@ -40,6 +40,12 @@ describe('FieldRulesCard', () => {
     rules: FieldCropRules
     allowedRotationsByField: Record<string, string[]>
     blockedFieldIds: string[]
+    smallFieldIds?: string[]
+    exemptFieldIds?: string[]
+    onSmallFieldExemptionChange?: (
+      fieldId: string,
+      exempt: boolean,
+    ) => Promise<void>
   }) =>
     act(async () =>
       root.render(
@@ -54,6 +60,9 @@ describe('FieldRulesCard', () => {
             hoveredFieldId: null,
             onHoveredFieldChange: () => {},
             onToggleLock: () => {},
+            smallFieldIds: [],
+            exemptFieldIds: [],
+            onSmallFieldExemptionChange: async () => {},
             onBindRotation: () => {},
             onEditCropRule: () => {},
             onEditAllowedRotations: () => {},
@@ -117,5 +126,35 @@ describe('FieldRulesCard', () => {
     expect(rowText('39-0')).toContain('1 valgt')
     expect(rowText('39-0')).toContain('Kan ikke få noget sædskifte')
     expect(rowText('39-0')).not.toContain('Kun Sædskifte 27')
+  })
+
+  it('exempts a small field from the rule for small fields and back', async () => {
+    const onSmallFieldExemptionChange =
+      vi.fn<(fieldId: string, exempt: boolean) => Promise<void>>()
+    await renderCard({
+      fields: [field('5-0'), field('6-0'), field('7-0')],
+      rules: {},
+      allowedRotationsByField: {},
+      blockedFieldIds: [],
+      smallFieldIds: ['5-0', '6-0'],
+      exemptFieldIds: ['6-0'],
+      onSmallFieldExemptionChange,
+    })
+
+    expect(rowText('5-0')).toContain('Regel for små marker')
+    expect(rowText('6-0')).toContain('Regel for små marker undladt')
+    expect(rowText('7-0')).not.toContain('små marker')
+    const click = (label: string) =>
+      act(async () =>
+        container
+          .querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!
+          .click(),
+      )
+    await click('Undlad reglen for små marker på 5-0')
+    await click('Medtag 6-0 i reglen for små marker')
+    expect(onSmallFieldExemptionChange.mock.calls).toEqual([
+      ['5-0', true],
+      ['6-0', false],
+    ])
   })
 })
