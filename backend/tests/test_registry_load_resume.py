@@ -21,13 +21,14 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
-from shapely.geometry import Polygon
+from shapely.geometry import Polygon, box
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.api.v0.kystvandoplande import router
 from app.data.db import get_db, kystvandopland_table
 from database.scripts import load_kystvandopland_graenser as boundaries
+from database.scripts import load_kystvandoplande as catchments
 from database.scripts import load_registry_data as pipeline
 from database.scripts import load_registry_from_merged_gpkg as loader
 from database.scripts import registry_load_checkpoint as checkpoint
@@ -80,6 +81,20 @@ class RegistryLoadCliTests(unittest.TestCase):
                 "kvotegivende-areal",
             ],
         )
+
+
+class CatchmentColourTests(unittest.TestCase):
+    def test_touching_and_nearby_shores_get_different_colours_in_id_order(self) -> None:
+        # 71 and 10 touch; 31 is just across a narrow sound from both.
+        colours = boundaries.colour_neighbours(
+            {
+                71: box(0, 0, 1, 1),
+                10: box(1, 0, 2, 1),
+                31: box(0, 1.0005, 2, 2),
+                5: box(2.0015, 0, 3, 1),
+            }
+        )
+        self.assertEqual(colours, {10: 0, 31: 1, 71: 2, 5: 0})
 
 
 class RegistryLoadRecoveryTests(unittest.TestCase):
@@ -501,6 +516,49 @@ class RegistryLoadRecoveryTests(unittest.TestCase):
         self.assertEqual(second.call_count, 3)
         self.assertEqual(migrate.call_count, 3)
         self.assertNotEqual(self.state()["run_id"], initial_run_id)
+
+    def test_catchments_rank_source_polygons_and_only_write_changed_fields(self) -> None:
+        source = Path(self.temp.name) / "catchments.shp"
+        # The middle polygon wins across all three, even though the two
+        # separate polygons with ID 41 together cover more of the field.
+        gpd.GeoDataFrame(
+            {"KystvandID": [41, 7, 41]},
+            geometry=[box(0, 0, 2, 2), box(2, 0, 5, 2), box(5, 0, 7, 2)],
+            crs=4326,
+        ).to_file(source)
+        with patch.object(catchments, "SHP_PATH", source):
+            catchments.load_staging_table(self.dsn)
+        with self.connect() as connection:
+            connection.execute("""
+                INSERT INTO registry_field (imk_id, kystvand_id, geom)
+                SELECT id, existing, ST_Multi(ST_MakeEnvelope(x1, 0, x2, 1, 4326))
+                FROM (VALUES
+                    (1, NULL, 0, 1), (2, 41, 0, 1),
+                    (3, 41, 0, 7), (4, 7, 0, 7),
+                    (5, 99, 8, 9), (6, NULL, 7, 8),
+                    (7, NULL, 1, 3)
+                ) AS fields(id, existing, x1, x2)
+            """)
+
+        def assignments() -> dict[int, tuple[int | None, str]]:
+            # xmin also changes when an UPDATE writes the same ID back.
+            with self.connect() as connection:
+                rows = connection.execute(
+                    "SELECT imk_id, kystvand_id, xmin FROM registry_field WHERE geom IS NOT NULL"
+                )
+                return {key: (value, version) for key, value, version in rows}
+
+        before = assignments()
+        catchments.compute_dominant_kystvand_id(self.dsn)
+        after = assignments()
+        # 5 is outside, 6 only touches, and 7 ties so the first source polygon wins.
+        self.assertEqual(
+            {key: value for key, (value, _) in after.items()},
+            {1: 41, 2: 41, 3: 7, 4: 7, 5: 99, 6: 41, 7: 41},
+        )
+        self.assertEqual({key for key in after if after[key] != before[key]}, {1, 3, 6, 7})
+        catchments.compute_dominant_kystvand_id(self.dsn)
+        self.assertEqual(assignments(), after)
 
     def test_boundary_names_cover_catchments_without_fields_and_stay_out_of_tiles(self) -> None:
         engine = create_engine("postgresql+psycopg://", creator=self.connect)

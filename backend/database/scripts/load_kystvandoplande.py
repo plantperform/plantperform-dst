@@ -61,6 +61,7 @@ def load_staging_table(dsn: str) -> None:
             cursor.execute(
                 f"""
                 CREATE TABLE {STAGING_TABLE} (
+                    polygon_id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
                     kystvand_id integer NOT NULL,
                     geom geometry(MULTIPOLYGON, 4326) NOT NULL
                 )
@@ -88,10 +89,9 @@ def load_staging_table(dsn: str) -> None:
                     SET geom = ST_Multi(ST_CollectionExtract(ST_MakeValid(geom), 3))
                     WHERE NOT ST_IsValid(geom)"""
             )
-            print(f"  repaired {cursor.rowcount:,} rows, building spatial index...", flush=True)
-            cursor.execute(
-                f"CREATE INDEX ix_{STAGING_TABLE}_geom ON {STAGING_TABLE} USING gist (geom)"
-            )
+            print(f"  repaired {cursor.rowcount:,} rows", flush=True)
+            # Use the registry's GiST index to probe fields once per large polygon.
+            # Indexing both sides can instead cause a polygon lookup for every field.
             cursor.execute(f"ANALYZE {STAGING_TABLE}")
         connection.commit()
 
@@ -102,31 +102,40 @@ def compute_dominant_kystvand_id(dsn: str) -> None:
 
     with psycopg.connect(dsn) as connection:
         with connection.cursor() as cursor:
+            # Keep geometries out of the window sort. Several source polygons may
+            # share a kystvand_id, so rejoin by polygon_id for the exact overlaps.
             cursor.execute(
                 f"""
                 WITH candidates AS (
                     SELECT
                         rf.imk_id,
+                        s.polygon_id,
                         s.kystvand_id,
-                        rf.geom AS field_geom,
-                        s.geom AS catchment_geom,
+                        rf.kystvand_id IS DISTINCT FROM s.kystvand_id AS needs_update,
                         COUNT(*) OVER (PARTITION BY rf.imk_id) AS candidate_count
-                    FROM registry_field rf
-                    JOIN {STAGING_TABLE} s ON ST_Intersects(rf.geom, s.geom)
+                    FROM {STAGING_TABLE} s
+                    JOIN registry_field rf ON ST_Intersects(rf.geom, s.geom)
+                ),
+                dominant AS (
+                    SELECT DISTINCT ON (c.imk_id) c.imk_id, c.kystvand_id, c.needs_update
+                    FROM candidates c
+                    JOIN registry_field rf ON rf.imk_id = c.imk_id
+                    JOIN {STAGING_TABLE} s ON s.polygon_id = c.polygon_id
+                    WHERE c.candidate_count > 1
+                    ORDER BY c.imk_id, ST_Area(ST_Intersection(rf.geom, s.geom)) DESC,
+                        c.polygon_id
                 ),
                 best AS (
-                    SELECT DISTINCT ON (imk_id) imk_id, kystvand_id
-                    FROM candidates
-                    ORDER BY imk_id,
-                        CASE
-                            WHEN candidate_count = 1 THEN 1.0
-                            ELSE ST_Area(ST_Intersection(field_geom, catchment_geom))
-                        END DESC
+                    SELECT imk_id, kystvand_id, needs_update FROM candidates
+                    WHERE candidate_count = 1
+                    UNION ALL
+                    SELECT imk_id, kystvand_id, needs_update FROM dominant
                 )
                 UPDATE registry_field rf
                 SET kystvand_id = best.kystvand_id
                 FROM best
-                WHERE rf.imk_id = best.imk_id
+                -- Discard unchanged IDs only after choosing the winning polygon.
+                WHERE best.needs_update AND rf.imk_id = best.imk_id
                 """
             )
             updated = cursor.rowcount

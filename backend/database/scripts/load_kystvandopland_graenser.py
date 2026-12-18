@@ -26,6 +26,7 @@ from pathlib import Path
 import geopandas as gpd
 import pandas as pd
 import psycopg
+import shapely
 from dotenv import load_dotenv
 from pyogrio import read_dataframe
 from shapely.geometry import MultiPolygon, Polygon
@@ -60,21 +61,28 @@ def load_kystvandopland_table(dsn: str) -> None:
     with psycopg.connect(dsn) as connection:
         with connection.cursor() as cursor:
             cursor.execute(f"TRUNCATE {TABLE}")
+            geometries = {}
             with cursor.copy(
                 f"COPY {TABLE} (kystvand_id, kystvand_navn, geom) FROM STDIN WITH (FORMAT CSV)"
             ) as copy:
                 for row in frame.itertuples(index=False):
+                    kystvand_id = int(row.KystvandID)
+                    geometries[kystvand_id] = row.geometry
                     geom_wkt = f"SRID=4326;{to_multipolygon_wkt(row.geometry)}"
                     name = None if pd.isna(row.KystvandNa) else row.KystvandNa
-                    copy.write(csv_line((int(row.KystvandID), name, geom_wkt)))
+                    copy.write(csv_line((kystvand_id, name, geom_wkt)))
             cursor.execute(
                 f"""UPDATE {TABLE}
                     SET geom = ST_Multi(ST_CollectionExtract(ST_MakeValid(geom), 3))
-                    WHERE NOT ST_IsValid(geom)"""
+                    WHERE NOT ST_IsValid(geom)
+                    RETURNING kystvand_id, ST_AsBinary(geom)"""
             )
             print(f"  repaired {cursor.rowcount:,} invalid geometries", flush=True)
+            # Reuse the dissolved shapes, replacing only those repaired by PostGIS.
+            for kystvand_id, wkb in cursor.fetchall():
+                geometries[kystvand_id] = shapely.from_wkb(wkb)
             cursor.execute(f"ANALYZE {TABLE}")
-            colours = colour_neighbours(cursor)
+            colours = colour_neighbours(geometries)
             cursor.executemany(
                 f"UPDATE {TABLE} SET farve_nr = %s WHERE kystvand_id = %s",
                 [(colour, kystvand_id) for kystvand_id, colour in colours.items()],
@@ -88,19 +96,17 @@ def load_kystvandopland_table(dsn: str) -> None:
 NEIGHBOUR_DISTANCE_DEG = 0.001
 
 
-def colour_neighbours(cursor: psycopg.Cursor) -> dict[int, int]:
-    cursor.execute(f"SELECT kystvand_id FROM {TABLE} ORDER BY kystvand_id")
-    neighbours: dict[int, set[int]] = {row[0]: set() for row in cursor.fetchall()}
-    cursor.execute(
-        f"""SELECT a.kystvand_id, b.kystvand_id
-            FROM {TABLE} a JOIN {TABLE} b
-              ON a.kystvand_id < b.kystvand_id
-             AND ST_DWithin(a.geom, b.geom, %s)""",
-        (NEIGHBOUR_DISTANCE_DEG,),
+def colour_neighbours(geometries: dict[int, Polygon | MultiPolygon]) -> dict[int, int]:
+    ids = list(geometries)
+    tree = shapely.STRtree(list(geometries.values()))
+    first, second = tree.query(
+        tree.geometries, predicate="dwithin", distance=NEIGHBOUR_DISTANCE_DEG
     )
-    for first, second in cursor.fetchall():
-        neighbours[first].add(second)
-        neighbours[second].add(first)
+    # Querying the tree against itself returns both directions and self-pairs.
+    neighbours: dict[int, set[int]] = {k: set() for k in ids}
+    for i, j in zip(first, second, strict=True):
+        if i != j:
+            neighbours[ids[i]].add(ids[j])
 
     colours: dict[int, int] = {}
     for kystvand_id in sorted(neighbours, key=lambda k: (-len(neighbours[k]), k)):
