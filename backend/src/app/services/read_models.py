@@ -3,7 +3,7 @@
 from collections import defaultdict
 from types import SimpleNamespace
 
-from app.domain.field import FieldRecord
+from app.domain.field import FieldRecord, beregningsareal_ha
 from app.domain.read_model import EconomicsStatement, FieldYearValue
 from app.domain.rotation_candidate import RotationCandidateRef
 from app.services.economics import statement_posts
@@ -81,6 +81,11 @@ def _sparse(figures):
     return {"area_ha": round(figures["area_ha"], 2), **rounded}
 
 
+def _field_area(field):
+    """The beregningsareal of a stored field; one from before fradragsareal has none."""
+    return beregningsareal_ha(field["area_ha"], field.get("fradragsareal_ha"))
+
+
 def saved_response(response, repriced, field_years):
     """The optimizer's response, its fields valued by the picks as they are priced now.
 
@@ -93,7 +98,7 @@ def saved_response(response, repriced, field_years):
     return {
         **flagged,
         "fields": [
-            {**field, "db2": repriced[field["id"]].avg_db_kr_ha * field["area_ha"]}
+            {**field, "db2": repriced[field["id"]].avg_db_kr_ha * _field_area(field)}
             if field["id"] in repriced
             else field
             for field in flagged["fields"]
@@ -141,6 +146,8 @@ def economics_statement(fields, candidates, economics_key=""):
     The average is the mean over each field's rotation cycle. The calendar years
     are the candidate's eight years, which repeat the cycle, so a cycle that does
     not divide eight gives years whose mean differs a little from the average.
+    A field counts with its beregningsareal, the area its DB2 is calculated on,
+    so area_ha is the sum of those.
     A field may name the overrides its candidate was priced with in `economics_key`;
     the others use the argument.
     """
@@ -166,7 +173,7 @@ def economics_statement(fields, candidates, economics_key=""):
         cycle = candidate.years[: candidate.active_len] if candidate else []
         if field.get("rotation_id") is None or field.get("economics_missing") or not cycle:
             continue
-        area = field["area_ha"]
+        area = _field_area(field)
         weight = area / len(cycle)
         statement["area_ha"] += area
         statement["db"] += field["db2"]
@@ -365,12 +372,13 @@ def yearly_totals(fields, field_years, *, history=False):
                     "field_count": 0,
                 },
             )
+            area = field.beregningsareal_ha
             if field.kvotegivende:
                 bucket["total_n_load_kg"] += (
-                    year["leaching_kg_n_ha"] * field.area_ha * (1 - (field.retention or 0) / 100)
+                    year["leaching_kg_n_ha"] * area * (1 - (field.retention or 0) / 100)
                 )
-            bucket["total_db2"] += year["db_kr_ha"] * field.area_ha
-            bucket["total_fen"] += year["fen_fe_ha"] * field.area_ha
+            bucket["total_db2"] += year["db_kr_ha"] * area
+            bucket["total_fen"] += year["fen_fe_ha"] * area
             bucket["field_count"] += 1
     return [totals[key] for key in sorted(totals)]
 

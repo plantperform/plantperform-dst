@@ -86,8 +86,8 @@ def _execute(session, job, context):
             continue
         valued_field = field.model_copy(
             update={
-                "db2": value.avg_db_kr_ha * field.area_ha,
-                "fen": value.avg_fen * field.area_ha,
+                "db2": value.avg_db_kr_ha * field.beregningsareal_ha,
+                "fen": value.avg_fen * field.beregningsareal_ha,
             }
         )
         values = {

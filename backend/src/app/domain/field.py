@@ -143,6 +143,15 @@ def parse_crop_rotation(value: str | None) -> list[Crop]:
     return crops
 
 
+def beregningsareal_ha(area_ha: float, fradragsareal_ha: float | None = 0) -> float:
+    """SGAV's A69 for a kvotegivende mark: the markareal without its fradragsareal.
+
+    Every per-ha figure of a mark is multiplied by this area, so udledning,
+    udvaskning, DB2 and foderenheder cover the same hectares as the kvote.
+    """
+    return max(area_ha - (fradragsareal_ha or 0), 0.0)
+
+
 class FieldRecord(CamelModel):
     id: str
     farm_id: str
@@ -171,6 +180,11 @@ class FieldRecord(CamelModel):
     fen: float = 0
     name: str
     area_ha: float
+    # The part of area_ha on the PUMR A4 deduction layers, set from
+    # registry_field.fradragsareal_ha by "Tilføj marker"; see jbnr. None on a
+    # mark stored before it was kept: its figures are calculated on the whole
+    # area_ha until the registry is read for it again.
+    fradragsareal_ha: float | None = None
     in_takeout_plan: str = "nej"
     udledningsgraense_kgn_ha: float = 0
     udledningskvote_mark_kgn: float = 0
@@ -178,6 +192,11 @@ class FieldRecord(CamelModel):
     # table 1), set from registry_field.kvotegivende by "Tilføj marker"; see jbnr.
     kvotegivende: bool = False
     geometry: GeoJSONPolygon | GeoJSONMultiPolygon | None = None
+
+    @property
+    def beregningsareal_ha(self) -> float:
+        """The area every per-ha figure of the mark is multiplied by."""
+        return beregningsareal_ha(self.area_ha, self.fradragsareal_ha)
 
 
 class CreateFieldRequest(CamelModel):

@@ -377,6 +377,7 @@ class OptionInputsTest(HarmoniStubTest):
         self.candidate = evaluation("cycle", (1, 2), {1: (40, 30), 2: (10, 0)})
         self.field = SimpleNamespace(
             area_ha=4,
+            beregningsareal_ha=4,
             retention=None,
             kystvand_id=None,
             db2=0,

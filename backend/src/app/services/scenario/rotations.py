@@ -100,8 +100,9 @@ def apply_manual_rotation(
     if candidate is None:
         return None
 
+    area = field.beregningsareal_ha
     retention_factor = 1 - (field.retention or 0) / 100
-    leaching_total = candidate.avg_leaching_kg_n_ha * field.area_ha
+    leaching_total = candidate.avg_leaching_kg_n_ha * area
     rotation_id = candidate.ref.to_id()
     return repository.save_manual_rotation(
         farm_id,
@@ -111,10 +112,10 @@ def apply_manual_rotation(
         UpdateFieldRequest(
             crop_rotation=[y.year for y in candidate.years[: candidate.active_len]],
             rotation_id=rotation_id,
-            db2=candidate.avg_db_kr_ha * field.area_ha,
+            db2=candidate.avg_db_kr_ha * area,
             n_load=leaching_total * retention_factor,
             leaching=leaching_total,
-            fen=candidate.avg_fen * field.area_ha,
+            fen=candidate.avg_fen * area,
             allowed_rotation_ids=[rotation_id],
         ),
         email,
@@ -151,6 +152,7 @@ def compute_yearly_summary(
         if candidate is None:
             continue
 
+        area = field.beregningsareal_ha
         retention_factor = 1 - (field.retention or 0) / 100
         for index, year_result in enumerate(candidate.years[: candidate.active_len]):
             bucket = totals.setdefault(
@@ -160,10 +162,10 @@ def compute_yearly_summary(
             # A non-kvotegivende mark draws on no udledningskvote, so its
             # leaching must not be summed into the udledning shown against it.
             if field.kvotegivende:
-                bucket["n_load"] += year_result.leaching_kg_n_ha * field.area_ha * retention_factor
-            bucket["db2"] += year_result.db_kr_ha * field.area_ha
+                bucket["n_load"] += year_result.leaching_kg_n_ha * area * retention_factor
+            bucket["db2"] += year_result.db_kr_ha * area
             if year_result.db_detail.get("udbytteenhed") == "FE/ha":
-                bucket["fen"] += (year_result.db_detail.get("udbytte") or 0.0) * field.area_ha
+                bucket["fen"] += (year_result.db_detail.get("udbytte") or 0.0) * area
             bucket["count"] += 1
 
     return tuple(

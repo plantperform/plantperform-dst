@@ -133,17 +133,16 @@ def _build_options(
     with_udnyttet_n adds each option's utilised N and harmoniareal, which only
     the ceiling of the økologisk arealstøtte needs.
     """
+    area = field.beregningsareal_ha
     retention_factor = 1 - (field.retention or 0) / 100
     candidates = _exclude_afgrodekoder(candidates, excluded_afgrodekoder)
     options = []
     for candidate in candidates:
         ref_id = candidate.ref.to_id()
-        leaching_total = candidate.avg_leaching_kg_n_ha * field.area_ha
+        leaching_total = candidate.avg_leaching_kg_n_ha * area
         udnyttet_n = harmoni_area_ha = 0.0
         if with_udnyttet_n:
-            n_by_year, harmoni_by_year = _udnyttet_n_and_harmoni_area_by_year(
-                candidate, field.area_ha
-            )
+            n_by_year, harmoni_by_year = _udnyttet_n_and_harmoni_area_by_year(candidate, area)
             udnyttet_n = _cycle_average(n_by_year, candidate.active_len)
             harmoni_area_ha = _cycle_average(harmoni_by_year, candidate.active_len)
         options.append(
@@ -151,10 +150,10 @@ def _build_options(
                 key=ref_id,
                 id=ref_id,
                 years=tuple(y.year for y in candidate.years[: candidate.active_len]),
-                db2=candidate.avg_db_kr_ha * field.area_ha,
+                db2=candidate.avg_db_kr_ha * area,
                 n_load=leaching_total * retention_factor,
                 leaching=leaching_total,
-                fen=candidate.avg_fen * field.area_ha,
+                fen=candidate.avg_fen * area,
                 udnyttet_n=udnyttet_n,
                 harmoni_area_ha=harmoni_area_ha,
             )
@@ -191,9 +190,10 @@ def _locked_field_contribution(
     with_udnyttet_n: bool = False,
 ) -> FixedFieldContribution:
     """Use saved metrics, and the selected candidate's crops and N when needed."""
+    area = field.beregningsareal_ha
     udnyttet_n = harmoni_area_ha = 0.0
     if with_udnyttet_n and candidate is not None:
-        n_by_year, harmoni_by_year = _udnyttet_n_and_harmoni_area_by_year(candidate, field.area_ha)
+        n_by_year, harmoni_by_year = _udnyttet_n_and_harmoni_area_by_year(candidate, area)
         udnyttet_n = _cycle_average(n_by_year, candidate.active_len)
         harmoni_area_ha = _cycle_average(harmoni_by_year, candidate.active_len)
     return FixedFieldContribution(
@@ -203,7 +203,7 @@ def _locked_field_contribution(
         leaching=field.leaching,
         fen=field.fen,
         kvotegivende=field.kvotegivende,
-        area_ha=field.area_ha if candidate is not None else 0.0,
+        area_ha=area if candidate is not None else 0.0,
         crop_codes_by_year=(
             tuple(y.year.afgrode_kode for y in candidate.years[: candidate.active_len])
             if candidate is not None
@@ -509,7 +509,7 @@ def run_optimization(
         field_inputs.append(
             FieldInput(
                 id=field.id,
-                area_ha=field.area_ha,
+                area_ha=field.beregningsareal_ha,
                 kystvand_id=field.kystvand_id,
                 options=options,
                 kvotegivende=field.kvotegivende,
@@ -638,6 +638,7 @@ def _expand_yearly_options(
     Reapplying manual overrides to a shifted rotation can change its crops;
     check the resulting sequence against the crop restrictions before scoring it.
     """
+    area = field.beregningsareal_ha
     retention_factor = 1 - (field.retention or 0) / 100
     candidates = _exclude_afgrodekoder(candidates, excluded_afgrodekoder)
 
@@ -697,11 +698,11 @@ def _expand_yearly_options(
             if variant is None:
                 continue
 
-            db2_by_year = tuple(y.db_kr_ha * field.area_ha for y in variant.years)
-            leaching_by_year = tuple(y.leaching_kg_n_ha * field.area_ha for y in variant.years)
+            db2_by_year = tuple(y.db_kr_ha * area for y in variant.years)
+            leaching_by_year = tuple(y.leaching_kg_n_ha * area for y in variant.years)
             n_load_by_year = tuple(leaching * retention_factor for leaching in leaching_by_year)
             udnyttet_n_by_year, harmoni_area_by_year = (
-                _udnyttet_n_and_harmoni_area_by_year(variant, field.area_ha)
+                _udnyttet_n_and_harmoni_area_by_year(variant, area)
                 if godning.oeko_n_loft_kg_ha is not None
                 else ((), ())
             )
@@ -735,8 +736,8 @@ def _expand_yearly_options(
                     db2_by_year=db2_by_year,
                     n_load_by_year=n_load_by_year,
                     leaching_by_year=leaching_by_year,
-                    fen=variant.avg_fen * field.area_ha,
-                    fen_by_year=_fen_by_year(variant, field.area_ha),
+                    fen=variant.avg_fen * area,
+                    fen_by_year=_fen_by_year(variant, area),
                     udnyttet_n_by_year=udnyttet_n_by_year,
                     harmoni_area_by_year=harmoni_area_by_year,
                 )
@@ -801,22 +802,21 @@ def yearly_field_contribution(
     with_udnyttet_n: bool = False,
 ) -> FixedYearlyFieldContribution:
     """A mark's per-year contribution with this candidate, taken as it is."""
+    area = field.beregningsareal_ha
     retention_factor = 1 - (field.retention or 0) / 100
-    leaching_by_year = tuple(y.leaching_kg_n_ha * field.area_ha for y in candidate.years)
+    leaching_by_year = tuple(y.leaching_kg_n_ha * area for y in candidate.years)
     udnyttet_n_by_year, harmoni_area_by_year = (
-        _udnyttet_n_and_harmoni_area_by_year(candidate, field.area_ha)
-        if with_udnyttet_n
-        else ((), ())
+        _udnyttet_n_and_harmoni_area_by_year(candidate, area) if with_udnyttet_n else ((), ())
     )
     return FixedYearlyFieldContribution(
         kystvand_id=field.kystvand_id,
-        db2_by_year=tuple(y.db_kr_ha * field.area_ha for y in candidate.years),
+        db2_by_year=tuple(y.db_kr_ha * area for y in candidate.years),
         n_load_by_year=tuple(leaching * retention_factor for leaching in leaching_by_year),
         leaching_by_year=leaching_by_year,
-        fen=candidate.avg_fen * field.area_ha,
-        fen_by_year=_fen_by_year(candidate, field.area_ha),
+        fen=candidate.avg_fen * area,
+        fen_by_year=_fen_by_year(candidate, area),
         kvotegivende=field.kvotegivende,
-        area_ha=field.area_ha,
+        area_ha=area,
         crop_codes_by_year=tuple(y.year.afgrode_kode for y in candidate.years),
         udnyttet_n_by_year=udnyttet_n_by_year,
         harmoni_area_by_year=harmoni_area_by_year,
@@ -930,7 +930,7 @@ def build_yearly_input(
         field_inputs.append(
             YearlyFieldInput(
                 id=field.id,
-                area_ha=field.area_ha,
+                area_ha=field.beregningsareal_ha,
                 kystvand_id=field.kystvand_id,
                 options=options,
                 kvotegivende=field.kvotegivende,

@@ -338,7 +338,34 @@ def load_snapshot(simulation_id, run_id, token, revision):
                 {"version": 3, "contributions": {}},
             )
         contexts = {field.id: setup_fields[field.id].get("calculation_context") for field in fields}
-        return simulation, fields, setup_fields, contexts
+        return simulation, _with_registry_fradragsareal(session, fields), setup_fields, contexts
+
+
+def _with_registry_fradragsareal(session, fields):
+    """Give marker captured before the fradragsareal was kept the registry's.
+
+    Only the returned marker carry it. The stored setup keeps the figures of the
+    last run, on the area they were calculated on, until this run succeeds and
+    writes every figure again.
+    """
+    uncaptured = [
+        field for field in fields if field.imk_id is not None and field.fradragsareal_ha is None
+    ]
+    if not uncaptured:
+        return fields
+    registry = repository._registry_contexts_for_imk_ids(
+        session, list({field.imk_id for field in uncaptured})
+    )
+
+    def fradragsareal(field):
+        row = registry.get(field.imk_id)
+        return (row.fradragsareal_ha if row is not None else None) or 0
+
+    captured = {
+        field.id: field.model_copy(update={"fradragsareal_ha": fradragsareal(field)})
+        for field in uncaptured
+    }
+    return [captured.get(field.id, field) for field in fields]
 
 
 def finish(

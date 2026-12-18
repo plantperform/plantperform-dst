@@ -358,6 +358,17 @@ class ProjectionTests(unittest.TestCase):
             },
         )
 
+    def test_economics_statement_counts_a_field_by_its_beregningsareal(self):
+        value = candidate(200)
+        mark = field("mark").model_copy(
+            update={"rotation_id": value.ref.to_id(), "db2": 300, "fradragsareal_ha": 0.5}
+        )
+        statement = read_models.economics_statement(
+            [mark.model_dump(mode="json")], {"mark": value}
+        )
+        self.assertEqual((statement["area_ha"], statement["db"]), (1.5, 300))
+        self.assertEqual(statement["years"][0], {"area_ha": 1.5, "db": 300})
+
     def saved_fields(self, pick, repriced=None):
         """The saved response's one field (4 ha, db2 400), valued by `repriced` as the result is."""
         saved = field("saved").model_copy(
@@ -381,6 +392,15 @@ class ProjectionTests(unittest.TestCase):
             (value["db2"], value["area_ha"], value["rotation_id"]), (1400, 4, pick.ref.to_id())
         )
         self.assertEqual(saved["unrelated"], "kept")
+
+    def test_saved_response_values_a_repriced_pick_in_the_saved_beregningsareal(self):
+        pick, repriced = candidate(100), candidate(350)
+        [saved] = self.saved_fields(pick)
+        response = {"fields": [{**saved, "fradragsareal_ha": 1}]}
+        [value] = read_models.saved_response(
+            response, {"saved": repriced}, {"saved": read_models.compact_years(repriced)}
+        )["fields"]
+        self.assertEqual((value["db2"], value["area_ha"]), (350 * 3, 4))
 
     def test_saved_response_leaves_a_field_without_a_repriced_pick_as_returned(self):
         pick = candidate(100)
@@ -573,6 +593,20 @@ class ProjectionTests(unittest.TestCase):
             ),
             expected_totals,
         )
+
+    def test_yearly_totals_use_the_beregningsareal(self):
+        value = candidate(200)
+        for year in value.years:
+            year.leaching_kg_n_ha = 10
+        mark = field("mark").model_copy(
+            update={"kvotegivende": True, "retention": 25, "fradragsareal_ha": 0.5}
+        )
+        [first, *_] = read_models.yearly_totals(
+            [mark], {"mark": read_models.compact_years(value)}
+        )
+        # 2 ha with 0.5 ha fradragsareal: 7.5 kg N/ha after retention on 1.5 ha.
+        self.assertEqual(first["total_n_load_kg"], 7.5 * 1.5)
+        self.assertEqual(first["total_db2"], 200 * 1.5)
 
     def test_history_totals_are_keyed_by_the_three_history_years(self):
         history = SimpleNamespace(years=rich_candidate().years[:3], active_len=3)
@@ -996,7 +1030,7 @@ class ReadModelTests(DatabaseTests):
             row = session.execute(select(farm_views)).one()
             self.assertEqual((row.status, row.generation), ("queued", newer.generation))
 
-    def history_inputs(self, count=2):
+    def history_inputs(self, count=2, fradragsareal_ha=0):
         values = [
             field(f"history-{index}").model_copy(update={"imk_id": index + 1})
             for index in range(count)
@@ -1010,7 +1044,9 @@ class ReadModelTests(DatabaseTests):
                 )
             job = read_model_store.invalidate_farm(session, "farm")
         contexts = {
-            value.imk_id: SimpleNamespace(jbnr=5, kvotegivende=index % 2 == 0)
+            value.imk_id: SimpleNamespace(
+                jbnr=5, kvotegivende=index % 2 == 0, fradragsareal_ha=fradragsareal_ha
+            )
             for index, value in enumerate(values)
         }
         self.enterContext(
@@ -1040,6 +1076,20 @@ class ReadModelTests(DatabaseTests):
             self.assertEqual(response.status_code, 200)
             self.assertNotIn("dbDetail", response.json()["data"]["fieldYears"]["history-0"][0])
             self.assertEqual(stored[0].db_detail["udbytte"], 125)
+
+    def test_history_worker_calculates_on_the_area_without_the_fradragsareal(self):
+        job = self.history_inputs(count=1, fradragsareal_ha=0.5)
+        read_model_worker.execute(job, CONTEXT)
+        view = FarmView.model_validate(read_model_store.get_farm_view("farm", EMAIL))
+        [stored] = view.data.fields
+        self.assertEqual((stored.area_ha, stored.fradragsareal_ha), (2, 0.5))
+        self.assertEqual(
+            (stored.db2, stored.leaching, stored.n_load, stored.fen), (300, 15, 7.5, 93.75)
+        )
+        self.assertEqual(view.data.yearly_summary[0].total_fen, 187.5)
+        with self.sessions() as session:
+            saved = session.execute(select(field_table.c.data)).scalar_one()
+        self.assertEqual(saved["fradragsareal_ha"], 0.5)
 
     def test_stale_history_job_cannot_overwrite_new_inputs(self):
         job = self.history_inputs()
@@ -1088,7 +1138,10 @@ class ReadModelTests(DatabaseTests):
         self.assertEqual(self.years.call_count, 2)
 
     def test_batch_registration_dispatch_inputs_are_small_and_no_history_is_calculated(self):
-        contexts = {index: SimpleNamespace(jbnr=5, kvotegivende=True) for index in range(1, 245)}
+        contexts = {
+            index: SimpleNamespace(jbnr=5, kvotegivende=True, fradragsareal_ha=0)
+            for index in range(1, 245)
+        }
         with (
             patch.object(repository, "_registry_contexts_for_imk_ids", return_value=contexts),
             patch.object(repository, "_soil_data_for_context", return_value=((), 3, 1)),

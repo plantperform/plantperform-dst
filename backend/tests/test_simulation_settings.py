@@ -14,6 +14,7 @@ from app.data import simulation_settings_store as settings
 from app.data.db import field_table, metadata
 from app.data.db import simulation_read_model_table as views
 from app.data.db import simulation_result_table as results
+from app.data.db import simulation_table as setups
 from app.domain.field import CreateFieldRequest
 from app.domain.optimization import OptimizationSettings, OptimizeSimulationRequest
 from app.domain.rotation_candidate import SimulationFieldCandidates
@@ -292,6 +293,46 @@ class SimulationSettingsTests(DatabaseTests):
         self.assertGreater(second.response.objective_db2, first.response.objective_db2)
         self.assertEqual(second.fields_before[0].db2, first.response.fields[0].db2)
 
+    def test_a_simulation_from_before_the_fradragsareal_gets_it_at_its_next_run(self):
+        with self.sessions.begin() as session:
+            for imk_id, field_id in enumerate(("farm-a", "farm-b"), start=1):
+                value = field(field_id).model_copy(update={"imk_id": imk_id})
+                session.execute(
+                    update(field_table)
+                    .where(field_table.c.id == field_id)
+                    .values(data=value.model_dump(mode="json"))
+                )
+        created = self.create()
+        first = self.optimize(created)
+        # Leave the simulation as one stored before the fradragsareal was kept.
+        stored_fields = select(setups.c.fields).where(setups.c.id == created.id)
+        result_row = results.c.simulation_id == created.id
+        with self.sessions.begin() as session:
+            fields = session.execute(stored_fields).scalar_one()
+            output = session.execute(select(results.c.output).where(result_row)).scalar_one()
+            for stored in (*fields.values(), *output["response"]["fields"]):
+                stored.pop("fradragsareal_ha", None)
+            session.execute(update(setups).where(setups.c.id == created.id).values(fields=fields))
+            session.execute(update(results).where(result_row).values(output=output))
+        registry = {imk_id: SimpleNamespace(fradragsareal_ha=0.5) for imk_id in (1, 2)}
+
+        with patch.object(repository, "_registry_contexts_for_imk_ids", return_value=registry):
+            second = self.optimize(repository.get_simulation("farm", created.id, EMAIL))
+
+        # 2 ha with 0.5 ha fradragsareal: every figure covers 1.5 ha from this run on.
+        self.assertEqual([f.fradragsareal_ha for f in second.response.fields], [0.5, 0.5])
+        self.assertEqual(
+            [(f.db2, f.n_load) for f in second.response.fields],
+            [(f.db2 * 0.75, f.n_load * 0.75) for f in first.response.fields],
+        )
+        self.assertEqual(
+            [(f.fradragsareal_ha, f.db2) for f in second.fields_before],
+            [(None, f.db2) for f in first.response.fields],
+        )
+        with self.sessions() as session:
+            stored = session.execute(stored_fields).scalar_one()
+        self.assertEqual({value["fradragsareal_ha"] for value in stored.values()}, {0.5})
+
     def test_fields_added_and_removed_in_a_simulation_are_optimized(self):
         created = self.create()
         kept, dropped = [f.id for f in self.optimize(created).response.fields]
@@ -301,6 +342,7 @@ class SimulationSettingsTests(DatabaseTests):
             "goedningsregion": None,
             "oeko": False,
             "kvotegivende": True,
+            "fradragsareal_ha": 0,
             "crop_history": {},
             "percolation_by_kategori": None,
             "org_n_topsoil": None,

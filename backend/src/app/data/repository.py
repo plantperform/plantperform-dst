@@ -78,6 +78,7 @@ def _registry_context_for_imk_id(session: Session, imk_id: int | None):
             registry_field_table.c.goedningsregion,
             registry_field_table.c.oeko,
             registry_field_table.c.kvotegivende,
+            registry_field_table.c.fradragsareal_ha,
             registry_field_table.c.crop_history,
             registry_field_table.c.secondary_crop_history,
             registry_field_table.c.percolation_by_kategori,
@@ -100,6 +101,7 @@ def _registry_contexts_for_imk_ids(session: Session, imk_ids: list[int]) -> dict
             registry_field_table.c.goedningsregion,
             registry_field_table.c.oeko,
             registry_field_table.c.kvotegivende,
+            registry_field_table.c.fradragsareal_ha,
             registry_field_table.c.crop_history,
             registry_field_table.c.secondary_crop_history,
             registry_field_table.c.percolation_by_kategori,
@@ -331,6 +333,7 @@ def _new_field(farm_id: str, field_id: str, request: CreateFieldRequest, row) ->
         leaching=0,
         jbnr=row.jbnr if row.jbnr is not None else FALLBACK_JBNR,
         kvotegivende=bool(row.kvotegivende),
+        fradragsareal_ha=row.fradragsareal_ha or 0,
         **request.model_dump(),
     )
 
@@ -340,15 +343,19 @@ def _historical_field(
 ) -> tuple[FieldRecord, list[RotationCandidateYearResult]]:
     years = _historical_years_for_context(row)
     count = len(years)
-    leaching = sum(year.leaching_kg_n_ha for year in years) / count * field.area_ha
+    # The registry is read again here, so a mark added before the fradragsareal
+    # was stored, or before the layers were updated, gets the current one.
+    field = field.model_copy(update={"fradragsareal_ha": row.fradragsareal_ha or 0})
+    area = field.beregningsareal_ha
+    leaching = sum(year.leaching_kg_n_ha for year in years) / count * area
     return (
         field.model_copy(
             update={
                 "crop_rotation": [year.year for year in years],
-                "db2": sum(year.db_kr_ha for year in years) / count * field.area_ha,
+                "db2": sum(year.db_kr_ha for year in years) / count * area,
                 "leaching": leaching,
                 "n_load": leaching * (1 - (field.retention or 0) / 100),
-                "fen": sum(year.fen_fe_ha for year in years) / count * field.area_ha,
+                "fen": sum(year.fen_fe_ha for year in years) / count * area,
                 "kvotegivende": bool(row.kvotegivende),
                 "jbnr": row.jbnr if row.jbnr is not None else field.jbnr,
             }
@@ -441,15 +448,16 @@ def _candidate_figures(
     """A mark's db2/n_load/leaching/fen for one candidate.
 
     Same area/retention scaling as Optimér's _build_options and
-    apply_manual_rotation: one cycle-average year for the whole mark.
+    apply_manual_rotation: one cycle-average year for the mark's beregningsareal.
     """
+    area = field.beregningsareal_ha
     retention_factor = 1 - (field.retention or 0) / 100
-    leaching_total = candidate.avg_leaching_kg_n_ha * field.area_ha
+    leaching_total = candidate.avg_leaching_kg_n_ha * area
     return {
-        "db2": candidate.avg_db_kr_ha * field.area_ha,
+        "db2": candidate.avg_db_kr_ha * area,
         "n_load": leaching_total * retention_factor,
         "leaching": leaching_total,
-        "fen": candidate.avg_fen * field.area_ha,
+        "fen": candidate.avg_fen * area,
     }
 
 

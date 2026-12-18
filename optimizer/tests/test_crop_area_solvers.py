@@ -321,6 +321,7 @@ class CropAreaSolverTests(unittest.TestCase):
             fen=0,
             kvotegivende=False,
             area_ha=4,
+            beregningsareal_ha=4,
             retention=None,
         )
         self.assertIs(selected_locked_candidate(field, [first, selected]), selected)

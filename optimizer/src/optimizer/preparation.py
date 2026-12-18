@@ -205,7 +205,17 @@ def prepare(simulation, fields, setup_fields, contexts, *, yearly=False):
             + ", ".join(dict.fromkeys(conflicts))
             + ". Ret indstillingerne eller lås markerne op."
         )
-    return PreparedSnapshot(simulation, computed_fields, rows, contexts, computed_setups, fields)
+    # The figures a mark had before this run were calculated on the area its stored
+    # setup holds, which has no fradragsareal when the run is the first to read it.
+    fields_before = [
+        field.model_copy(update={"fradragsareal_ha": None})
+        if field.id in setup_fields and setup_fields[field.id].get("fradragsareal_ha") is None
+        else field
+        for field in fields
+    ]
+    return PreparedSnapshot(
+        simulation, computed_fields, rows, contexts, computed_setups, fields_before
+    )
 
 
 def hydrate(snapshot, selected):
