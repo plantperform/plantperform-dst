@@ -33,6 +33,8 @@ type MeasureDefinition = {
   cover: WinterCoverDefinition
 }
 
+export const MEASURE_LIMITS_TITLE = 'Efterafgrøder, mellemafgrøder og tidlig såning'
+
 export const MEASURES: readonly MeasureDefinition[] = [
   {
     type: 'efterafgrode',

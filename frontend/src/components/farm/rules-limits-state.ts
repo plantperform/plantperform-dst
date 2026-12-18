@@ -48,6 +48,7 @@ import {
   inputsFromMeasureAreaLimits,
   isEmptyMeasureAreaInput,
   measureAreaDraft,
+  MEASURE_LIMITS_TITLE,
   measureAreaLimitsFromInputs,
   MEASURES,
   sameMeasureAreaLimits,
@@ -184,7 +185,7 @@ export const useRulesLimits = (
       : 'Afgrøder',
     sameMeasureAreaLimits(measureAreaLimits, constraints.measureAreaLimits)
       ? null
-      : 'Virkemidler',
+      : MEASURE_LIMITS_TITLE,
   ].filter((section): section is string => section !== null)
   const isDirty = changedSections.length > 0
   const isSaving = saveState.kind === 'saving'
@@ -269,7 +270,7 @@ export const useRulesLimits = (
       const failing = [
         hasManureTonLimitErrors ? 'Ton gylle' : null,
         hasCropAreaLimitErrors ? 'Afgrøder' : null,
-        hasMeasureAreaLimitErrors ? 'Virkemidler' : null,
+        hasMeasureAreaLimitErrors ? MEASURE_LIMITS_TITLE : null,
       ].filter((section): section is string => section !== null)
       setSaveState({
         kind: 'error',

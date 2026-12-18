@@ -29,6 +29,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { formatNumber } from '@/lib/field-domain'
+import { MEASURE_LIMITS_TITLE } from '@/lib/measure-area-limits'
 import { describeTradePrices } from '@/lib/quota-trade-result'
 
 const limitAmount = (value: number | null) =>
@@ -341,7 +342,7 @@ export const RulesLimitsCard = ({
       </div>
 
       <div className="border-t">
-        <LimitsColumn title="Efterafgrøder, mellemafgrøder og tidlig såning">
+        <LimitsColumn title={MEASURE_LIMITS_TITLE}>
           <MeasureAreaLimitRules
             inputs={measureInputs}
             savedLimits={savedMeasureAreaLimits}
