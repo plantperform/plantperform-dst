@@ -1358,12 +1358,23 @@ export const NewScenarioPanel = ({
 
         {!referenceBlocked && stepId === 'practice' ? (
           <div className="space-y-6">
-            <div className="space-y-2">
+            <fieldset
+              disabled={!values.catchCrop}
+              className={cn(
+                'min-w-0 space-y-2',
+                !values.catchCrop && 'opacity-60',
+              )}
+            >
               <Label>Efterafgrøde-etablering</Label>
               <p className="text-xs text-muted-foreground">
                 Sådato/etableringsinterval for efterafgrøde (EEA) - gælder for
                 alle år med efterafgrøde på tværs af simuleringens marker.
               </p>
+              {values.catchCrop ? null : (
+                <p className="text-xs text-muted-foreground">
+                  Slået fra, fordi Tillad efterafgrøde ikke er valgt.
+                </p>
+              )}
               <label className="flex items-start gap-3 rounded-md border bg-background p-3 text-sm">
                 <input
                   type="checkbox"
@@ -1417,7 +1428,7 @@ export const NewScenarioPanel = ({
                   : 'trappesats, §37'}
                 )
               </p>
-            </div>
+            </fieldset>
 
             <div className="space-y-2">
               <Label>Høstdato for majs</Label>
