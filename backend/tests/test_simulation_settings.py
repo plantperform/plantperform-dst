@@ -550,7 +550,13 @@ class SimulationSettingsTests(DatabaseTests):
             UpdateSimulationRequest(
                 expected_revision=repository.get_simulation("farm", source.id, EMAIL).revision,
                 optimization_settings={
-                    "fieldCropRules": {first.id: {"mode": "blacklist", "afgrodeKoder": [2]}},
+                    "fieldCropRules": {
+                        first.id: {
+                            "mode": "blacklist",
+                            "afgrodeKoder": [2],
+                            "exemptFromSmallFieldRule": True,
+                        }
+                    },
                     "smallFieldRule": {"areaBelowHa": 2, "afgrodeKoder": [3]},
                 },
             ),
@@ -562,6 +568,7 @@ class SimulationSettingsTests(DatabaseTests):
 
         copied = repository.get_simulation("farm", target.id, EMAIL).optimization_settings
         self.assertEqual(list(copied.field_crop_rules), [ids[first.id]])
+        self.assertTrue(copied.field_crop_rules[ids[first.id]].exempt_from_small_field_rule)
         self.assertEqual(copied.small_field_rule.area_below_ha, 2)
 
     def test_economics_reprices_only_chosen_results_atomically(self):

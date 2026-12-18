@@ -149,6 +149,7 @@ class FieldCropRule(CamelModel, frozen=True):
     mode: Literal["blacklist", "whitelist"]
     afgrode_koder: frozenset[PositiveInt]
     saedskiftevarianter: frozenset[str] | None = None
+    exempt_from_small_field_rule: bool = Field(default=False, exclude_if=lambda exempt: not exempt)
 
     @field_serializer("afgrode_koder", "saedskiftevarianter", when_used="json")
     def sorted_values(self, values: frozenset | None) -> list | None:
@@ -167,6 +168,7 @@ class FieldCropRule(CamelModel, frozen=True):
 class SmallFieldRule(FieldCropRule, frozen=True):
     mode: Literal["blacklist"] = "blacklist"
     area_below_ha: float = Field(gt=0, allow_inf_nan=False)
+    exempt_from_small_field_rule: Literal[False] = Field(default=False, exclude=True)
 
     def combined_with(self, own: FieldCropRule | None) -> FieldCropRule:
         own = own or FieldCropRule(mode="blacklist", afgrode_koder=frozenset())
@@ -231,6 +233,7 @@ class OptimizationSettings(CamelModel):
         small = self.small_field_rule
         if (
             small is None
+            or (own is not None and own.exempt_from_small_field_rule)
             or permanent
             or field.allowed_rotation_ids
             or (field.rotation_id or "").startswith("permanent:")
