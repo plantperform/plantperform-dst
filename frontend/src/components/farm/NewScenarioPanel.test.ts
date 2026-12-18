@@ -747,6 +747,22 @@ describe('simulation wizard steps', () => {
     })
   })
 
+  it('greys out the sowing date while efterafgrøde is not allowed', async () => {
+    await mount()
+    await click('Dyrkningspraksis')
+    const sowing = [...container.querySelectorAll('fieldset')]
+      .filter((entry) => entry.textContent?.includes('Efterafgrøde-etablering'))
+      .at(-1)
+    expect(sowing?.disabled).toBe(true)
+    expect(sowing?.textContent).toContain('Tillad efterafgrøde ikke er valgt')
+    const allow = [...container.querySelectorAll('label')]
+      .find((entry) => entry.textContent === 'Tillad efterafgrøde')
+      ?.querySelector('input')
+    await act(async () => allow!.click())
+    expect(sowing?.disabled).toBe(false)
+    expect(sowing?.textContent).not.toContain('ikke er valgt')
+  })
+
   it('creates a new simulation through all ten steps', async () => {
     await mount(null)
     await change('Simuleringens navn', 'Ny simulering')
