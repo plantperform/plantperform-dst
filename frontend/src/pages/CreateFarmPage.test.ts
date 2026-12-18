@@ -24,6 +24,7 @@ vi.mock('@/api/client', async (original) => ({
 vi.mock('@/api/hooks', () => ({
   farmsKey: '/farms',
   useFarms: () => ({ data: [] }),
+  useCatchmentNames: () => ({ data: {} }),
   useRegistryFieldsByCvr: (cvr: unknown) => {
     dependencies.registry(cvr)
     return { data: undefined }

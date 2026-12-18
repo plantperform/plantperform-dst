@@ -13,6 +13,7 @@ from database.scripts import (
     load_goedningsregioner,
     load_historisk_goedningsfordeling,
     load_kvotegivende_areal,
+    load_kystvandopland_graenser,
     load_kystvandoplande,
     load_mars_projekter,
     load_oekonomital_afgroedebundet,
@@ -43,6 +44,7 @@ LOADERS: tuple[tuple[str, Callable[[], None]], ...] = (
     ("kystvandoplande", load_kystvandoplande.load_kystvandoplande),
     ("goedningsregioner", load_goedningsregioner.load_goedningsregioner),
     ("mars-projekter", load_mars_projekter.load_mars_projekter),
+    ("kystvandopland-graenser", load_kystvandopland_graenser.load_kystvandopland_graenser),
     (
         "historisk-goedningsfordeling",
         load_historisk_goedningsfordeling.load_historisk_goedningsfordeling,
@@ -60,10 +62,12 @@ LOADERS: tuple[tuple[str, Callable[[], None]], ...] = (
 
 def source_paths() -> list[Path]:
     catchments = load_kystvandoplande.SHP_PATH
+    boundaries = load_kystvandopland_graenser.SHP_PATH
     return [
         MERGED_GPKG,
         catchments,
         *catchments.parent.glob(f"{catchments.stem}.*"),
+        *(boundaries.with_suffix(ext) for ext in (".shp", ".shx", ".dbf", ".prj", ".cpg")),
         load_mars_projekter.GPKG_PATH,
         load_historisk_goedningsfordeling.CSV_PATH,
         load_saedskifte_lookup.CSV_PATH,

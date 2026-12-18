@@ -1,10 +1,7 @@
 import { Check } from 'lucide-react'
 import type { ReactNode } from 'react'
 
-import {
-  catchmentKey,
-  describeCatchment,
-} from '@/components/farm/catchment-options'
+import { catchmentKey } from '@/components/farm/catchment-options'
 import { Button } from '@/components/ui/button'
 import { ProgressBar } from '@/components/ui/progress-bar'
 import { Spinner } from '@/components/ui/spinner'
@@ -180,10 +177,7 @@ export const LookupFound = ({
                     className="size-2.5 shrink-0 rounded-[3px]"
                     style={{ backgroundColor: catchment.color }}
                   />
-                  {describeCatchment(
-                    catchment.catchmentId,
-                    catchment.catchmentName,
-                  )}
+                  {catchment.label}
                 </span>
               </TableCell>
               <TableCell className={CELL_CLASS}>

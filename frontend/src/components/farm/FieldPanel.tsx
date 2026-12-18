@@ -11,6 +11,7 @@ import type {
   Simulation,
 } from '@/api/types'
 import { GlossaryInfo, type GlossaryTerm } from '@/components/GlossaryInfo'
+import { useCatchmentLabels } from '@/components/farm/catchment-options'
 import { CropGroupTile } from '@/components/farm/CropGroupTile'
 import { TEXT_LINK_CLASS } from '@/components/farm/economics-ui'
 import { useFarmReadOnly } from '@/components/farm/farm-access-context'
@@ -165,6 +166,7 @@ export const FieldPanel = ({
   onError,
 }: FieldPanelProps) => {
   const fieldEconomics = useFieldEconomics(field, simulation)
+  const { catchmentLabel } = useCatchmentLabels()
   const [calcOpen, setCalcOpen] = useState(
     fieldEconomics.openAtYearIndex !== undefined,
   )
@@ -224,9 +226,7 @@ export const FieldPanel = ({
     field.retention !== null
       ? `Retention ${formatNumber(field.retention)}`
       : 'Retention ukendt',
-    field.catchmentId !== null
-      ? `Kystvand-id ${field.catchmentId}`
-      : 'Kystvand-id ukendt',
+    catchmentLabel(field.catchmentId),
   ]
 
   return (

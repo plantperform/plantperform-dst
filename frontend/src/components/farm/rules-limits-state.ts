@@ -63,7 +63,7 @@ export const useRulesLimits = (
   fields: FieldRecord[],
 ) => {
   const { constraints } = simulation
-  const catchments = useCatchmentOptions(farmId, fields)
+  const catchments = useCatchmentOptions(fields)
   const catchmentKeys = catchments.map((catchment) =>
     catchmentKey(catchment.catchmentId),
   )

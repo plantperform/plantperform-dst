@@ -22,7 +22,7 @@ import {
   catchmentKey,
   fieldInCatchment,
   useCatchmentColor,
-  useCatchmentLabel,
+  useCatchmentLabels,
 } from '@/components/farm/catchment-options'
 import { useDetachFields } from '@/components/farm/detach-fields'
 import { DetachFieldsDialog } from '@/components/farm/DetachFieldsDialog'
@@ -264,7 +264,7 @@ export const FarmInspector = ({
       ? highlightedCatchmentKey
       : null
 
-  const catchmentLabel = useCatchmentLabel(farm.id, fields)
+  const { catchmentLabel } = useCatchmentLabels()
   const highlightedFields =
     effectiveHighlightedCatchmentKey === null
       ? fields
@@ -415,7 +415,7 @@ export const FarmInspector = ({
   const catchmentSummary = isCatchmentScoped
     ? summarizeFieldYears(highlightedFields, yearValues, !isSimulationView)
     : undefined
-  const catchmentColor = useCatchmentColor(farm.id, fields)
+  const catchmentColor = useCatchmentColor(fields)
   const catchmentTotalsByYear = summarizeCatchmentYearTotals(
     fields,
     yearValues,
@@ -527,7 +527,6 @@ export const FarmInspector = ({
                 fields.length > 0 &&
                 singleCatchmentKey === null ? (
                   <CatchmentPicker
-                    farmId={farm.id}
                     fields={fields}
                     isSimulationView={isSimulationView}
                     highlightedKey={effectiveHighlightedCatchmentKey}

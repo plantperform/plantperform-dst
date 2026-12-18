@@ -14,7 +14,6 @@ import {
 import { cn } from '@/lib/utils'
 
 type Props = {
-  farmId: string
   fields: FieldRecord[]
   settings: OptimizationSettings
   draft: QuotaTradeDraft
@@ -22,13 +21,12 @@ type Props = {
 }
 
 export function SimulationQuotaTradeOptions({
-  farmId,
   fields,
   settings,
   draft,
   onDraftChange,
 }: Props) {
-  const catchments = useCatchmentOptions(farmId, fields)
+  const catchments = useCatchmentOptions(fields)
 
   if (settings.kind !== 'yearly')
     return (

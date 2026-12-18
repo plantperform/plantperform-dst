@@ -100,6 +100,13 @@ authorized to use it, place the merged registry file at
 `backend/database/data/raw/V1_1_IMK2026_n604144_gpkg_merged.gpkg` and the
 provided `ANGJ-data/` directory beside it.
 
+The registry uses the 2025 catchments for field assignment. The map and
+the national name dictionary also require
+`ANGJ-data/Overlay-kort/Kystvandoplande_VP3_II_2026.shp` and its `.shx`,
+`.dbf`, `.prj` and `.cpg` files. To populate just the boundaries and names
+on an existing migrated database, run `pixi run load-kystvandopland-graenser`
+from `backend/`.
+
 Apply migrations and load all registry, Kystvandopland, MARS, historical
 fertilizer, crop-rotation, crop-norm, runoff, and economics lookup data with
 one command:

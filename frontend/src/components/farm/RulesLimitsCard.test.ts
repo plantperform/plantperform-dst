@@ -2,15 +2,14 @@
 
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { QuotaTrade } from '@/api/types'
-import type { CatchmentOption } from '@/components/farm/catchment-options'
 import { RulesQuotaTrades } from '@/components/farm/RulesLimitsCard'
 
-const catchments: CatchmentOption[] = [
-  { catchmentId: 1, label: 'Limfjorden', colorClass: 'bg-blue-700' },
-]
+vi.mock('@/api/hooks', () => ({
+  useCatchmentNames: () => ({ data: { 109: 'Hejlsminde Nor', 205: null } }),
+}))
 
 const trade = (
   catchmentId: number,
@@ -42,17 +41,17 @@ describe('the chosen kvotehandel under Grænser', () => {
 
   const render = (quotaTrades: QuotaTrade[]) =>
     act(async () =>
-      root.render(createElement(RulesQuotaTrades, { quotaTrades, catchments })),
+      root.render(createElement(RulesQuotaTrades, { quotaTrades })),
     )
 
   it('names each traded opland with its prices', async () => {
-    await render([trade(1, 35, 30, false), trade(7, 20, 20, false)])
+    await render([trade(109, 35, 30, false), trade(205, 20, 20, false)])
     expect(container.textContent).toContain('Kvotehandel')
     expect(container.textContent).toContain(
-      'Limfjordenkøb 35, salg 30 kr/kg N pr. år',
+      'Hejlsminde Norkøb 35, salg 30 kr/kg N pr. år',
     )
     // An opland without a name of its own here keeps its number.
-    expect(container.textContent).toContain('Kystvandopland 720 kr/kg N pr. år')
+    expect(container.textContent).toContain('Kystvandopland 20520 kr/kg N pr. år')
     expect(container.textContent).toContain(
       'Mængden kan være forskellig fra år til år.',
     )

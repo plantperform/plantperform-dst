@@ -13,6 +13,7 @@ import { useCropCodes } from '@/api/hooks'
 import {
   catchmentKey,
   effectiveMaxNLoadByCatchment,
+  useCatchmentLabels,
   useCatchmentOptions,
 } from '@/components/farm/catchment-options'
 import { NotInCalculationNote } from '@/components/farm/economics-ui'
@@ -117,7 +118,8 @@ export const SimulationSummary = ({
   onEditStep,
 }: SimulationSummaryProps) => {
   const fieldCount = fields.length
-  const catchments = useCatchmentOptions(farmId, fields)
+  const catchments = useCatchmentOptions(fields)
+  const { catchmentLabel } = useCatchmentLabels()
   const crops = useCropCodes(farmId)
   const cropRules = effectiveRules(
     fields,
@@ -397,9 +399,7 @@ export const SimulationSummary = ({
               {settings.quotaTrades.map((trade) => (
                 <p key={trade.catchmentId}>
                   <span className="text-foreground">
-                    {catchments.find(
-                      (catchment) => catchment.catchmentId === trade.catchmentId,
-                    )?.label ?? `Kystvandopland ${trade.catchmentId}`}
+                    {catchmentLabel(trade.catchmentId)}
                   </span>{' '}
                   · {describeTradePrices(trade)} pr. år
                 </p>

@@ -24,6 +24,7 @@ from io import StringIO
 from pathlib import Path
 
 import geopandas as gpd
+import pandas as pd
 import psycopg
 from dotenv import load_dotenv
 from pyogrio import read_dataframe
@@ -64,7 +65,8 @@ def load_kystvandopland_table(dsn: str) -> None:
             ) as copy:
                 for row in frame.itertuples(index=False):
                     geom_wkt = f"SRID=4326;{to_multipolygon_wkt(row.geometry)}"
-                    copy.write(csv_line((int(row.KystvandID), row.KystvandNa, geom_wkt)))
+                    name = None if pd.isna(row.KystvandNa) else row.KystvandNa
+                    copy.write(csv_line((int(row.KystvandID), name, geom_wkt)))
             cursor.execute(
                 f"""UPDATE {TABLE}
                     SET geom = ST_Multi(ST_CollectionExtract(ST_MakeValid(geom), 3))

@@ -1,18 +1,13 @@
 import { useState } from 'react'
 import { mutate } from 'swr'
 
-import { farmEmissionsKey, farmViewKey, simulationViewKey } from '@/api/hooks'
+import { farmViewKey, simulationViewKey } from '@/api/hooks'
 import { detachField, removeSimulationFields } from '@/api/mutations'
 import { fieldOwnerName } from '@/lib/field-domain'
 
 export const refreshFields = (farmId: string, simulationId?: string) =>
-  (simulationId
-    ? mutate(simulationViewKey(farmId, simulationId))
-    : Promise.all([
-        mutate(farmViewKey(farmId)),
-        mutate(farmEmissionsKey(farmId)),
-      ])
-  ).catch(() => undefined)
+  mutate(simulationId ? simulationViewKey(farmId, simulationId) : farmViewKey(farmId))
+    .catch(() => undefined)
 
 const describeDetachFailure = (
   failedCount: number,

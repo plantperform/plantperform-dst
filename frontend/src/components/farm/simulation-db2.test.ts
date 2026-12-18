@@ -29,7 +29,7 @@ vi.mock('@/api/hooks', () => ({
   useSimulationView: () => ({ data: { data: { savedResult } } }),
   useFieldYearValues: () => ({ data: {} }),
   useFarmFields: () => ({ data: fields }),
-  useFarmEmissions: () => ({ data: [] }),
+  useCatchmentNames: () => ({ data: {} }),
   useFarmMembers: () => ({ data: [] }),
   useQuotaValues: () => ({ data: undefined }),
 }))

@@ -1,5 +1,12 @@
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
+
+from app.data.db import kystvandopland_table
+
+
+def get_kystvandopland_names(db: Session) -> dict[int, str | None]:
+    columns = kystvandopland_table.c
+    return dict(db.execute(select(columns.kystvand_id, columns.kystvand_navn)).tuples().all())
 
 
 def get_kystvandopland_tile(db: Session, z: int, x: int, y: int) -> bytes:
@@ -20,7 +27,6 @@ def get_kystvandopland_tile(db: Session, z: int, x: int, y: int) -> bytes:
         ), mvtgeom AS (
             SELECT
                 k.kystvand_id,
-                k.kystvand_navn,
                 ST_AsMVTGeom(
                     ST_Transform(
                         ST_Simplify(

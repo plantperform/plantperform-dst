@@ -8,12 +8,12 @@ import {
 
 export type LookupField = Pick<
   RegistryField,
-  'catchmentId' | 'catchmentName' | 'areaHa' | 'nLoadQuotaKgN' | 'quotaEligible'
+  'catchmentId' | 'areaHa' | 'nLoadQuotaKgN' | 'quotaEligible'
 >
 
 type CatchmentSums = {
   catchmentId: number | null
-  catchmentName: string | null
+  label: string
   fieldCount: number
   areaHa: number
   quotaKgN: number
@@ -43,18 +43,18 @@ const NO_CATCHMENT_COLOR = BRAND_COLORS.sand
 const compareCatchments = (left: CatchmentSums, right: CatchmentSums) => {
   if (left.catchmentId === null) return 1
   if (right.catchmentId === null) return -1
-  return (left.catchmentName ?? '').localeCompare(
-    right.catchmentName ?? '',
-    'da',
-  )
+  return left.label.localeCompare(right.label, 'da')
 }
 
-export const summarizeLookup = (fields: LookupField[]): LookupSummary => {
+export const summarizeLookup = (
+  fields: LookupField[],
+  catchmentLabel: (id: number | null) => string,
+): LookupSummary => {
   const byCatchment = new Map<number | null, CatchmentSums>()
   for (const field of fields) {
     const sums = byCatchment.get(field.catchmentId) ?? {
       catchmentId: field.catchmentId,
-      catchmentName: field.catchmentName,
+      label: catchmentLabel(field.catchmentId),
       fieldCount: 0,
       areaHa: 0,
       quotaKgN: 0,

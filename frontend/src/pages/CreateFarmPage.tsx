@@ -24,6 +24,7 @@ import type { Farm, RegistryField } from '@/api/types'
 import { useAuth } from '@/auth/context'
 import { AppBar, AppBarCurrent } from '@/components/AppBar'
 import { BackLink } from '@/components/BackLink'
+import { useCatchmentLabels } from '@/components/farm/catchment-options'
 import { RegistryFieldsMap } from '@/components/farm/RegistryFieldsMap'
 import { FarmCopyConfirmation } from '@/components/farm/FarmCopyConfirmation'
 import {
@@ -199,7 +200,8 @@ export const CreateFarmPage = () => {
     (search.data ?? []).map((field) => field.imkId),
   )
   const found = details.data
-  const summary = found ? summarizeLookup(found) : null
+  const { catchmentLabel } = useCatchmentLabels(Boolean(search.data?.length))
+  const summary = found ? summarizeLookup(found, catchmentLabel) : null
   const lookupError: unknown = search.error ?? details.error
   const lookupProgress = !search.data
     ? 0

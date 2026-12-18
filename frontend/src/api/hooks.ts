@@ -46,7 +46,6 @@ import type {
   FarmView,
   FieldRecord,
   FertiliserPresetOption,
-  CatchmentEmissions,
   QuotaValueResult,
   RegistryField,
   RegistryFieldSummary,
@@ -155,14 +154,11 @@ export const useFarmsFields = (farms: Farm[]): FieldsByFarmId => {
   )
 }
 
-export const farmEmissionsKey = (farmId?: string) => {
-  if (!farmId) return null
-
-  return `/farms/${encodeURIComponent(farmId)}/udledning-per-kystvandopland`
-}
-
-export const useFarmEmissions = (farmId?: string) =>
-  useSWR<CatchmentEmissions[]>(farmEmissionsKey(farmId), fetcher)
+export const useCatchmentNames = (enabled = true) =>
+  useSWR<Record<number, string | null>>(
+    enabled ? '/kystvandoplande/names' : null,
+    fetcher,
+  )
 
 export const simulationsKey = (farmId?: string) => {
   if (!farmId) return null

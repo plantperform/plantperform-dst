@@ -119,7 +119,7 @@ export function SimulationOptimizationOptions({
   onSettingsChange,
   onConstraintsChange,
 }: Props) {
-  const catchments = useCatchmentOptions(farmId, fields)
+  const catchments = useCatchmentOptions(fields)
   const crops = useCropCodes(farmId)
   const listed = useCropsInRotations(farmId, variants, nNormPercentages)
   const patch = (value: Partial<OptimizationSettings>) =>

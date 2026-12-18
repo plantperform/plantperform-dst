@@ -1,4 +1,4 @@
-import { useFarmEmissions } from '@/api/hooks'
+import { useCatchmentNames } from '@/api/hooks'
 import type {
   CatchmentNLoadCap,
   FieldRecord,
@@ -45,24 +45,24 @@ export const describeCatchment = (
 ): string =>
   catchmentId === null
     ? 'Uden kystvandopland'
-    : (name ?? `Kystvandopland ${catchmentId}`)
+    : (name?.trim() || `Kystvandopland ${catchmentId}`)
 
-export const useCatchmentOptions = (
-  farmId: string,
-  fields: FieldRecord[],
-): CatchmentOption[] => {
-  const { data: emissions = [] } = useFarmEmissions(farmId)
-  const nameById = new Map(
-    emissions.map((u) => [u.catchmentId, u.catchmentName]),
-  )
+export const useCatchmentLabels = (enabled = true) => {
+  const { data: names, isLoading } = useCatchmentNames(enabled)
+  const catchmentName = (id: number | null) =>
+    id === null ? null : names?.[id]?.trim() || null
+  const catchmentLabel = (id: number | null) =>
+    describeCatchment(id, catchmentName(id))
+  return { catchmentLabel, catchmentName, isLoading }
+}
+
+export const useCatchmentOptions = (fields: FieldRecord[]): CatchmentOption[] => {
+  const { catchmentLabel } = useCatchmentLabels()
   const seen = new Map<string, Omit<CatchmentOption, 'colorClass'>>()
   for (const field of fields) {
     const key = catchmentKey(field.catchmentId)
     if (seen.has(key)) continue
-    const label = describeCatchment(
-      field.catchmentId,
-      nameById.get(field.catchmentId),
-    )
+    const label = catchmentLabel(field.catchmentId)
     seen.set(key, { catchmentId: field.catchmentId, label })
   }
   const sorted = Array.from(seen.values()).sort((a, b) =>
@@ -174,8 +174,8 @@ export const syncYearlyNLoadCaps = (
   return { ...settings, maxNLoadByCatchment: [...kept, ...missing] }
 }
 
-export const useCatchmentColor = (farmId: string, fields: FieldRecord[]) => {
-  const options = useCatchmentOptions(farmId, fields)
+export const useCatchmentColor = (fields: FieldRecord[]) => {
+  const options = useCatchmentOptions(fields)
   const colorByKey = new Map(
     options.map((option) => [
       catchmentKey(option.catchmentId),
@@ -184,14 +184,4 @@ export const useCatchmentColor = (farmId: string, fields: FieldRecord[]) => {
   )
   return (catchmentId: number | null) =>
     colorByKey.get(catchmentKey(catchmentId)) ?? NO_CATCHMENT_COLOR_CLASS
-}
-
-export const useCatchmentLabel = (farmId: string, fields: FieldRecord[]) => {
-  const options = useCatchmentOptions(farmId, fields)
-  const labelByKey = new Map(
-    options.map((option) => [catchmentKey(option.catchmentId), option.label]),
-  )
-  return (catchmentId: number | null) =>
-    labelByKey.get(catchmentKey(catchmentId)) ??
-    describeCatchment(catchmentId, null)
 }

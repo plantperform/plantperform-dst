@@ -3,10 +3,10 @@ import { useId } from 'react'
 
 import type { FieldRecord, QuotaTrade } from '@/api/types'
 import {
-  type CatchmentOption,
   catchmentKey,
   inputToOptionalNumber,
   numberToInput,
+  useCatchmentLabels,
 } from '@/components/farm/catchment-options'
 import { CropAreaLimits } from '@/components/farm/CropAreaLimits'
 import { DistinctRotationLimitInput } from '@/components/farm/DistinctRotationLimitInput'
@@ -43,30 +43,21 @@ const quotaNote = (
     : 'Gælder ikke ved kvotehandel'
 }
 
-type RulesQuotaTradesProps = {
-  quotaTrades: QuotaTrade[]
-  catchments: CatchmentOption[]
-}
-
 // The kvotehandel chosen for an Års-optimering. It moves the opland's kvote,
 // so the cap above does not apply to it. Shown, not edited here: kvotehandel
 // is chosen in Års-optimering. Nothing without one.
 export const RulesQuotaTrades = ({
   quotaTrades,
-  catchments,
-}: RulesQuotaTradesProps) =>
-  quotaTrades.length === 0 ? null : (
+}: { quotaTrades: QuotaTrade[] }) => {
+  const { catchmentLabel } = useCatchmentLabels()
+  return quotaTrades.length === 0 ? null : (
     <div className="border-t">
       <LimitsColumn title="Kvotehandel">
         <SummaryList>
           {quotaTrades.map((trade) => (
             <SummaryRow
               key={trade.catchmentId}
-              label={
-                catchments.find(
-                  (catchment) => catchment.catchmentId === trade.catchmentId,
-                )?.label ?? `Kystvandopland ${trade.catchmentId}`
-              }
+              label={catchmentLabel(trade.catchmentId)}
               value={
                 <span className="text-[13px] tabular-nums">
                   {describeTradePrices(trade)} pr. år
@@ -88,6 +79,7 @@ export const RulesQuotaTrades = ({
       </LimitsColumn>
     </div>
   )
+}
 
 type RulesLimitsCardProps = {
   limits: RulesLimits
@@ -323,7 +315,7 @@ export const RulesLimitsCard = ({
         </LimitsColumn>
       </div>
 
-      <RulesQuotaTrades quotaTrades={quotaTrades} catchments={catchments} />
+      <RulesQuotaTrades quotaTrades={quotaTrades} />
 
       <div className="border-t">
         <LimitsColumn title="Sædskifter">

@@ -81,7 +81,7 @@ vi.mock('@/api/hooks', () => ({
     isLoading: false,
     retry: vi.fn(),
   }),
-  useFarmEmissions: () => queries.reference,
+  useCatchmentNames: () => ({ data: {} }),
   simulationViewKey: vi.fn(),
   simulationsKey: vi.fn(),
 }))

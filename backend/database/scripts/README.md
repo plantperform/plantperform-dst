@@ -14,7 +14,7 @@ Backend’en bruger de indlæste databasetabeller under API-kald.
 pixi run load-registry-data
 ```
 
-Kommandoen kører migrationer og derefter de ti loaders i rækkefølgen nedenfor.
+Kommandoen kører migrationer og derefter de elleve loaders i rækkefølgen nedenfor.
 Den stopper ved første fejl; hele indlæsningen er ikke én fælles transaktion.
 
 Hvis tunnelen afbrydes, skal den åbnes igen, og samme kommando køres igen.

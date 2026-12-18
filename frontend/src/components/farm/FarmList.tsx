@@ -1,9 +1,8 @@
 import { ChevronRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
-import { useFarmEmissions } from '@/api/hooks'
 import type { Farm } from '@/api/types'
-import { describeCatchment } from '@/components/farm/catchment-options'
+import { useCatchmentLabels } from '@/components/farm/catchment-options'
 import { TruncatedTooltip } from '@/components/ui/app-tooltip'
 import { Skeleton } from '@/components/ui/skeleton'
 import { describeFarmOwner } from '@/lib/farm-form'
@@ -78,18 +77,10 @@ type FarmRowProps = {
 export const FarmRow = ({ farm, overview, openedAt }: FarmRowProps) => {
   const totals = overview?.totals
   const namedCatchmentId = overview ? farmStatusCatchmentId(overview) : null
-  const emissions = useFarmEmissions(
-    namedCatchmentId === null ? undefined : farm.id,
-  )
+  const { catchmentLabel, isLoading } = useCatchmentLabels(namedCatchmentId !== null)
   const style = QUOTA_STATUS_STYLES[overview?.level ?? 'uncalculated']
   const status = overview
-    ? describeFarmQuotaStatus(overview, (catchmentId) =>
-        describeCatchment(
-          catchmentId,
-          emissions.data?.find((entry) => entry.catchmentId === catchmentId)
-            ?.catchmentName,
-        ),
-      )
+    ? describeFarmQuotaStatus(overview, catchmentLabel)
     : null
   const owner = describeFarmOwner(farm)
 
@@ -138,8 +129,7 @@ export const FarmRow = ({ farm, overview, openedAt }: FarmRowProps) => {
           <FieldCountSkeleton />
         )}
         <div className={cn(STACKED_CELL_CLASS, 'min-w-0')}>
-          {status === null ||
-          (namedCatchmentId !== null && emissions.isLoading) ? (
+          {status === null || (namedCatchmentId !== null && isLoading) ? (
             <Skeleton className={STATUS_SKELETON_CLASS} />
           ) : (
             <span

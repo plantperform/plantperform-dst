@@ -33,7 +33,7 @@ import type {
 import {
   catchmentKey,
   fieldInCatchment,
-  useCatchmentLabel,
+  useCatchmentLabels,
 } from '@/components/farm/catchment-options'
 import { refreshFields } from '@/components/farm/detach-fields'
 import { FieldRowList, type FieldRow } from '@/components/farm/FieldRowList'
@@ -273,7 +273,6 @@ type HoveredMars = {
 type HoveredCatchment = {
   longitude: number
   latitude: number
-  name: string | null
   id: number | null
 }
 
@@ -462,7 +461,7 @@ export const FarmFieldsMap = ({
       ? buildFillColor(activeColorSpec, registryThemedProperty)
       : null
   const isFarmOnlyAttribute = activeColorSpec?.source === 'farm'
-  const catchmentLabel = useCatchmentLabel(farm.id, fields)
+  const { catchmentLabel, catchmentName } = useCatchmentLabels()
   const hoveredRecord = hoveredField?.fieldId
     ? (fields.find((field) => field.id === hoveredField.fieldId) ?? null)
     : null
@@ -1155,10 +1154,6 @@ export const FarmFieldsMap = ({
           ? {
               longitude: event.lngLat.lng,
               latitude: event.lngLat.lat,
-              name:
-                (catchmentFeature.properties?.kystvand_navn as
-                  | string
-                  | undefined) ?? null,
               id: toFiniteNumber(catchmentFeature.properties?.kystvand_id),
             }
           : null,
@@ -1963,7 +1958,7 @@ export const FarmFieldsMap = ({
             >
               <div className="flex flex-col gap-0.5 text-xs">
                 <span className="font-medium">
-                  {hoveredCatchment.name ?? 'Kystvandopland'}
+                  {catchmentName(hoveredCatchment.id) ?? 'Kystvandopland'}
                 </span>
                 {hoveredCatchment.id !== null ? (
                   <span className="text-muted-foreground">

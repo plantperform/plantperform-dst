@@ -20,7 +20,7 @@ import type {
 } from '@/api/types'
 import { BackLink } from '@/components/BackLink'
 import { CatchmentQuotaTable } from '@/components/farm/CatchmentQuotaTable'
-import { useCatchmentLabel } from '@/components/farm/catchment-options'
+import { useCatchmentLabels } from '@/components/farm/catchment-options'
 import { ComparisonCharts } from '@/components/farm/ComparisonCharts'
 import { ComparisonEconomics } from '@/components/farm/ComparisonEconomics'
 import { ComparisonLoading } from '@/components/farm/ComparisonLoading'
@@ -255,7 +255,7 @@ export const SimulationComparison = ({
     simulationsFields.data,
   ])
 
-  const catchmentLabel = useCatchmentLabel(farmId, fields)
+  const { catchmentLabel } = useCatchmentLabels()
   const quotaByCatchment = useMemo(() => catchmentQuotas(fields), [fields])
   const yearFigures = [
     useColumnYearFigures(farmId, columns[0]),

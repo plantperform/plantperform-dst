@@ -1531,7 +1531,6 @@ export const NewScenarioPanel = ({
               message={quotaTradeTouched ? quotaTradeStepError : null}
             />
             <SimulationQuotaTradeOptions
-              farmId={farmId}
               fields={effectiveFields}
               settings={optimizationSettings}
               draft={quotaTradeDraft}

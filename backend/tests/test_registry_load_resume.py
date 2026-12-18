@@ -17,10 +17,17 @@ from uuid import uuid4
 
 import geopandas as gpd
 import psycopg
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from shapely.geometry import Polygon
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
 
+from app.api.v0.kystvandoplande import router
+from app.data.db import get_db, kystvandopland_table
+from database.scripts import load_kystvandopland_graenser as boundaries
 from database.scripts import load_registry_data as pipeline
 from database.scripts import load_registry_from_merged_gpkg as loader
 from database.scripts import registry_load_checkpoint as checkpoint
@@ -64,6 +71,7 @@ class RegistryLoadCliTests(unittest.TestCase):
                 "kystvandoplande",
                 "goedningsregioner",
                 "mars-projekter",
+                "kystvandopland-graenser",
                 "historisk-goedningsfordeling",
                 "saedskifte-lookup",
                 "afgroeder",
@@ -494,6 +502,32 @@ class RegistryLoadRecoveryTests(unittest.TestCase):
         self.assertEqual(second.call_count, 3)
         self.assertEqual(migrate.call_count, 3)
         self.assertNotEqual(self.state()["run_id"], initial_run_id)
+
+    def test_boundary_names_cover_catchments_without_fields_and_stay_out_of_tiles(self) -> None:
+        engine = create_engine("postgresql+psycopg://", creator=self.connect)
+        self.addCleanup(engine.dispose)
+        kystvandopland_table.create(engine)
+        source = Path(self.temp.name) / "boundaries.shp"
+        gpd.GeoDataFrame(
+            {"KystvandID": [109, 205], "KystvandNa": ["Hejlsminde Nor", None]},
+            geometry=[
+                Polygon([(9, 55), (10, 55), (10, 56)]),
+                Polygon([(10, 55), (11, 55), (10, 56)]),
+            ],
+            crs=4326,
+        ).to_file(source)
+        with patch.object(boundaries, "SHP_PATH", source):
+            boundaries.load_kystvandopland_table(self.dsn)
+
+        app = FastAPI()
+        app.include_router(router, prefix="/api/v0")
+        with Session(engine) as session, TestClient(app) as client:
+            app.dependency_overrides[get_db] = lambda: session
+            names = client.get("/api/v0/kystvandoplande/names")
+            self.assertEqual(names.json(), {"109": "Hejlsminde Nor", "205": None})
+            tile = client.get("/api/v0/kystvandoplande/tiles/0/0/0.pbf")
+            self.assertIn(b"kystvand_id", tile.content)
+            self.assertNotIn(b"kystvand_navn", tile.content)
 
     def test_standalone_completed_run_starts_fresh_and_keeps_staging_option(self) -> None:
         loader.load_registry_from_merged_gpkg(batch_size=2, keep_staging=True)

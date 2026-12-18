@@ -8,7 +8,7 @@ import {
 } from '@/api/hooks'
 import { type OptimizationRun, useOptimizationRun } from '@/api/optimization-runs'
 import type { FieldRecord, Simulation, SimulationQuotaTrade } from '@/api/types'
-import { useCatchmentLabel } from '@/components/farm/catchment-options'
+import { useCatchmentLabels } from '@/components/farm/catchment-options'
 import { useEconomicsProfiles } from '@/components/farm/economics-profiles-state'
 import { EconomicsChip } from '@/components/farm/EconomicsChip'
 import { useFarmReadOnly } from '@/components/farm/farm-access-context'
@@ -88,7 +88,7 @@ const CatchmentStatusList = ({
 }: CatchmentStatusListProps) => {
   const hasValues = fields.some((field) => field.rotationId !== null)
   const yearValues = useFieldYearValues(farmId, simulationId, fields, hasValues)
-  const catchmentLabel = useCatchmentLabel(farmId, fields)
+  const { catchmentLabel } = useCatchmentLabels()
   const totalsByYear = yearValues.data
     ? summarizeCatchmentYearTotals(fields, yearValues.data, false)
     : null

@@ -72,7 +72,6 @@ const CatchmentRow = ({
 )
 
 type CatchmentPickerProps = {
-  farmId: string
   fields: FieldRecord[]
   isSimulationView: boolean
   highlightedKey: string | null
@@ -80,13 +79,12 @@ type CatchmentPickerProps = {
 }
 
 export const CatchmentPicker = ({
-  farmId,
   fields,
   isSimulationView,
   highlightedKey,
   onHighlightedKeyChange,
 }: CatchmentPickerProps) => {
-  const catchmentOptions = useCatchmentOptions(farmId, fields)
+  const catchmentOptions = useCatchmentOptions(fields)
   const [pickedKey, setPickedKey] = useOptimistic(highlightedKey)
   const pick = (key: string | null) =>
     startTransition(() => {
