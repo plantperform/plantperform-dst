@@ -164,7 +164,7 @@ def _dominant_jbnr(fields):
     areas = Counter()
     for field in fields:
         if field.jbnr is not None:
-            areas[field.jbnr] += field.area_ha
+            areas[field.jbnr] += field.beregningsareal_ha
     return max(areas, key=lambda jbnr: (areas[jbnr], -jbnr)) if areas else None
 
 
@@ -173,7 +173,7 @@ def _grown_areas(fields):
     for field in fields:
         for year in field.crop_rotation:
             if year.afgrode_kode > 0:
-                areas[year.afgrode_kode] += field.area_ha / len(field.crop_rotation)
+                areas[year.afgrode_kode] += field.beregningsareal_ha / len(field.crop_rotation)
     return areas
 
 

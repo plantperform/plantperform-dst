@@ -19,13 +19,14 @@ FIELDS = f"{SIMULATION}/fields"
 MISSING_IMK_ID = 404
 
 
-def registry_row(imk_id):
+def registry_row(imk_id, fradragsareal_ha=0):
     values = {
         "imk_id": imk_id,
         "jbnr": None,
         "goedningsregion": None,
         "oeko": False,
         "kvotegivende": True,
+        "fradragsareal_ha": fradragsareal_ha,
         "crop_history": {},
         "percolation_by_kategori": None,
         "org_n_topsoil": None,
@@ -50,12 +51,15 @@ class SimulationFieldSetTests(DatabaseTests):
         super().setUp()
         main.app.dependency_overrides[current_user] = lambda: AuthenticatedUser(email=EMAIL)
         self.addCleanup(main.app.dependency_overrides.clear)
+        self.fradragsareal_ha = 0
         self.enterContext(
             patch.object(
                 repository,
                 "_registry_contexts_for_imk_ids",
                 side_effect=lambda _, imk_ids: {
-                    imk_id: registry_row(imk_id) for imk_id in imk_ids if imk_id != MISSING_IMK_ID
+                    imk_id: registry_row(imk_id, self.fradragsareal_ha)
+                    for imk_id in imk_ids
+                    if imk_id != MISSING_IMK_ID
                 },
             )
         )
@@ -125,6 +129,14 @@ class SimulationFieldSetTests(DatabaseTests):
                 farm_field.model_dump(mode="json"),
             )
             self.assertEqual(session.execute(select(farm_table.c.revision)).scalar_one(), 0)
+
+    def test_added_field_is_calculated_on_its_area_without_the_fradragsareal(self):
+        self.fradragsareal_ha = 0.5
+
+        [added] = self.client.post(FIELDS, json=[new_field(7)]).json()
+
+        self.assertEqual((added["areaHa"], added["fradragsarealHa"]), (3, 0.5))
+        self.assertEqual((added["db2"], added["leaching"], added["nLoad"]), (500, 25, 12.5))
 
     def test_a_field_already_in_the_simulation_is_not_added_again(self):
         first = self.client.post(FIELDS, json=[new_field(7)] * 2)

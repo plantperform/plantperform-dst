@@ -218,11 +218,14 @@ class CropAreaPersistenceTests(unittest.TestCase):
         self.assertEqual(cleared.constraints.min_fen, 12)
 
 
-def _field(field_id: str, area_ha: float, locked_to: str | None = None) -> SimpleNamespace:
+def _field(
+    field_id: str, area_ha: float, locked_to: str | None = None, fradragsareal_ha: float = 0
+) -> SimpleNamespace:
     locked_id = f"{locked_to}:1:100" if locked_to else None
     return SimpleNamespace(
         id=field_id,
         area_ha=area_ha,
+        beregningsareal_ha=area_ha - fradragsareal_ha,
         rotation_id=locked_id,
         allowed_rotation_ids=[locked_id] if locked_id else [],
     )
@@ -302,3 +305,13 @@ class CropAreaRangeTests(unittest.TestCase):
         )
         self.assertEqual(ranges[GRASS].min_average_ha, 3)
         self.assertEqual(ranges[GRASS].min_ha_by_year, (3,) * NUM_YEARS)
+
+    def test_a_mark_counts_with_its_area_without_the_fradragsareal(self) -> None:
+        ranges = _by_code(
+            crop_area_ranges(
+                [_field("a", 5, fradragsareal_ha=0.5)],
+                {"a": [_candidate("g1", (GRASS,))]},
+            )
+        )
+        self.assertEqual(ranges[GRASS].max_average_ha, 4.5)
+        self.assertEqual(ranges[GRASS].max_ha_by_year, (4.5,) * NUM_YEARS)

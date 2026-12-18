@@ -604,10 +604,12 @@ class EconomicsDatabaseTests(DatabaseTests):
         fields = [
             SimpleNamespace(
                 jbnr=5,
-                area_ha=10,
+                beregningsareal_ha=10,
                 crop_rotation=[SimpleNamespace(afgrode_kode=1), SimpleNamespace(afgrode_kode=11)],
             ),
-            SimpleNamespace(jbnr=3, area_ha=8, crop_rotation=[SimpleNamespace(afgrode_kode=999)]),
+            SimpleNamespace(
+                jbnr=3, beregningsareal_ha=8, crop_rotation=[SimpleNamespace(afgrode_kode=999)]
+            ),
         ]
         simulation = Simulation(
             id="sim",
@@ -716,7 +718,9 @@ class EconomicsDatabaseTests(DatabaseTests):
 
     def test_organic_budget_names_the_organic_area_support_and_keeps_its_identity(self):
         fields = [
-            SimpleNamespace(jbnr=5, area_ha=10, crop_rotation=[SimpleNamespace(afgrode_kode=1)])
+            SimpleNamespace(
+                jbnr=5, beregningsareal_ha=10, crop_rotation=[SimpleNamespace(afgrode_kode=1)]
+            )
         ]
         url = "/api/v0/farms/farm/economics/budgets"
         with (

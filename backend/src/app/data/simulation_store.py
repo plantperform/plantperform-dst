@@ -529,8 +529,9 @@ def update_simulation_field(farm_id, simulation_id, field_id, request, email):
         field = existing.model_copy(update=repository._partial_update(request), deep=True)
         validate_measures_for_rotation(field.measures, field.crop_rotation)
         if field.rotation_id:
-            if field.area_ha != existing.area_ha and existing.area_ha:
-                scale = field.area_ha / existing.area_ha
+            area, previous_area = field.beregningsareal_ha, existing.beregningsareal_ha
+            if area != previous_area and previous_area:
+                scale = area / previous_area
                 field = field.model_copy(
                     update={
                         key: getattr(existing, key) * scale for key in ("db2", "leaching", "fen")

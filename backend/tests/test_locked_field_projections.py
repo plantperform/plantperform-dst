@@ -214,7 +214,7 @@ class YearlySummaryTests(unittest.TestCase):
             SimpleNamespace(
                 id=field_id,
                 rotation_id=candidate.ref.to_id(),
-                area_ha=area,
+                beregningsareal_ha=area,
                 retention=None,
                 kvotegivende=kvotegivende,
             )
@@ -230,6 +230,31 @@ class YearlySummaryTests(unittest.TestCase):
             self.assertEqual(entry.total_db2, 2000 * (2 + 3))
             self.assertEqual(entry.total_fen, 3200 * (2 + 3))
             self.assertEqual(entry.field_count, 2)
+
+    def test_a_mark_counts_with_its_area_without_the_fradragsareal(self) -> None:
+        from app.domain.field import FieldRecord
+
+        candidate = _permanent_candidate()
+        mark = FieldRecord(
+            id="mark",
+            farm_id="farm",
+            name="55-0",
+            rotation_id=candidate.ref.to_id(),
+            area_ha=4,
+            fradragsareal_ha=0.5,
+            retention=25,
+            kvotegivende=True,
+            db2=0,
+            n_load=0,
+            leaching=0,
+        )
+        selected = ([mark], {"mark": candidate})
+        with patch.object(repository, "selected_evaluations", return_value=selected):
+            [first, *_] = compute_yearly_summary("farm", "simulation", "member@example.com")
+
+        self.assertEqual(first.total_n_load_kg, 7.5 * 3.5)
+        self.assertEqual(first.total_db2, 2000 * 3.5)
+        self.assertEqual(first.total_fen, 3200 * 3.5)
 
 
 if __name__ == "__main__":

@@ -71,6 +71,7 @@ def _field(area_ha: float, locked_to: RotationCandidateEvaluation | None = None)
         id="a",
         imk_id=None,
         area_ha=area_ha,
+        beregningsareal_ha=area_ha,
         retention=None,
         kystvand_id=None,
         kvotegivende=True,

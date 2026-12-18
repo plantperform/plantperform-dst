@@ -52,6 +52,7 @@ class RotationOption:
 @dataclass(frozen=True)
 class FieldInput:
     id: str
+    # The mark's beregningsareal, the hectares an afgrøde counts with in an area limit.
     area_ha: float
     kystvand_id: int | None
     options: tuple[RotationOption, ...]
