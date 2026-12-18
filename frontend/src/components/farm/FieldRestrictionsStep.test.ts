@@ -107,6 +107,49 @@ describe('FieldRestrictionsStep', () => {
     expect(mapProps.describeField(field('4-0'))).toEqual(['Uden begrænsninger'])
   })
 
+  it('exempts a small field from the rule for small fields in the list', async () => {
+    const onRulesChange = vi.fn()
+    const exempt: FieldCropRules = {
+      '2-0': {
+        mode: 'blacklist',
+        cropCodes: [],
+        exemptFromSmallFieldRule: true,
+      },
+    }
+    await renderStep({
+      rules: exempt,
+      smallFieldRule: { mode: 'blacklist', cropCodes: [151], areaBelowHa: 6 },
+      onRulesChange,
+    })
+
+    const rowText = (name: string) =>
+      [...container.querySelectorAll('ul[aria-label="Marker"] li')].find(
+        (row) => row.textContent?.startsWith(name),
+      )?.textContent
+    expect(rowText('1-0')).toContain('Små marker')
+    expect(rowText('2-0')).toContain('Undladt')
+    expect(mapProps.describeField(field('2-0'))).toEqual([
+      'Reglen for små marker er undladt',
+    ])
+    const click = (label: string) =>
+      act(async () =>
+        container
+          .querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!
+          .click(),
+      )
+    await click('Undlad reglen for små marker på 1-0')
+    expect(onRulesChange).toHaveBeenLastCalledWith({
+      ...exempt,
+      '1-0': {
+        mode: 'blacklist',
+        cropCodes: [],
+        exemptFromSmallFieldRule: true,
+      },
+    })
+    await click('Medtag 2-0 i reglen for små marker')
+    expect(onRulesChange).toHaveBeenLastCalledWith({})
+  })
+
   const tickSecondRotationAndSave = async () => {
     const dialog = document.querySelector('[role="dialog"]')!
     const boxes = dialog.querySelectorAll<HTMLInputElement>(

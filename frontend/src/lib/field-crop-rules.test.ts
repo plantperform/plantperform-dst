@@ -16,6 +16,7 @@ import {
   describeRotation,
   describeSmallFieldRule,
   effectiveRules,
+  exemptSmallFields,
   fieldsByRule,
   fieldsRotationCount,
   forbidCrops,
@@ -30,6 +31,8 @@ import {
   smallFields,
   withAllowedRotations,
   withForbiddenCrops,
+  withoutRules,
+  withSmallFieldExemption,
   withSmallFieldRule,
   type RotationCrops,
 } from '@/lib/field-crop-rules'
@@ -215,7 +218,7 @@ describe('field crop rules', () => {
         allowedRotationVariants: ['B'],
       },
     })
-    expect(effectiveRules(fields, own, null, crops)).toBe(own)
+    expect(effectiveRules(fields, own, null, crops)).toEqual(own)
     expect(
       combinedRule({ mode: 'whitelist', cropCodes: [1, 151] }, rule),
     ).toEqual({
@@ -267,15 +270,15 @@ describe('field crop rules', () => {
       areaBelowHa: 2.5,
     }
 
-    expect(smallFieldRuleNote([record('1-0', 1)], rule, crops)).toBe(
+    expect(smallFieldRuleNote([record('1-0', 1)], rule, {}, crops)).toBe(
       'Reglen for små marker gælder også for 1-0, fordi den er under 2,5 ha.',
     )
     expect(
-      smallFieldRuleNote([record('1-0', 1), record('2-0', 5)], rule, crops),
+      smallFieldRuleNote([record('1-0', 1), record('2-0', 5)], rule, {}, crops),
     ).toBe(
       'Reglen for små marker gælder også for 1 af markerne, fordi den er under 2,5 ha.',
     )
-    expect(smallFieldRuleNote([record('2-0', 5)], rule, crops)).toBeNull()
+    expect(smallFieldRuleNote([record('2-0', 5)], rule, {}, crops)).toBeNull()
   })
 
   it('gives the rule for small fields only when it covers every chosen field', () => {
@@ -286,12 +289,58 @@ describe('field crop rules', () => {
       areaBelowHa: 2,
     }
 
-    expect(coveringSmallFieldRule([record('1-0', 1)], rule, crops)).toBe(rule)
+    expect(coveringSmallFieldRule([record('1-0', 1)], rule, {}, crops)).toBe(
+      rule,
+    )
     expect(
-      coveringSmallFieldRule([record('1-0', 1), record('2-0', 5)], rule, crops),
+      coveringSmallFieldRule(
+        [record('1-0', 1), record('2-0', 5)],
+        rule,
+        {},
+        crops,
+      ),
     ).toBeNull()
-    expect(coveringSmallFieldRule([], rule, crops)).toBeNull()
-    expect(coveringSmallFieldRule([record('1-0', 1)], null, crops)).toBeNull()
+    expect(coveringSmallFieldRule([], rule, {}, crops)).toBeNull()
+    expect(
+      coveringSmallFieldRule([record('1-0', 1)], null, {}, crops),
+    ).toBeNull()
+  })
+
+  it('leaves a small field that is exempt to its own rule', () => {
+    const fields = [record('1-0', 1), record('2-0', 1)]
+    const rule = {
+      mode: 'blacklist' as const,
+      cropCodes: [151],
+      areaBelowHa: 2,
+    }
+    const own = withSmallFieldExemption(
+      withForbiddenCrops({}, ['2-0'], [22]),
+      ['1-0', '2-0'],
+      true,
+    )
+
+    expect(effectiveRules(fields, own, rule, crops)).toEqual({
+      '2-0': {
+        mode: 'blacklist',
+        cropCodes: [22],
+        exemptFromSmallFieldRule: true,
+      },
+    })
+    expect(fieldsByRule(fields, own).map((group) => group.fields)).toEqual([
+      [fields[1]],
+    ])
+    expect(withoutRules(own, ['2-0'])['2-0']).toEqual({
+      mode: 'blacklist',
+      cropCodes: [],
+      exemptFromSmallFieldRule: true,
+    })
+    expect(withSmallFieldExemption(own, ['1-0'], false)).not.toHaveProperty(
+      '1-0',
+    )
+    expect(exemptSmallFields(fields, 2, crops, own)).toEqual(fields)
+    expect(smallFields(fields, 2, crops, own)).toEqual([])
+    expect(smallFieldRuleNote([fields[0]], rule, own, crops)).toBeNull()
+    expect(coveringSmallFieldRule([fields[0]], rule, own, crops)).toBeNull()
   })
 
   it('describes a rotation by its name and its crops', () => {

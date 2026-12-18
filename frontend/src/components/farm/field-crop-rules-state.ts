@@ -23,9 +23,12 @@ import {
   forbiddenCropCodes,
   offeredCropCodes,
   rotationChoicesOf,
+  exemptSmallFields,
   rotationCropsOf,
+  smallFields,
   withAllowedRotations,
   withForbiddenCrops,
+  withSmallFieldExemption,
 } from '@/lib/field-crop-rules'
 
 const NO_RULES: FieldCropRules = {}
@@ -85,6 +88,19 @@ export const useFieldCropRules = (
     ),
   )
 
+  const smallFieldIds = smallFields(
+    fields,
+    smallFieldRule?.areaBelowHa,
+    cropList,
+    rules,
+  ).map((field) => field.id)
+  const exemptFieldIds = exemptSmallFields(
+    fields,
+    smallFieldRule?.areaBelowHa,
+    cropList,
+    rules,
+  ).map((field) => field.id)
+
   const isLoading = listed.isLoading || view.isLoading
   const blockedFieldIds =
     isLoading || listed.error
@@ -126,6 +142,12 @@ export const useFieldCropRules = (
     saveAllowedRotations: (fieldId: string, rotationVariants: string[]) =>
       saveRules((current) =>
         withAllowedRotations(current, [fieldId], rotationVariants),
+      ),
+    smallFieldIds,
+    exemptFieldIds,
+    saveSmallFieldExemption: (fieldId: string, exempt: boolean) =>
+      saveRules((current) =>
+        withSmallFieldExemption(current, [fieldId], exempt),
       ),
     saveSmallFieldRule: async (rule: SmallFieldRule | null) => {
       await store(await updateSmallFieldRule(farmId, simulation.id, rule))

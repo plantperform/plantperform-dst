@@ -1,7 +1,7 @@
 import { AlertTriangle, CircleCheck, Plus } from 'lucide-react'
 import { useId, useState } from 'react'
 
-import { ApiError } from '@/api/client'
+import { saveErrorMessage } from '@/api/client'
 import type {
   CropCodeOption,
   FieldCropRules,
@@ -24,6 +24,7 @@ import {
   combinedRule,
   describeSmallFieldRule,
   effectiveRules,
+  exemptSmallFields,
   fieldsWithoutRotations,
   forbidCrops,
   formatAreaLimit,
@@ -80,12 +81,13 @@ export const SmallFieldRulePanel = ({
   if (readOnly && !rule) return null
 
   const limit = parsePrice(limitText) || null
-  const targets = smallFields(fields, limit, crops)
+  const targets = smallFields(fields, limit, crops, rules)
+  const exempt = exemptSmallFields(fields, limit, crops, rules)
   const ready = !loading && !loadError
   const blocked =
     ready && rule
       ? fieldsWithoutRotations(
-          smallFields(fields, rule.areaBelowHa, crops),
+          smallFields(fields, rule.areaBelowHa, crops, rules),
           effectiveRules(fields, rules, rule, crops),
           rotations,
           excludedCodes,
@@ -112,10 +114,7 @@ export const SmallFieldRulePanel = ({
       return true
     } catch (caught) {
       setError(
-        caught instanceof ApiError &&
-          (caught.status === 409 || caught.status === 422)
-          ? caught.message
-          : 'Kunne ikke gemme reglen for små marker.',
+        saveErrorMessage(caught, 'Kunne ikke gemme reglen for små marker.'),
       )
       return false
     }
@@ -229,9 +228,18 @@ export const SmallFieldRulePanel = ({
             ? limitText.trim()
               ? 'Skriv et tal over 0, for eksempel 2,5.'
               : 'Låste og permanente marker er ikke med.'
-            : targets.length === 0
+            : targets.length + exempt.length === 0
               ? 'Ingen frie marker er under grænsen.'
-              : `${formatFieldCount(targets.length)}: ${describeNames(targets.map(fieldDisplayName), '', 6)}`}
+              : [
+                  targets.length > 0
+                    ? `${formatFieldCount(targets.length)}: ${describeNames(targets.map(fieldDisplayName), '', 6)}`
+                    : null,
+                  exempt.length > 0
+                    ? `Undladt: ${describeNames(exempt.map(fieldDisplayName), '', 6)}`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join('. ')}
         </span>
         {readOnly || (stacked && rule) ? null : (
           <div
