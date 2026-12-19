@@ -67,6 +67,7 @@ const SHARED_NAMES: Record<string, string> = {
 }
 
 const RESPONSE_ONLY_NAMES: Record<string, string> = {
+  fradragsarealHa: 'deductionAreaHa',
   navn: 'name',
   kategori: 'category',
   saedskifter: 'rotations',

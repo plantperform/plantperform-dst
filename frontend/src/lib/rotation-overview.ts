@@ -4,6 +4,7 @@ import type {
   RotationOption,
 } from '@/api/types'
 import { BRAND_COLORS } from '@/lib/brand-colors'
+import { calculationAreaHa } from '@/lib/field-domain'
 
 // The backend uses "permanent" as the rotation number of permanent crops.
 export const PERMANENT_ROTATION = 'permanent'
@@ -102,9 +103,10 @@ export const summarizeRotationDistribution = (
   for (const field of fields) {
     const variant = fieldRotationVariant(field)
     const totals = totalsByVariant.get(variant) ?? { areaHa: 0, fieldCount: 0 }
-    totals.areaHa += field.areaHa
+    const areaHa = calculationAreaHa(field)
+    totals.areaHa += areaHa
     totals.fieldCount += 1
-    totalHa += field.areaHa
+    totalHa += areaHa
     totalsByVariant.set(variant, totals)
   }
 

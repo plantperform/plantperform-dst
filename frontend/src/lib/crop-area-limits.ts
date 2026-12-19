@@ -4,7 +4,10 @@ import type {
   FieldRecord,
   RotationYear,
 } from '@/api/types'
-import { ROTATION_START_CALENDAR_YEAR } from '@/lib/field-domain'
+import {
+  calculationAreaHa,
+  ROTATION_START_CALENDAR_YEAR,
+} from '@/lib/field-domain'
 import { PERIOD_AVERAGE_OFFERED } from '@/lib/optimization-run'
 
 export type AreaUnit = 'ha' | '%'
@@ -36,8 +39,10 @@ const parseInput = (value: string): number | null => {
 const isNumber = (value: number | null): value is number =>
   value !== null && !Number.isNaN(value)
 
+// An afgrøde's hectares are counted in calculation area, as the optimization
+// counts them.
 export const totalFieldAreaHa = (fields: FieldRecord[]) =>
-  fields.reduce((total, field) => total + field.areaHa, 0)
+  fields.reduce((total, field) => total + calculationAreaHa(field), 0)
 
 const areaToInput = (value: number | null) =>
   value === null ? '' : String(value)
@@ -141,7 +146,8 @@ export const sameCropAreaLimits = (
       limit.maxAreaHa === right[index].maxAreaHa,
   )
 
-// Average hectares per planning year where the fields' sædskifter match.
+// Average hectares per planning year where the fields' sædskifter match, in
+// calculation area.
 export const averageAreaHa = (
   fields: FieldRecord[],
   matches: (year: RotationYear) => boolean,
@@ -149,10 +155,11 @@ export const averageAreaHa = (
   // The current assignments are already expanded over their calculated years.
   // The bounds for the next run may cover a different period.
   let totalHa = 0
-  for (const { cropRotation, areaHa } of fields) {
+  for (const field of fields) {
+    const { cropRotation } = field
     if (cropRotation.length === 0) continue
     const count = cropRotation.filter(matches).length
-    totalHa += (areaHa * count) / cropRotation.length
+    totalHa += (calculationAreaHa(field) * count) / cropRotation.length
   }
   return totalHa
 }
@@ -175,7 +182,7 @@ const MAX_SUM_WORK = 20_000_000
 
 export const fieldAreaSums = (fields: FieldRecord[]): FieldAreaSums | null => {
   const units = fields
-    .map((field) => Math.round(field.areaHa * SUM_UNITS_PER_HA))
+    .map((field) => Math.round(calculationAreaHa(field) * SUM_UNITS_PER_HA))
     .filter((unit) => unit > 0)
   const totalUnits = units.reduce((total, unit) => total + unit, 0)
   if (totalUnits * units.length > MAX_SUM_WORK) return null

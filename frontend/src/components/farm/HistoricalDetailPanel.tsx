@@ -8,6 +8,7 @@ type HistoricalDetailPanelProps = {
   farmId: string
   fieldId: string
   areaHa: number
+  deductionAreaHa?: number | null
   retention: number | null
 }
 
@@ -15,6 +16,7 @@ export const HistoricalDetailPanel = ({
   farmId,
   fieldId,
   areaHa,
+  deductionAreaHa,
   retention,
 }: HistoricalDetailPanelProps) => {
   const {
@@ -51,6 +53,7 @@ export const HistoricalDetailPanel = ({
       <RotationYearsDetail
         years={years}
         areaHa={areaHa}
+        deductionAreaHa={deductionAreaHa}
         retention={retention}
         hideNNormLevel
         hideEconomics

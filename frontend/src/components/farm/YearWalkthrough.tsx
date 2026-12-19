@@ -578,7 +578,7 @@ const ScopedSummary = ({
   yearCount,
 }: ScopedSummaryProps) => {
   const style = QUOTA_STATUS_STYLES[row.level]
-  const { fieldCount, areaHa } = row.catchment.totals
+  const { fieldCount, areaHa, calculationAreaHa } = row.catchment.totals
   const difference = formatWholeNumber(Math.abs(row.nLoadKg - row.quotaKgN))
   const over = row.nLoadKg > row.quotaKgN
   return (
@@ -628,8 +628,8 @@ const ScopedSummary = ({
           label="Kvote pr. ha"
           term="quota"
           value={
-            areaHa > 0
-              ? `${formatNumber(row.catchment.totals.nLoadQuotaKgN / areaHa)} kg N/ha`
+            calculationAreaHa > 0
+              ? `${formatNumber(row.catchment.totals.nLoadQuotaKgN / calculationAreaHa)} kg N/ha`
               : '-'
           }
         />

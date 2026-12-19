@@ -963,6 +963,7 @@ export const ManualRotationEditor = ({
                               years={years}
                               followingCropName={preview?.followingCrop?.cropName}
                               areaHa={field.areaHa}
+                              deductionAreaHa={field.deductionAreaHa}
                               retention={field.retention}
                               selectedYearIndex={activeYearIndex}
                               hideYearSelector
