@@ -22,7 +22,7 @@ from app.services.rotations import (
     saedskifte_kategorier,
     saedskifte_library,
 )
-from app.services.rotations.choices import AfgrodeKodeOption
+from app.services.rotations.choices import AfgrodeKodeOption, UdlaegOption, Vinterdaekke
 from app.services.rotations.historisk_goedning import real_history_lookback
 from app.services.scenario.candidate_evaluator import evaluate_candidate_for_mark
 from app.services.soil.jbnr import jbnr_for_registry
@@ -281,14 +281,24 @@ def list_afgrode_koder(_: FarmMember) -> list[AfgrodeKodeOption]:
     return choices.list_afgrode_koder()
 
 
-@router.get("/udlaeg-koder", response_model=list[AfgrodeKodeOption])
+@router.get("/udlaeg-koder", response_model=list[UdlaegOption])
 def list_udlaeg_koder(
     _: FarmMember,
     hovedafgrode_kode: int | None = None,
     driftsform: str | None = None,
     naeste_afgrode_kode: int | None = None,
-) -> list[AfgrodeKodeOption]:
+) -> list[UdlaegOption]:
     return choices.list_udlaeg_koder(hovedafgrode_kode, driftsform, naeste_afgrode_kode)
+
+
+@router.get("/vinterdaekke", response_model=Vinterdaekke)
+def vinterdaekke(
+    _: FarmMember,
+    hovedafgrode_kode: int,
+    naeste_afgrode_kode: int | None = None,
+) -> Vinterdaekke:
+    """The W a position gets without an udlæg, for the sædskiftebygger's rows."""
+    return choices.vinterdaekke(hovedafgrode_kode, naeste_afgrode_kode)
 
 
 def _listed(value: str | None) -> set[str] | None:
