@@ -678,6 +678,20 @@ const OwnRotationEditor = ({
         ) : null}
       </header>
 
+      {editing ? (
+        <p className="flex items-start gap-2 rounded-md border border-warning bg-warning px-3 py-2 text-sm text-warning-strong">
+          <AlertTriangle
+            className="mt-0.5 size-4 shrink-0"
+            aria-hidden="true"
+          />
+          <span>
+            <strong className="font-medium">OBS:</strong> Det er muligt at lave
+            ulovlige og urealistiske sædskifter. Advarslerne er vejledende, og
+            beregningen bruger det, du vælger.
+          </span>
+        </p>
+      ) : null}
+
       {locked ? (
         <div
           role="alert"
