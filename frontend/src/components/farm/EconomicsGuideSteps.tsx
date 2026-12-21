@@ -212,7 +212,7 @@ export const GuideCrossCropStep = ({
     <CrossCropPrices
       assumptions={assumptions}
       overrides={overrides}
-      groups={['catchCrops', 'fieldWork']}
+      groups={['catchCrops', 'fieldWork', 'irrigation']}
       onChange={onChange}
     />
     <p className={FOOT_CLASS}>

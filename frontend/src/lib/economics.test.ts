@@ -1415,6 +1415,11 @@ describe('cross-crop prices', () => {
       ...WITH_WHEAT.prices,
       price('earlySowingSeed', 'Tidlig såning, udsæd', -150),
       price('precision', 'Præcisionsjordbrug', 50),
+      { ...price('irrigationMove', 'Vanding, flytning', 150), unit: 'kr/gang pr. ha' },
+      {
+        ...price('irrigationMoveOwn', 'Vanding flytning', 125),
+        unit: 'kr/gang pr. ha',
+      },
       price('mineralSpreading', 'Udbringning, handelsgødning', 115),
       price('manurePurchase', 'Husdyrgødning, køb', 0),
     ],
@@ -1426,6 +1431,7 @@ describe('cross-crop prices', () => {
         canBeNegative: true,
       },
       { priceId: 'precision', group: 'fieldWork', canBeNegative: false },
+      { priceId: 'irrigationMove', group: 'irrigation', canBeNegative: false },
       {
         priceId: 'mineralSpreading',
         group: 'fertiliser',
@@ -1433,9 +1439,21 @@ describe('cross-crop prices', () => {
       },
       { priceId: 'manurePurchase', group: 'fertiliser', canBeNegative: false },
     ],
+    // SEGES prices one crop's irrigation with a rate of its own.
+    soilVariants: {
+      irrigationMove: [
+        { id: 'irrigationMove', value: 150 },
+        { id: 'irrigationMoveOwn', value: 125 },
+      ],
+    },
   }
 
-  const changed = ['earlySowingSeed', 'precision', 'manurePurchase'].reduce(
+  const changed = [
+    'earlySowingSeed',
+    'precision',
+    'irrigationMove',
+    'manurePurchase',
+  ].reduce(
     (overrides, id) => withPriceOverride(CROSS_CROP, overrides, id, 20),
     NO_OVERRIDES,
   )
@@ -1466,6 +1484,13 @@ describe('cross-crop prices', () => {
         5,
       ],
       [
+        'Vanding, flytning',
+        'Vandede afgrøder på vandingsmarker',
+        '150 kr/gang pr. ha',
+        '20 kr/gang pr. ha',
+        5,
+      ],
+      [
         'Husdyrgødning, køb',
         'Simuleringer med husdyrgødning',
         '0 kr/ha',
@@ -1475,6 +1500,13 @@ describe('cross-crop prices', () => {
     ])
     expect(priceChangesOutsideCrops(changes)).toEqual(changes)
     expect(withoutProfileChanges(CROSS_CROP, changed)).toEqual(NO_OVERRIDES)
+  })
+
+  it('sets the vanding rate of a crop with its own along with the shared one', () => {
+    expect(changed.prices.irrigationMoveOwn).toBe(20)
+    expect(
+      withPriceOverride(CROSS_CROP, changed, 'irrigationMove', null).prices,
+    ).not.toHaveProperty('irrigationMoveOwn')
   })
 
   it('leaves the dækningsbidrag of the crop budgets unchanged', () => {

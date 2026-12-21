@@ -98,7 +98,7 @@ const STEPS = [
     id: 5,
     label: 'Priser på tværs',
     intro:
-      'Skriv dine priser på efterafgrøder og andet, der lægges oven på afgrødernes egne budgetter.',
+      'Skriv dine priser på efterafgrøder, vanding og andet, der lægges oven på afgrødernes egne budgetter.',
   },
   {
     id: 6,

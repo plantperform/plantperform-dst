@@ -57,7 +57,11 @@ export type StandardManure = {
   nKgPerTon: number
 }
 
-export type CrossCropPriceGroup = 'catchCrops' | 'fieldWork' | 'fertiliser'
+export type CrossCropPriceGroup =
+  | 'catchCrops'
+  | 'fieldWork'
+  | 'irrigation'
+  | 'fertiliser'
 
 // A price-list price that a calculation adds on top of a crop's own budget.
 export type CrossCropPrice = {
@@ -89,6 +93,13 @@ export const CROSS_CROP_PRICE_GROUPS: readonly {
     title: 'Markarbejde',
     note: 'Lægges til i simuleringer med præcisionsjordbrug på de afgrøder, der tillader det.',
     appliesTo: 'Simuleringer med præcisionsjordbrug',
+    guideStep: 5,
+  },
+  {
+    id: 'irrigation',
+    title: 'Vanding',
+    note: 'Lægges til i de år i en simulering, hvor en vandingsmark har en vandet afgrøde, med afgrødebudgettets antal vandinger, flytninger og millimeter. Din pris gælder alle afgrøder, også dem SEGES giver en egen sats.',
+    appliesTo: 'Vandede afgrøder på vandingsmarker',
     guideStep: 5,
   },
   {
