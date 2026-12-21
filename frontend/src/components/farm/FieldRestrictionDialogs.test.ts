@@ -202,9 +202,24 @@ describe('ForbiddenCropsDialog', () => {
           rotations,
           excludedCodes: [],
           crops: [
-            { code: 1, name: 'Vårbyg', permanent: false },
-            { code: 11, name: 'Vinterhvede', permanent: false },
-            { code: 22, name: 'Vinterraps', permanent: false },
+            {
+              code: 1,
+              name: 'Vårbyg',
+              permanent: false,
+              fixedWinterCoverCategory: null,
+            },
+            {
+              code: 11,
+              name: 'Vinterhvede',
+              permanent: false,
+              fixedWinterCoverCategory: null,
+            },
+            {
+              code: 22,
+              name: 'Vinterraps',
+              permanent: false,
+              fixedWinterCoverCategory: null,
+            },
           ],
           offeredCodes: [1, 11, 22],
           general: noRapeseed,

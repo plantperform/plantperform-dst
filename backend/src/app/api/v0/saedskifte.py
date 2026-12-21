@@ -16,7 +16,7 @@ from app.domain.saedskifte import (
     UpdateRotationGroupRequest,
 )
 from app.services.rotations import choices, custom, saedskifte_library
-from app.services.rotations.choices import AfgrodeKodeOption
+from app.services.rotations.choices import AfgrodeKodeOption, UdlaegOption
 
 router = APIRouter(prefix="/saedskifte-rotations", tags=["sædskifte rotations"])
 CurrentUser = Annotated[AuthenticatedUser, Depends(current_user)]
@@ -37,7 +37,7 @@ def crop_options(user: CurrentUser):
     return choices.list_afgrode_koder()
 
 
-@router.get("/udlaeg-koder", response_model=list[AfgrodeKodeOption])
+@router.get("/udlaeg-koder", response_model=list[UdlaegOption])
 def udlaeg_options(
     user: CurrentUser,
     hovedafgrode_kode: int | None = None,

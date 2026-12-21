@@ -33,17 +33,16 @@ import {
 } from '@/lib/field-aliases'
 import { useOptimizationRunsContext } from '@/api/optimization-runs'
 import type {
-  SimulationView,
-  SavedResultView,
-  CropAreaRange,
   AutumnCropOption,
+  CropAreaRange,
   CropCodeOption,
+  DefaultWinterCover,
   Farm,
   FarmingSystem,
   FarmMember,
   FarmView,
-  FieldRecord,
   FertiliserPresetOption,
+  FieldRecord,
   QuotaValueResult,
   RegistryField,
   RegistryFieldSummary,
@@ -51,7 +50,10 @@ import type {
   RotationCandidateOption,
   RotationCandidateYearResult,
   RotationCategoryOption,
+  SavedResultView,
   Simulation,
+  SimulationView,
+  UndersownCropOption,
 } from '@/api/types'
 
 export const farmFieldsKey = (farmId?: string) => {
@@ -355,7 +357,8 @@ export const useSimulationResults = (
             const saved = cached?.data?.savedResult
             const fresh =
               saved &&
-              saved.runId === (simulation.result.savedRunId ?? simulation.result.runId)
+              saved.runId ===
+                (simulation.result.savedRunId ?? simulation.result.runId)
             const view = fresh
               ? cached
               : await fetchSimulationView(farmId, simulation.id)
@@ -644,8 +647,31 @@ export const useUndersownCropCodes = (
   farmingSystem?: string,
   nextCropCode?: number,
 ) =>
-  useSWR<CropCodeOption[]>(
+  useSWR<UndersownCropOption[]>(
     undersownCropCodesKey(farmId, cropCode, farmingSystem, nextCropCode),
+    fetcher,
+  )
+
+export const defaultWinterCoverKey = (
+  farmId?: string,
+  cropCode?: number,
+  nextCropCode?: number,
+) => {
+  if (!farmId || cropCode === undefined) return null
+  const query = new URLSearchParams({ hovedafgrode_kode: String(cropCode) })
+  if (nextCropCode !== undefined) {
+    query.set('naeste_afgrode_kode', String(nextCropCode))
+  }
+  return `/farms/${encodeURIComponent(farmId)}/rotation-candidates/vinterdaekke?${query}`
+}
+
+export const useDefaultWinterCover = (
+  farmId?: string,
+  cropCode?: number,
+  nextCropCode?: number,
+) =>
+  useSWR<DefaultWinterCover>(
+    defaultWinterCoverKey(farmId, cropCode, nextCropCode),
     fetcher,
   )
 

@@ -672,6 +672,50 @@ export type CropCodeOption = {
   code: number
   name: string
   permanent: boolean
+  // The W of bilag 2, tabel 7 the crop keeps whatever udlæg, efterafgrøde or
+  // next crop follows; null when the vinterdække after it decides.
+  fixedWinterCoverCategory: number | null
+}
+
+// An udlæg or virkemiddel offered for a position of an eget sædskifte, with
+// what it does there: the W the position gets with it, and its full reduction
+// of the udvaskning in percent, scaled by a date of the simulation for an
+// efterafgrøde (the F-dato, or the høstdato of the majs it is sown in). All
+// null when the position's crop was not given.
+// Why an udlæg cannot be chosen on a position, as the backend sees it: the
+// crop it would go in (græs, frøgræs, brak, a permanent afgrøde, a række- or
+// specialafgrøde for an udlæg, one harvested in September or later, or
+// kartofler, for an efterafgrøde), next year's crop (an efterafgrøde must be followed
+// by a spring-sown crop, so nothing sown in autumn and no frøgræs, which is
+// undersown the year before) or a code that only exists after frøgræs.
+export type UndersownWarning =
+  | 'efterafgroede_foer_efteraarssaaet'
+  | 'efterafgroede_foer_froegraes'
+  | 'majsudlaeg_foer_efteraarssaaet'
+  | 'udlaeg_foer_efteraarssaaet'
+  | 'udlaeg_i_permanent_afgroede'
+  | 'udlaeg_i_brak'
+  | 'udlaeg_i_graes'
+  | 'udlaeg_i_froegraes'
+  | 'udlaeg_i_raekkeafgroede'
+  | 'efterafgroede_efter_sen_hoest'
+  | 'kun_efter_froegraes'
+
+export type UndersownCropOption = CropCodeOption & {
+  warning: UndersownWarning | null
+  winterCoverCategory: number | null
+  effectPct: number | null
+  effectScaledBy: 'fdato' | 'majs_hoestdato' | null
+}
+
+// The W a position gets without an udlæg: the crop's fixed W, else next
+// year's crop's W when it is sown in autumn, else W5 (stub).
+export type DefaultWinterCover = {
+  winterCoverCategory: number
+  fixedWinterCover: boolean
+  // The W next year's crop would leave when it is sown in autumn (vintersæd
+  // W1, vinterraps W6), null when it is not.
+  nextAutumnSownWinterCoverCategory: number | null
 }
 
 export type FieldRotationCandidates = {

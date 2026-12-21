@@ -51,7 +51,9 @@ export const RotationDetailPanel = ({
   useEffect(() => {
     if (previousAssignment.current !== assignmentKey) {
       previousAssignment.current = assignmentKey
-      void mutate(simulationFieldCandidateDetailKey(farmId, simulationId, fieldId))
+      void mutate(
+        simulationFieldCandidateDetailKey(farmId, simulationId, fieldId),
+      )
     }
   }, [assignmentKey, farmId, simulationId, fieldId])
 
@@ -85,6 +87,7 @@ export const RotationDetailPanel = ({
   return (
     <div className="p-4">
       <RotationYearsDetail
+        farmId={farmId}
         years={years}
         startCalendarYear={startCalendarYear}
         followingCropName={detail.followingCrop?.cropName}

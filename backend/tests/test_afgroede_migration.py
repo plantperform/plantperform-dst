@@ -107,6 +107,8 @@ class AfgroedeMigrationTests(unittest.TestCase):
                 "20261009_0002_afgroede_virkemiddel_flag.py",
                 "20261009_0003_afgroede_praecisionsgoedskning.py",
                 "20261019_0001_afgroede_saamaaned.py",
+                "20261106_0001_afgroede_arealstoette_flags.py",
+                "20261218_0001_afgroede_hoestmaaned.py",
             )
         ]
         with self.engine.begin() as connection:
@@ -198,6 +200,9 @@ class AfgroedeMigrationTests(unittest.TestCase):
             self.assertEqual(crops[1]["p_norm"], 20)
             self.assertEqual(crops[1]["forfrugtsvaerdi"], 5)
             self.assertTrue(crops[1]["indregn_ffv"])
+            # The migration fills the month itself; 905 has none in the sheet.
+            self.assertEqual(crops[1]["hoestmaaned"], 8)
+            self.assertIsNone(crops[905]["hoestmaaned"])
             self.assertIsNone(crops[2]["navn"])
             self.assertIsNone(crops[2]["m"])
             self.assertFalse(crops[3]["has_nuar"])

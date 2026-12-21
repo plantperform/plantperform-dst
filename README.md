@@ -39,15 +39,17 @@ frontend needs to allow additional origins.
 The authentication secrets are intentionally placeholders in `.env.default`; real
 secrets must never be committed.
 
-Then install the environment, start PostGIS, apply migrations, and run the API:
+Then install the environment, start PostGIS, and run the API:
 
 ```bash
 cd backend
 pixi install
 pixi run db-up
-pixi run db-migrate
 pixi run dev
 ```
+
+`db-up` waits for the database and applies any new migrations, so run it again
+after pulling changes.
 
 Pixi installs the backend and optimizer packages in editable mode.
 Keep both directories together; changes to either package are available in the
@@ -134,8 +136,9 @@ cd backend && pixi run test && pixi run test-optimizer && pixi run lint && pixi 
 cd frontend && npm run lint && npm run build
 ```
 
-Database migrations are managed with Alembic. Apply new migrations before
-running application code that depends on them:
+Database migrations are managed with Alembic. New migrations must be applied
+before running application code that depends on them. `db-up` does so locally; for
+any other database, run:
 
 ```bash
 cd backend

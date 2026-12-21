@@ -80,9 +80,24 @@ describe('FieldRestrictionsStep', () => {
             { rotationVariant: '14', cropCodes: [1, 151] },
           ],
           crops: [
-            { code: 1, name: 'Vårbyg', permanent: false },
-            { code: 11, name: 'Vinterhvede', permanent: false },
-            { code: 151, name: 'Kartofler', permanent: false },
+            {
+              code: 1,
+              name: 'Vårbyg',
+              permanent: false,
+              fixedWinterCoverCategory: null,
+            },
+            {
+              code: 11,
+              name: 'Vinterhvede',
+              permanent: false,
+              fixedWinterCoverCategory: null,
+            },
+            {
+              code: 151,
+              name: 'Kartofler',
+              permanent: false,
+              fixedWinterCoverCategory: null,
+            },
           ],
           excludedCodes: [],
           loading: false,

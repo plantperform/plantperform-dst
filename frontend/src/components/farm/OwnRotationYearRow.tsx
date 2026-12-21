@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
   ChevronDown,
@@ -10,10 +11,15 @@ import {
 } from 'lucide-react'
 import { useId, useState, type DragEvent } from 'react'
 
-import { useUndersownCropCodes } from '@/api/hooks'
-import type { CropCodeOption, FarmingSystem } from '@/api/types'
+import { useDefaultWinterCover, useUndersownCropCodes } from '@/api/hooks'
+import type {
+  CropCodeOption,
+  FarmingSystem,
+  UndersownCropOption,
+} from '@/api/types'
 import { CropGroupTile } from '@/components/farm/CropGroupTile'
 import { SearchableCropPickerList } from '@/components/farm/SearchableCropPickerList'
+import { WinterCoverSwatch } from '@/components/farm/WinterCoverBand'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -39,6 +45,15 @@ import {
   type YearStatus,
 } from '@/lib/own-rotations'
 import { cn } from '@/lib/utils'
+import {
+  fixedWinterCoverPickerNote,
+  undersownOptionMark,
+  undersownWarningSentence,
+  yearCoverForW,
+  yearWinterCover,
+  type FixedWinterCover,
+  type YearWinterCover,
+} from '@/lib/winter-cover'
 
 type CropPickerProps = {
   label: string
@@ -107,13 +122,76 @@ const CropPicker = ({
   )
 }
 
-type UndersownOption = { code: number; name: string; unfit: boolean }
+// The vinterdække the year gets, as the engine resolves it: the crop's fixed
+// W, or what the udlæg or next year's crop leaves after the harvest.
+const WinterCoverChip = ({
+  cover,
+  title,
+}: {
+  cover: YearWinterCover
+  title?: string
+}) => {
+  const yearCover = yearCoverForW(cover.w)
+  if (!yearCover) return null
+  return (
+    <span
+      title={title ?? yearCover.description}
+      className="inline-flex h-7 max-w-80 min-w-0 shrink-0 items-center gap-1.5 rounded-md border border-dashed px-2 text-[13px] text-muted-foreground"
+    >
+      <WinterCoverSwatch cover={yearCover.cover} className="size-4" />
+      <span className="truncate">{yearCover.cover.label}</span>
+      <span className="shrink-0 text-[11px] tabular-nums">
+        {cover.fixed ? `fast W${cover.w}` : `W${cover.w}`}
+      </span>
+      {cover.warning ? (
+        <AlertTriangle
+          className="size-3.5 shrink-0 text-warning-strong"
+          aria-label="Advarsel"
+        />
+      ) : null}
+    </span>
+  )
+}
+
+// The year's winter cover, from the position's default and the offered
+// option the chosen udlæg matches.
+const useYearWinterCover = (
+  farmId: string,
+  cropCode: number | null,
+  cropName: string,
+  nextCropCode: number | null,
+  nextCropName: string | null,
+  offered: UndersownCropOption[] | undefined,
+  undersownCode: number | null,
+): YearWinterCover | null => {
+  const base = useDefaultWinterCover(
+    cropCode === null ? undefined : farmId,
+    cropCode ?? undefined,
+    nextCropCode ?? undefined,
+  )
+  if (!base.data) return null
+  const chosen =
+    undersownCode === null
+      ? null
+      : (offered?.find((option) => option.code === undersownCode) ?? null)
+  return yearWinterCover(cropName, base.data, chosen, nextCropName)
+}
+
+type UndersownOption = {
+  code: number | null
+  name: string
+  unfit: boolean
+  mark: string | null
+  warning: string | null
+}
 
 type UndersownPickerProps = {
   label: string
   cropName: string
   nextCropName: string | null
   farmingSystem: FarmingSystem | null
+  fixedWinterCover: FixedWinterCover | null
+  defaultWinterCoverCategory: number | null
   offeredCount: number | null
   options: UndersownOption[]
   selected: number[]
@@ -129,6 +207,8 @@ const UndersownPicker = ({
   cropName,
   nextCropName,
   farmingSystem,
+  fixedWinterCover,
+  defaultWinterCoverCategory,
   offeredCount,
   options,
   selected,
@@ -145,8 +225,17 @@ const UndersownPicker = ({
     (option) =>
       search === '' || option.name.toLocaleLowerCase('da').includes(search),
   )
-  const choices: { code: number | null; name: string; unfit: boolean }[] = [
-    { code: null, name: 'Intet virkemiddel', unfit: false },
+  const choices: UndersownOption[] = [
+    {
+      code: null,
+      name: 'Intet virkemiddel',
+      unfit: false,
+      mark:
+        defaultWinterCoverCategory === null
+          ? null
+          : `W${defaultWinterCoverCategory}`,
+      warning: null,
+    },
     ...shown,
   ]
 
@@ -165,6 +254,11 @@ const UndersownPicker = ({
                 nextCropName,
                 farmingSystem,
               )}
+            </p>
+          ) : null}
+          {fixedWinterCover ? (
+            <p className="mt-1 text-xs text-muted-foreground">
+              {fixedWinterCoverPickerNote(fixedWinterCover)}
             </p>
           ) : null}
         </div>
@@ -216,6 +310,19 @@ const UndersownPicker = ({
                       <span className="min-w-0 truncate" title={option.name}>
                         {option.name}
                       </span>
+                      {option.mark ? (
+                        <span className="shrink-0 text-muted-foreground tabular-nums">
+                          {option.mark}
+                        </span>
+                      ) : null}
+                      {option.warning ? (
+                        <AlertTriangle
+                          className="size-3.5 shrink-0 text-warning-strong"
+                          aria-label="Advarsel"
+                        >
+                          <title>{option.warning}</title>
+                        </AlertTriangle>
+                      ) : null}
                       {option.unfit ? (
                         <span className="shrink-0 text-destructive">
                           passer ikke længere
@@ -234,19 +341,44 @@ const UndersownPicker = ({
 }
 
 type OwnRotationYearViewProps = {
+  farmId: string
   number: number
   cropCode: number | null
   cropName: string | null
+  nextCropCode: number | null
+  nextCropName: string | null
+  farmingSystem: FarmingSystem | null
+  undersownCode: number | null
   undersownName: string | null
 }
 
 export const OwnRotationYearView = ({
+  farmId,
   number,
   cropCode,
   cropName,
+  nextCropCode,
+  nextCropName,
+  farmingSystem,
+  undersownCode,
   undersownName,
 }: OwnRotationYearViewProps) => {
   const name = cropName ?? `Afgrøde ${cropCode}`
+  const offered = useUndersownCropCodes(
+    cropCode === null ? undefined : farmId,
+    cropCode ?? undefined,
+    farmingSystem ?? undefined,
+    nextCropCode ?? undefined,
+  )
+  const cover = useYearWinterCover(
+    farmId,
+    cropCode,
+    name,
+    nextCropCode,
+    nextCropName,
+    offered.data,
+    undersownCode,
+  )
   return (
     <li className="flex flex-wrap items-center gap-x-3 border-t px-4 py-2 sm:flex-nowrap">
       <span className="w-13 shrink-0 pl-5 text-sm text-muted-foreground tabular-nums">
@@ -261,11 +393,18 @@ export const OwnRotationYearView = ({
           {cropCode}
         </span>
       </span>
-      <span
-        title={undersownName ?? undefined}
-        className="min-w-0 flex-1 basis-64 truncate text-[13px]"
-      >
-        {undersownName}
+      <span className="flex min-w-0 flex-1 basis-64 items-center gap-1.5 text-[13px]">
+        {cover ? (
+          <WinterCoverChip
+            cover={cover}
+            title={
+              [cover.warning, cover.line].filter(Boolean).join(' ') || undefined
+            }
+          />
+        ) : null}
+        <span title={undersownName ?? undefined} className="min-w-0 truncate">
+          {undersownName}
+        </span>
       </span>
     </li>
   )
@@ -373,10 +512,34 @@ export const OwnRotationYearRow = ({
     .map((code) => ({ code, name: nameOf(code), unfit: isUnfit(code) }))
     .sort((left, right) => left.name.localeCompare(right.name, 'da'))
   const unfitCount = chips.filter((chip) => chip.unfit).length
+  const cover = useYearWinterCover(
+    farmId,
+    year.cropCode,
+    yearCropName,
+    nextCropCode,
+    nextCropName,
+    offered.data,
+    year.undersownCropCodes[0] ?? null,
+  )
+  const defaultWinterCoverCategory = cover ? (cover.fixed?.w ?? cover.w) : null
   const pickerOptions: UndersownOption[] = [
-    ...chips.filter((chip) => chip.unfit),
+    ...chips
+      .filter((chip) => chip.unfit)
+      .map((chip) => ({ ...chip, mark: null, warning: null })),
     ...(offered.data ?? [])
-      .map((option) => ({ ...option, unfit: false }))
+      .map((option) => ({
+        ...option,
+        unfit: false,
+        mark: undersownOptionMark(option, defaultWinterCoverCategory),
+        warning: option.warning
+          ? undersownWarningSentence(
+              option.warning,
+              option,
+              yearCropName,
+              nextCropName,
+            )
+          : null,
+      }))
       .sort((left, right) => left.name.localeCompare(right.name, 'da')),
   ]
   const statusLabel = status ? STATUS_LABEL[status] : null
@@ -437,6 +600,7 @@ export const OwnRotationYearRow = ({
           <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
             <PopoverAnchor asChild>
               <div className="flex min-h-10 flex-wrap items-center gap-1.5 py-1.5">
+                {cover ? <WinterCoverChip cover={cover} /> : null}
                 {chips.map((chip) => (
                   <span
                     key={chip.code}
@@ -469,17 +633,13 @@ export const OwnRotationYearRow = ({
                     type="button"
                     variant="outline"
                     size="xs"
-                    aria-label={`${chips.length === 0 ? 'Tilføj vinterdække/virkemiddel' : 'Skift virkemiddel'} i ${label}`}
+                    aria-label={`Ændr vinterdække i ${label}`}
                     className="h-7 gap-1 px-2.5 text-[13px] font-normal text-primary"
                   >
                     {chips.length === 0 ? (
-                      <>
-                        <Plus className="size-3.5" aria-hidden="true" />
-                        Tilføj vinterdække/virkemiddel
-                      </>
-                    ) : (
-                      'Skift virkemiddel'
-                    )}
+                      <Plus className="size-3.5" aria-hidden="true" />
+                    ) : null}
+                    Ændr vinterdække
                   </Button>
                 </PopoverTrigger>
               </div>
@@ -493,6 +653,8 @@ export const OwnRotationYearRow = ({
                 cropName={yearCropName}
                 nextCropName={nextCropName}
                 farmingSystem={farmingSystem}
+                fixedWinterCover={cover?.fixed ?? null}
+                defaultWinterCoverCategory={defaultWinterCoverCategory}
                 offeredCount={offered.data ? offered.data.length : null}
                 options={pickerOptions}
                 selected={year.undersownCropCodes}
@@ -508,6 +670,20 @@ export const OwnRotationYearRow = ({
             </PopoverContent>
           </Popover>
         )}
+        {cover?.warning ? (
+          <p className="flex items-start gap-1.5 pb-1.5 text-[13px] text-warning-strong">
+            <AlertTriangle
+              className="mt-0.5 size-4 shrink-0"
+              aria-hidden="true"
+            />
+            <span>{cover.warning}</span>
+          </p>
+        ) : null}
+        {cover?.line ? (
+          <p className="pb-1.5 text-[13px] text-muted-foreground">
+            {cover.line}
+          </p>
+        ) : null}
         <div role="status">
           {note ? (
             <p className="pb-1.5 text-[13px] text-muted-foreground">{note}</p>

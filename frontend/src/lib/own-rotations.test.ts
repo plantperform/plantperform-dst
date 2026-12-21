@@ -79,12 +79,29 @@ describe('libraryCropOptions', () => {
     expect(
       libraryCropOptions(
         [
-          { code: SPRING_BARLEY, name: 'Vårbyg', permanent: false },
-          { code: SPRING_OATS, name: 'Vårhavre', permanent: false },
+          {
+            code: SPRING_BARLEY,
+            name: 'Vårbyg',
+            permanent: false,
+            fixedWinterCoverCategory: null,
+          },
+          {
+            code: SPRING_OATS,
+            name: 'Vårhavre',
+            permanent: false,
+            fixedWinterCoverCategory: null,
+          },
         ],
         [library],
       ),
-    ).toEqual([{ code: SPRING_BARLEY, name: 'Vårbyg', permanent: false }])
+    ).toEqual([
+      {
+        code: SPRING_BARLEY,
+        name: 'Vårbyg',
+        permanent: false,
+        fixedWinterCoverCategory: null,
+      },
+    ])
   })
 })
 

@@ -330,8 +330,18 @@ describe('irrigation', () => {
   })
 
   it('adds the permanent crop of a chosen vandingsmark to the crop list', () => {
-    const barley = { code: 1, name: 'Vårbyg', permanent: false }
-    const grass = { code: 252, name: 'Permanent græs', permanent: true }
+    const barley = {
+      code: 1,
+      name: 'Vårbyg',
+      permanent: false,
+      fixedWinterCoverCategory: null,
+    }
+    const grass = {
+      code: 252,
+      name: 'Permanent græs',
+      permanent: true,
+      fixedWinterCoverCategory: null,
+    }
     const growing = (cropCode: number) =>
       ({ cropRotation: [{ cropCode }] }) as FieldRecord
     expect(

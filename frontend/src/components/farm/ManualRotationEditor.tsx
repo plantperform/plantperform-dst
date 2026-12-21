@@ -65,7 +65,11 @@ import {
   ownVariantToken,
   rotationErrorMessage,
 } from '@/lib/own-rotations'
-import { presentWinterCovers, rotationCovers } from '@/lib/winter-cover'
+import {
+  fixedWinterCoverCategories,
+  presentWinterCovers,
+  rotationCovers,
+} from '@/lib/winter-cover'
 
 type ManualRotationEditorProps = {
   farmId: string
@@ -410,16 +414,11 @@ export const ManualRotationEditor = ({
     if (!baseRef) return
     setIsSaving(true)
     try {
-      await applyFieldRotation(
-        farmId,
-        simulationId,
-        field.id,
-        {
-          baseRef,
-          overrides,
-          startYear,
-        },
-      )
+      await applyFieldRotation(farmId, simulationId, field.id, {
+        baseRef,
+        overrides,
+        startYear,
+      })
       await mutate(simulationViewKey(farmId, simulationId))
       void mutate(
         simulationFieldCandidateDetailKey(farmId, simulationId, field.id),
@@ -458,6 +457,7 @@ export const ManualRotationEditor = ({
   const yearCovers = rotationCovers(
     years.map((y) => y.year),
     years.map((y) => y.leachingDetail),
+    fixedWinterCoverCategories(cropCodes),
   )
   const activeYear =
     activeYearIndex !== null ? years[activeYearIndex] : undefined
@@ -960,6 +960,7 @@ export const ManualRotationEditor = ({
                         {activeYearIndex !== null && activeYear ? (
                           <div className="@container rounded-md border bg-muted/20 p-4">
                             <RotationYearsDetail
+                              farmId={farmId}
                               years={years}
                               followingCropName={preview?.followingCrop?.cropName}
                               areaHa={field.areaHa}
