@@ -68,6 +68,13 @@ const SHARED_NAMES: Record<string, string> = {
 
 const RESPONSE_ONLY_NAMES: Record<string, string> = {
   navn: 'name',
+  fastW: 'fixedWinterCoverCategory',
+  vinterdaekkeW: 'winterCoverCategory',
+  fastVinterdaekke: 'fixedWinterCover',
+  effektPct: 'effectPct',
+  effektDato: 'effectScaledBy',
+  advarsel: 'warning',
+  efteraarssaaetNaesteW: 'nextAutumnSownWinterCoverCategory',
   kategori: 'category',
   saedskifter: 'rotations',
   antalSaedskifter: 'rotationCount',

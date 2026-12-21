@@ -1,6 +1,7 @@
 import { ArrowDownToLine, Coins, Droplets } from 'lucide-react'
 import { useState } from 'react'
 
+import { useCropCodes } from '@/api/hooks'
 import type { FieldRecord, DisplayYearValue } from '@/api/types'
 import { CropGroupTile, CropYearBlock } from '@/components/farm/CropGroupTile'
 import { AppTooltip } from '@/components/ui/app-tooltip'
@@ -26,6 +27,7 @@ import {
 import { cn } from '@/lib/utils'
 import {
   presentWinterCovers,
+  fixedWinterCoverCategories,
   rotationCovers,
   shownUndersownCropLabel,
   shownUndersownCropName,
@@ -101,6 +103,7 @@ export const FieldYearStrip = ({
   onSelect,
   hideEconomics = false,
 }: FieldYearStripProps) => {
+  const crops = useCropCodes(field.farmId)
   const metricOptions = METRIC_OPTIONS.filter((option) =>
     option.value === 'db2'
       ? !hideEconomics && !rotationEconomicsMissing(yearValues ?? [])
@@ -133,8 +136,11 @@ export const FieldYearStrip = ({
   const yearCovers = rotationCovers(
     field.cropRotation,
     yearValues?.map((yearValue) =>
-      'winterCover' in yearValue ? yearValue.winterCover : yearValue.leachingDetail,
+      'winterCover' in yearValue
+        ? yearValue.winterCover
+        : yearValue.leachingDetail,
     ) ?? [],
+    fixedWinterCoverCategories(crops.data),
   )
   const presentCovers = presentWinterCovers(yearCovers ?? [])
   const distinctCrops = field.cropRotation.filter(

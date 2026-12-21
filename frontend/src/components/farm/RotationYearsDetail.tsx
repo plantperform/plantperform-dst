@@ -1,6 +1,7 @@
 import { useContext, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 
+import { useCropCodes } from '@/api/hooks'
 import type { RotationCandidateYearResult, RotationYear } from '@/api/types'
 import { GlossaryInfo, type GlossaryTerm } from '@/components/GlossaryInfo'
 import { TEXT_LINK_CLASS } from '@/components/farm/economics-ui'
@@ -41,10 +42,16 @@ import {
   EARLY_SOWING,
   INTERMEDIATE_CROP,
   INTERMEDIATE_OR_EARLY_SOWING,
+  UNDERSOWN_OR_FALLOW,
+  fixedWinterCoverCategories,
+  fixedWinterCoverOf,
   isIntermediateOrEarlySowingYear,
+  measureCover,
   yearCoverForW,
   yearCoversFromDetail,
+  type FixedWinterCoverContext,
   type WinterCoverDefinition,
+  type YearCover,
 } from '@/lib/winter-cover'
 
 const num = (value: unknown): number =>
@@ -75,6 +82,39 @@ const abbreviate = (name: string) =>
 
 const lowerFirst = (text: string) =>
   text.charAt(0).toLocaleLowerCase('da-DK') + text.slice(1)
+
+// The W row's text. A crop with a fixed W (bilag 2, tabel 7) keeps it next
+// to an efterafgrøde, a mellemafgrøde or an udlæg, which count through their
+// own terms. What the W stands for is left out there: "jorden ligger bar" next
+// to an efterafgrøde reads as if none could be sown. Without a fixed W, a
+// chosen efterafgrøde is shown as the cover and W as what the formula used
+// instead.
+const wRowText = (
+  shown: WinterCoverDefinition,
+  wCover: YearCover,
+  wUsed: number,
+  context: FixedWinterCoverContext,
+): string => {
+  const fixed = context.fixed
+  if (fixed && fixed.w === wUsed) {
+    const measure =
+      shown === CATCH_CROP
+        ? 'Efterafgrøden tæller via EEA, ikke via W.'
+        : shown === INTERMEDIATE_CROP
+          ? 'Mellemafgrøden tæller via EMA, ikke via W.'
+          : context.undersownCover === UNDERSOWN_OR_FALLOW
+            ? 'Udlægget ændrer ikke W.'
+            : context.undersownCover === EARLY_SOWING
+              ? 'Tidlig såning tæller via ETS, ikke via W.'
+              : null
+    if (measure) {
+      return `Fast W for ${fixed.cropName} (bilag 2, tabel 7). ${measure}`
+    }
+  }
+  return shown === CATCH_CROP
+    ? `Regnet som om der ikke var efterafgrøde: ${lowerFirst(wCover.description)}`
+    : wCover.description
+}
 
 const shortTabLabel = (year: RotationYear): string => {
   const crop = shortCropName(year.cropName)
@@ -492,16 +532,18 @@ const CalculationStepsSection = ({
   detail,
   areaHa,
   retention,
+  coverContext,
 }: {
   detail: Record<string, unknown>
   areaHa: number
   retention: number | null
+  coverContext: FixedWinterCoverContext
 }) => {
   const l = num(detail.L)
   const lNuar = num(detail.L_nuar)
   const { nLoadPerHa, nLoadField } = calculateNLoad(lNuar, retention, areaHa)
 
-  const [winterCover] = yearCoversFromDetail(detail)
+  const [winterCover] = yearCoversFromDetail(detail, coverContext)
   const allMeasures: Measure[] = [
     {
       name: 'Efterafgrøde',
@@ -610,10 +652,12 @@ const LeachingDetailSection = ({
   detail,
   areaHa,
   retention,
+  coverContext,
 }: {
   detail: Record<string, unknown>
   areaHa: number
   retention: number | null
+  coverContext: FixedWinterCoverContext
 }) => {
   const m = num(detail.M)
   const wUsed = num(detail.W_used ?? detail.W)
@@ -621,7 +665,7 @@ const LeachingDetailSection = ({
   const wp = num(detail.WP)
   const wc = num(detail.WC)
   const wCover = yearCoverForW(wUsed)
-  const wState = yearCoversFromDetail(detail)[0] ?? wCover
+  const wState = yearCoversFromDetail(detail, coverContext)[0] ?? wCover
 
   const mCoef = M_P[m] ?? 0
   const wCoef = W_P[wUsed] ?? 0
@@ -697,9 +741,7 @@ const LeachingDetailSection = ({
                     />
                     <span>
                       {wState.cover.label}.{' '}
-                      {wState.cover === CATCH_CROP
-                        ? `Regnet som om der ikke var efterafgrøde: ${lowerFirst(wCover.description)}`
-                        : wCover.description}
+                      {wRowText(wState.cover, wCover, wUsed, coverContext)}
                     </span>
                   </span>
                 ) : (
@@ -799,8 +841,8 @@ const LeachingDetailSection = ({
           <p className="text-xs text-muted-foreground">
             Afstrømningskategori{' '}
             <strong>{String(detail.runoffCategory ?? '—')}</strong>
-            {detail.runoffWinterCover ? ', med vinterplantedække' : ''} (Bilag
-            7 tabel 1, ud fra afgrøden
+            {detail.runoffWinterCover ? ', med vinterplantedække' : ''} (Bilag 7
+            tabel 1, ud fra afgrøden
             {detail.runoffWinterCover
               ? ' og vinterplantedækket efter den, PUMR felt A64'
               : ''}
@@ -1327,6 +1369,7 @@ const EconomicDetailSection = ({
 }
 
 type RotationYearsDetailProps = {
+  farmId: string
   years: RotationCandidateYearResult[]
   startCalendarYear?: number
   followingCropName?: string
@@ -1341,6 +1384,7 @@ type RotationYearsDetailProps = {
 }
 
 export const RotationYearsDetail = ({
+  farmId,
   years,
   followingCropName,
   areaHa,
@@ -1363,6 +1407,8 @@ export const RotationYearsDetail = ({
     openAtYearIndex !== undefined,
   )
   const [showFormulas, setShowFormulas] = useState(false)
+  const crops = useCropCodes(farmId)
+  const fixedWinterCovers = fixedWinterCoverCategories(crops.data)
 
   const selectedYear = selectedYearIndex ?? internalSelectedYear
   const tabRowRef = useRef<HTMLDivElement>(null)
@@ -1392,6 +1438,13 @@ export const RotationYearsDetail = ({
   const yearIndex = Math.min(selectedYear, years.length - 1)
   const year = years[yearIndex]
   if (!year) return null
+  const coverContext: FixedWinterCoverContext = {
+    fixed: fixedWinterCoverOf(year.year, fixedWinterCovers),
+    undersownCover:
+      year.year.undersownCropCode === null
+        ? null
+        : measureCover(year.year.undersownCropCode),
+  }
 
   return (
     <div className="space-y-4">
@@ -1462,6 +1515,7 @@ export const RotationYearsDetail = ({
             detail={year.leachingDetail}
             areaHa={areaHa}
             retention={retention}
+            coverContext={coverContext}
           />
           {hideEconomics ? null : (
             <div ref={economicsRef}>
@@ -1502,6 +1556,7 @@ export const RotationYearsDetail = ({
                   detail={year.leachingDetail}
                   areaHa={areaHa}
                   retention={retention}
+                  coverContext={coverContext}
                 />
               </div>
             ) : null}

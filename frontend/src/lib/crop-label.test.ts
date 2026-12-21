@@ -38,8 +38,18 @@ describe('cropLabel', () => {
 })
 
 const cropCodes = [
-  { code: 11, name: 'Vinterhvede', permanent: false },
-  { code: 210, name: 'Vårbyg, helsæd', permanent: false },
+  {
+    code: 11,
+    name: 'Vinterhvede',
+    permanent: false,
+    fixedWinterCoverCategory: null,
+  },
+  {
+    code: 210,
+    name: 'Vårbyg, helsæd',
+    permanent: false,
+    fixedWinterCoverCategory: null,
+  },
 ]
 
 describe('cropLabelByCode', () => {

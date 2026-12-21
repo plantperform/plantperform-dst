@@ -63,6 +63,7 @@ export const useFieldCropRules = (
       code,
       name: `Afgrøde ${code}`,
       permanent: false,
+      fixedWinterCoverCategory: null,
     }
   const fieldRules = effectiveRules(fields, rules, smallFieldRule, cropList)
   const forbiddenCropsByField: Record<string, CropCodeOption[]> =

@@ -379,9 +379,18 @@ const OwnRotationEditor = ({
               return (
                 <OwnRotationYearView
                   key={yearIndex}
+                  farmId={farmId}
                   number={yearIndex + 1}
                   cropCode={year.cropCode}
                   cropName={cropName(year.cropCode)}
+                  nextCropCode={
+                    variant.years[nextYearIndex(count, yearIndex)].cropCode
+                  }
+                  nextCropName={cropName(
+                    variant.years[nextYearIndex(count, yearIndex)].cropCode,
+                  )}
+                  farmingSystem={draft.farmingSystem}
+                  undersownCode={undersownCode ?? null}
                   undersownName={
                     undersownCode === undefined
                       ? null

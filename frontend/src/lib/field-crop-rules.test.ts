@@ -38,10 +38,25 @@ import {
 } from '@/lib/field-crop-rules'
 
 const crops: CropCodeOption[] = [
-  { code: 1, name: 'Vårbyg', permanent: false },
-  { code: 11, name: 'Vinterhvede', permanent: false },
-  { code: 22, name: 'Vinterraps', permanent: false },
-  { code: 151, name: 'Kartofler', permanent: false },
+  { code: 1, name: 'Vårbyg', permanent: false, fixedWinterCoverCategory: null },
+  {
+    code: 11,
+    name: 'Vinterhvede',
+    permanent: false,
+    fixedWinterCoverCategory: null,
+  },
+  {
+    code: 22,
+    name: 'Vinterraps',
+    permanent: false,
+    fixedWinterCoverCategory: null,
+  },
+  {
+    code: 151,
+    name: 'Kartofler',
+    permanent: false,
+    fixedWinterCoverCategory: null,
+  },
 ]
 
 const countFor = (
@@ -172,7 +187,12 @@ describe('field crop rules', () => {
   })
 
   it('gives the rule for small fields to the free fields below the limit', () => {
-    const grass = { code: 252, name: 'Permanent græs', permanent: true }
+    const grass = {
+      code: 252,
+      name: 'Permanent græs',
+      permanent: true,
+      fixedWinterCoverCategory: null,
+    }
     const year = (cropCode: number) => ({
       cropCode,
       cropName: '',

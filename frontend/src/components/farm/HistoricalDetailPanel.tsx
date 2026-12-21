@@ -49,6 +49,7 @@ export const HistoricalDetailPanel = ({
   return (
     <div className="border-t bg-muted/20 p-4">
       <RotationYearsDetail
+        farmId={farmId}
         years={years}
         areaHa={areaHa}
         retention={retention}
