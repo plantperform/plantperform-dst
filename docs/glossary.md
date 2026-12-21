@@ -197,6 +197,7 @@ field" column is the name on the wire.
 | udbytte | `yieldAmount` | `udbytte` | |
 | udbytteenhed | `yieldUnit` | `udbytteenhed` | |
 | manglende udbyttenorm | `yieldNormMissing` | `udbyttenorm_mangler` | |
+| udbyttenorm uden og med vanding | `unirrigatedYield`, `irrigatedYield`, `hasIrrigatedYields`, `adjustedYield` | `unirrigated_yield`, `irrigated_yield`, `udbyttenormer` | A crop budget's norm on the budget soil type without and with irrigation, the latter being a vandingsmark's norm, shown side by side in the guide's Udbytte step, each with the yield the crop's percentage makes of it underneath. With irrigation is empty where the soil type has no vandet row (JB 5 and up) |
 | udbytterespons | `hasYieldResponse` | `udbytterespons` | Whether the crop has a yield-response curve for N below the norm, for the simulation's driftsform. Also sent for every year of `fieldYears` (null in read models prepared before it existed) |
 | udbyttefaktor | `yieldFactor` | `udbytte_faktor` | Share of the normudbytte reached with the available N |
 | foderenheder (FEN) | `feedUnits`, `minFeedUnits`, `maxFeedUnits`, `totalFeedUnits`, `avgFeedUnits`, `isFodderCrop` | `fen`, `minFen`, `maxFen`, `totalFen`, `avgFen` | |

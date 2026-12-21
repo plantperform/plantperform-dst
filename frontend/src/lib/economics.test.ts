@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  adjustedYield,
   applyOverrideEdits,
   categoryPrices,
   type CropEconomics,
@@ -59,7 +60,6 @@ import {
   withShownQuantity,
   withYieldPct,
   YIELD_ADJUSTMENT_ID,
-  yieldHint,
   yieldLines,
 } from '@/lib/economics'
 
@@ -96,6 +96,8 @@ const crop = (
     cropCode,
     cropName,
     precedingCropValueKgNHa: 0,
+    unirrigatedYield: null,
+    irrigatedYield: null,
     revenue: (parts.revenue ?? []).map((entry) => ({
       ...entry,
       followsYield: true,
@@ -584,24 +586,18 @@ describe('yield percentage', () => {
   })
 })
 
-describe('yieldHint', () => {
-  it('tells what the percentage does to grain and straw', () => {
-    expect(yieldHint(NO_OVERRIDES, BARLEY)).toBe(
-      'Normen er 66 hkg kerne og 3.500 kg halm pr. ha. Procenten ændrer begge, men ikke omkostningerne.',
-    )
-    expect(yieldHint(withYieldPct(NO_OVERRIDES, BARLEY, 10), BARLEY)).toBe(
-      '+10 % giver 72,6 hkg kerne og 3.850 kg halm pr. ha. Omkostningerne ændrer sig ikke.',
-    )
+describe('adjustedYield', () => {
+  it('applies the same percentage to the norm without and with irrigation', () => {
+    const irrigable = { ...BARLEY, unirrigatedYield: 47, irrigatedYield: 59 }
+    const more = withYieldPct(NO_OVERRIDES, irrigable, 10)
+    expect(adjustedYield(more, irrigable, 47)).toBeCloseTo(51.7)
+    expect(adjustedYield(more, irrigable, 59)).toBeCloseTo(64.9)
+    const less = withYieldPct(NO_OVERRIDES, irrigable, -25)
+    expect(adjustedYield(less, irrigable, 59)).toBeCloseTo(44.25)
   })
 
-  it('leaves the straw out for a crop without it', () => {
-    expect(yieldHint(NO_OVERRIDES, RAPESEED)).toBe(
-      'Normen er 44 hkg pr. ha. Procenten ændrer mængden, men ikke omkostningerne.',
-    )
-    expect(yieldHint(withYieldPct(NO_OVERRIDES, RAPESEED, -25), RAPESEED)).toBe(
-      '−25 % giver 33 hkg pr. ha. Omkostningerne ændrer sig ikke.',
-    )
-    expect(yieldHint(NO_OVERRIDES, PEAS)).toBe('')
+  it('leaves the norm as it is without a percentage', () => {
+    expect(adjustedYield(NO_OVERRIDES, BARLEY, 47)).toBe(47)
   })
 
   it('counts the culled potatoes in the yield, not only the sorted ones', () => {
@@ -611,12 +607,13 @@ describe('yieldHint', () => {
     ])
     expect(standardYield(POTATOES)).toBe(437)
     expect(standardYield(BARLEY)).toBe(66)
-    expect(yieldHint(NO_OVERRIDES, POTATOES)).toBe(
-      'Normen er 437 hkg pr. ha. Procenten ændrer mængden, men ikke omkostningerne.',
-    )
-    expect(yieldHint(withYieldPct(NO_OVERRIDES, POTATOES, 10), POTATOES)).toBe(
-      '+10 % giver 480,7 hkg pr. ha. Omkostningerne ændrer sig ikke.',
-    )
+    expect(
+      adjustedYield(
+        withYieldPct(NO_OVERRIDES, POTATOES, 10),
+        POTATOES,
+        standardYield(POTATOES),
+      ),
+    ).toBeCloseTo(480.7)
   })
 
   it('sends both potato prices to the prices step', () => {
@@ -1194,38 +1191,6 @@ describe('tørring', () => {
     expect(
       withShownQuantity(WITH_WHEAT, moreYield, WHEAT, drying, 9240).quantities,
     ).toEqual({})
-  })
-
-  it('tells that the costs depending on the amount follow the yield', () => {
-    expect(yieldHint(NO_OVERRIDES, WHEAT)).toBe(
-      'Normen er 84 hkg pr. ha. Procenten ændrer mængden og de omkostninger, der afhænger af den, men ikke de andre omkostninger.',
-    )
-    expect(yieldHint(withYieldPct(NO_OVERRIDES, WHEAT, 10), WHEAT)).toBe(
-      '+10 % giver 92,4 hkg pr. ha. De omkostninger, der afhænger af mængden, følger med, de andre ændrer sig ikke.',
-    )
-  })
-
-  it('counts a cost outside the drying that follows the yield', () => {
-    const barley = crop(1, 'Vårbyg', {
-      revenue: [
-        line('Udbytte', 66, 'hkg/ha', 'barleyPrice'),
-        line('Halm', 3500, 'kg/ha', 'strawPrice'),
-      ],
-      fieldWork: [line('Halmpresning', 3500, 'kg/ha', 'pressing')],
-    })
-    const pressed: CropEconomics = {
-      ...barley,
-      costs: {
-        ...barley.costs,
-        fieldWork: barley.costs.fieldWork.map((entry) => ({
-          ...entry,
-          followsYield: true,
-        })),
-      },
-    }
-    expect(yieldHint(NO_OVERRIDES, pressed)).toBe(
-      'Normen er 66 hkg kerne og 3.500 kg halm pr. ha. Procenten ændrer begge og de omkostninger, der afhænger af dem, men ikke de andre omkostninger.',
-    )
   })
 })
 

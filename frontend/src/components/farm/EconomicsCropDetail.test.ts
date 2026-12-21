@@ -17,6 +17,8 @@ const ploughed = (cropCode: number, cropName: string): CropEconomics => ({
   cropCode,
   cropName,
   precedingCropValueKgNHa: 0,
+  unirrigatedYield: null,
+  irrigatedYield: null,
   revenue: [],
   subsidies: [],
   costs: {

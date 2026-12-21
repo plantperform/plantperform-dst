@@ -29,6 +29,8 @@ type CropBudget = {
   cropCode: number
   cropName: string
   precedingCropValueKgNHa: number
+  unirrigatedYield: number | null
+  irrigatedYield: number | null
   revenue: BudgetLine[]
   subsidies: BudgetLine[]
   costs: BudgetLine[]
@@ -99,6 +101,8 @@ const toAssumptions = (budgets: CropBudgets): EconomicsAssumptions => ({
     cropCode: crop.cropCode,
     cropName: crop.cropName,
     precedingCropValueKgNHa: crop.precedingCropValueKgNHa,
+    unirrigatedYield: crop.unirrigatedYield,
+    irrigatedYield: crop.irrigatedYield,
     revenue: toLines(crop.revenue),
     subsidies: toLines(crop.subsidies),
     costs: Object.fromEntries(

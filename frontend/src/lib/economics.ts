@@ -43,6 +43,11 @@ export type CropEconomics = {
   cropCode: number
   cropName: string
   precedingCropValueKgNHa: number
+  // The udbyttenorm on the budget soil type without and with irrigation, in
+  // the sale line's unit. With irrigation is null where the soil type has no
+  // irrigated norm (JB 5 and up) or the crop no norm at all.
+  unirrigatedYield: number | null
+  irrigatedYield: number | null
   revenue: EconomicsLine[]
   subsidies: EconomicsLine[]
   costs: Record<CostCategory, EconomicsLine[]>
@@ -252,6 +257,12 @@ export const yieldLines = (crop: CropEconomics): EconomicsLine[] =>
 export const standardYield = (crop: CropEconomics): number =>
   yieldLines(crop).reduce((total, line) => total + line.quantity, 0)
 
+// Whether the budgets can name a norm with irrigation for any crop, which
+// they do on JB 1-4 only.
+export const hasIrrigatedYields = (
+  assumptions: Pick<EconomicsAssumptions, 'crops'>,
+): boolean => assumptions.crops.some((crop) => crop.irrigatedYield !== null)
+
 export const findPrice = (
   assumptions: EconomicsAssumptions,
   priceId: string,
@@ -269,6 +280,14 @@ export const cropYieldPct = (
   overrides: EconomicsOverrides,
   crop: CropEconomics,
 ): number => overrides.yieldPct[cropKey(crop)] ?? 0
+
+// A norm with the crop's percentage on top. It applies to the norm without and
+// with irrigation alike, as in the calculation.
+export const adjustedYield = (
+  overrides: EconomicsOverrides,
+  crop: CropEconomics,
+  norm: number,
+): number => norm * (1 + cropYieldPct(overrides, crop) / 100)
 
 export const CROP_CORRECTION_LABEL = 'Afgrødekorrektion'
 
@@ -877,34 +896,6 @@ export const cropRestoreEffect = (
         cropLines(entry).some((line) => shared.has(line.priceId)),
     ),
   )
-}
-
-export const yieldHint = (
-  overrides: EconomicsOverrides,
-  crop: CropEconomics,
-): string => {
-  const grain = saleLine(crop)
-  if (!grain) return ''
-  const straw = crop.revenue.find((line) => line.label === STRAW_LINE_LABEL)
-  const amount = (quantity: number, line: EconomicsLine) =>
-    `${formatEconomicsNumber(quantity)} ${line.quantityUnit.replace('/ha', '')}`
-  const harvest = amount(
-    yieldLines(crop).reduce(
-      (total, line) => total + lineQuantity(overrides, crop, line),
-      0,
-    ),
-    grain,
-  )
-  const quantities = straw
-    ? `${harvest} kerne og ${amount(lineQuantity(overrides, crop, straw), straw)} halm`
-    : harvest
-  const pct = cropYieldPct(overrides, crop)
-  const costsFollow = COST_CATEGORIES.some(({ id }) =>
-    crop.costs[id].some((line) => line.followsYield),
-  )
-  return pct === 0
-    ? `Normen er ${quantities} pr. ha. Procenten ændrer ${straw ? 'begge' : 'mængden'}${costsFollow ? ` og de omkostninger, der afhænger af ${straw ? 'dem' : 'den'}` : ''}, men ikke ${costsFollow ? 'de andre omkostninger' : 'omkostningerne'}.`
-    : `${formatYieldPct(pct)} % giver ${quantities} pr. ha. ${costsFollow ? 'De omkostninger, der afhænger af mængden, følger med, de andre ændrer sig ikke.' : 'Omkostningerne ændrer sig ikke.'}`
 }
 
 export type ProfileChange = {
