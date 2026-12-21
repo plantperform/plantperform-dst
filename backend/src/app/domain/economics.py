@@ -162,7 +162,7 @@ class CrossCropPrice(CamelModel):
     """A price-list price that is added on top of a crop's own budget."""
 
     price_id: str
-    group: Literal["catchCrops", "fieldWork", "fertiliser"]
+    group: Literal["catchCrops", "fieldWork", "irrigation", "fertiliser"]
     can_be_negative: bool = False
 
 
