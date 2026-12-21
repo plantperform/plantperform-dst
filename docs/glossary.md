@@ -17,6 +17,8 @@ field" column is the name on the wire.
 | marknr | `fieldNumber` | `marknr` | The registry's number, e.g. "1-0" |
 | IMK | `imkId` | `imkId` | Internet Markkort, kept as an acronym |
 | areal | `areaHa` | `areaHa` | |
+| fradragsareal | `deductionAreaHa`, `formatDeductionAreaHa` | `fradragsarealHa` | The part of a mark's area that gives no kvote (wells, GLM lakes and monuments, 3 m strips, markkrat). Null on a mark stored before it was kept |
+| beregningsareal | `calculationAreaHa`, `CalculationArea` | | `areaHa` minus `deductionAreaHa`, SGAV's kvotegivende areal (A69). Every per-ha figure of a mark is multiplied by it: udledning, udvaskning, DB2, foderenheder, gødning and the hectares of an afgrøde. Shown as "Areal efter fradrag" |
 | driftsform | `farmingSystem`, `FarmingSystemSwitch` | `driftsform`, `farmingSystem` | Values stay Konventionel and Økologisk |
 | dyrkningssystem | `croppingSystem` | `dyrkningssystem` | |
 | landmand, konsulent | `farmer`, `advisor` | | `OnboardingRole`; old stored Danish values are still read |
@@ -42,7 +44,7 @@ field" column is the name on the wire.
 | kystvandoplande (lag på kortet) | catchment overlay, `showCatchments`, `hoveredCatchment` | | Boundaries of every kystvandopland, on by default under Lag; served as tiles from the `kystvandopland` table |
 | vandopland (farvelæg) | `catchment` colour attribute | | |
 | udledning | `nLoad` | | N reaching the coastal water, kg N |
-| udledningskvote, mark | `nLoadQuotaKgN` | `udledningskvoteMarkKgn` | The udledningsgrænse times the area minus the fradragsareal (wells, GLM lakes and monuments, 3 m strips, markkrat), so the quota per `areaHa` can be below `nLoadLimitKgNHa`. The fradragsareal is not sent |
+| udledningskvote, mark | `nLoadQuotaKgN` | `udledningskvoteMarkKgn` | The udledningsgrænse times the beregningsareal, so the quota per `areaHa` can be below `nLoadLimitKgNHa` |
 | udledningskvote, opland | `totalNLoadQuotaKgN` | `udledningskvoteKgN` | |
 | beregnet udledning | `calculatedNLoadKgN` | `beregnetUdledningKgN` | |
 | overholder | `withinQuota` | `overholder` | |

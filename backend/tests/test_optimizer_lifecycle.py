@@ -1463,6 +1463,29 @@ class LifecycleTests(DatabaseTests):
         self.edit(area_ha=4, retention=25)
         self.assertEqual((self.edit(name="renamed").db2, self.result().status), (200, "outdated"))
 
+    def test_editing_a_marks_area_scales_its_figures_by_the_beregningsareal(self):
+        c = candidate(50)
+        manual = UpdateFieldRequest(
+            crop_rotation=[y.year for y in c.years[:1]],
+            rotation_id=c.ref.to_id(),
+            allowed_rotation_ids=[c.ref.to_id()],
+            db2=75,
+            n_load=7.5,
+            leaching=15,
+            fen=3,
+        )
+        store.save_manual_rotation("farm", "sim", "field-b", c, manual, EMAIL, expected_revision=0)
+        with self.sessions.begin() as session:
+            fields = session.execute(select(setups.c.fields)).scalar_one()
+            fields["field-b"]["fradragsareal_ha"] = 0.5
+            session.execute(update(setups).values(fields=fields))
+
+        edited = self.edit(area_ha=3.5)
+
+        # 2 ha with 0.5 ha fradragsareal is 1.5 ha, and 3.5 ha is 3 ha: twice as much.
+        self.assertEqual(edited.fradragsareal_ha, 0.5)
+        self.assertEqual((edited.db2, edited.leaching, edited.n_load, edited.fen), (150, 30, 15, 6))
+
     def test_concurrent_jsonb_edits_and_constraints(self):
         def edit(values):
             self.edit(**values)

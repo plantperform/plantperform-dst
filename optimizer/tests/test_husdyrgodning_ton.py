@@ -323,7 +323,9 @@ def _field(locked_to: RotationCandidateEvaluation | None = None):
     return SimpleNamespace(
         id="a",
         imk_id=None,
-        area_ha=4.0,
+        # 5 ha with 1 ha fradragsareal: the husdyrgødning is spread on the 4 ha.
+        area_ha=5.0,
+        beregningsareal_ha=4.0,
         retention=None,
         kystvand_id=None,
         kvotegivende=False,

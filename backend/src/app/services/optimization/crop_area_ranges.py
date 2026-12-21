@@ -66,19 +66,21 @@ def crop_area_ranges(
         if not sequences:
             continue
 
+        # The same area the optimizer counts an afgrøde's hectares in.
+        area = field.beregningsareal_ha
         # A crop outside the unshifted window may be reachable at a later start.
         for code in {code for sequence in shifted for code in sequence}:
             counts = [sequence.count(code) for sequence in sequences]
-            min_average[code] += field.area_ha * min(counts) / planning_years
-            max_average[code] += field.area_ha * max(counts) / planning_years
+            min_average[code] += area * min(counts) / planning_years
+            max_average[code] += area * max(counts) / planning_years
             yearly_max_average[code] += (
-                field.area_ha * max(sequence.count(code) for sequence in shifted) / planning_years
+                area * max(sequence.count(code) for sequence in shifted) / planning_years
             )
             for year in range(planning_years):
                 if any(sequence[year] == code for sequence in shifted):
-                    max_by_year[code][year] += field.area_ha
+                    max_by_year[code][year] += area
                 if all(sequence[year] == code for sequence in shifted):
-                    min_by_year[code][year] += field.area_ha
+                    min_by_year[code][year] += area
 
     return [
         CropAreaRange(

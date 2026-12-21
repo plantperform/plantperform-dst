@@ -16,6 +16,7 @@ import {
   type BreakdownTarget,
 } from '@/lib/economics'
 import {
+  calculationAreaHa,
   firstCalendarYear,
   nNormTargetKgNHa,
   NO_ECONOMICS,
@@ -109,6 +110,23 @@ type Row = {
   value: string
   strong?: boolean
 }
+
+// The hectares a mark's per-ha figures are multiplied by, and the markareal
+// and fradragsareal they are made of.
+type CalculationArea = {
+  ha: number
+  fieldAreaHa: number
+  deductionAreaHa: number
+}
+
+const areaRow = (area: CalculationArea): Row =>
+  area.deductionAreaHa > 0
+    ? {
+        label: 'Areal efter fradrag',
+        detail: `${fmt(area.fieldAreaHa, 2)} ha − ${fmt(area.deductionAreaHa, 2)} ha fradragsareal`,
+        value: `× ${fmt(area.ha, 2)} ha`,
+      }
+    : { label: 'Markareal', value: `× ${fmt(area.ha, 2)} ha` }
 
 const DetailTable = ({ rows }: { rows: Row[] }) => (
   <table className="w-full border-collapse text-xs">
@@ -233,7 +251,7 @@ const KeyMetricsSection = ({
   year,
   nextCropName,
   calendarYear,
-  areaHa,
+  area,
   retention,
   hideNNormLevel,
   hideEconomics,
@@ -243,7 +261,7 @@ const KeyMetricsSection = ({
   year: RotationCandidateYearResult
   nextCropName?: string
   calendarYear: number
-  areaHa: number
+  area: CalculationArea
   retention: number | null
   hideNNormLevel: boolean
   hideEconomics: boolean
@@ -273,14 +291,14 @@ const KeyMetricsSection = ({
   const cropNorm = year.cropNormKgNHa
 
   const leaching = year.leachingKgNHa
-  const { nLoadPerHa: nLoad } = calculateNLoad(leaching, retention, areaHa)
+  const { nLoadPerHa: nLoad } = calculateNLoad(leaching, retention, area.ha)
 
   const retentionText =
     retention === null
       ? 'retention ikke sat, regner med 0%'
       : `${fmt(retention, 1)}% tilbageholdes (retention)`
 
-  const tonsTotal = year.manureTonsPerHa * areaHa
+  const tonsTotal = year.manureTonsPerHa * area.ha
   const tonsPerHa = year.manureTonsPerHa
   const showFeedUnits = isFodderCrop && yieldAmount > 0
 
@@ -490,16 +508,16 @@ type Measure = { name: string; cover?: WinterCoverDefinition; pct: number }
 
 const CalculationStepsSection = ({
   detail,
-  areaHa,
+  area,
   retention,
 }: {
   detail: Record<string, unknown>
-  areaHa: number
+  area: CalculationArea
   retention: number | null
 }) => {
   const l = num(detail.L)
   const lNuar = num(detail.L_nuar)
-  const { nLoadPerHa, nLoadField } = calculateNLoad(lNuar, retention, areaHa)
+  const { nLoadPerHa, nLoadField } = calculateNLoad(lNuar, retention, area.ha)
 
   const [winterCover] = yearCoversFromDetail(detail)
   const allMeasures: Measure[] = [
@@ -598,9 +616,16 @@ const CalculationStepsSection = ({
       <div className="space-y-1.5 border-t pt-3">
         <SectionHeading>4. Markens udledning</SectionHeading>
         <Callout>
-          {fmt(nLoadPerHa, 1)} kg N pr. ha gange arealet på {fmt(areaHa, 1)} ha
-          = <strong>{fmt(nLoadField, 1)} kg N</strong>
+          {fmt(nLoadPerHa, 1)} kg N pr. ha gange arealet på {fmt(area.ha, 1)}{' '}
+          ha = <strong>{fmt(nLoadField, 1)} kg N</strong>
         </Callout>
+        {area.deductionAreaHa > 0 ? (
+          <p className="text-xs text-muted-foreground">
+            Arealet er markens {fmt(area.fieldAreaHa, 2)} ha uden
+            fradragsarealet på {fmt(area.deductionAreaHa, 2)} ha, som ikke
+            giver kvote.
+          </p>
+        ) : null}
       </div>
     </div>
   )
@@ -608,11 +633,11 @@ const CalculationStepsSection = ({
 
 const LeachingDetailSection = ({
   detail,
-  areaHa,
+  area,
   retention,
 }: {
   detail: Record<string, unknown>
-  areaHa: number
+  area: CalculationArea
   retention: number | null
 }) => {
   const m = num(detail.M)
@@ -667,7 +692,7 @@ const LeachingDetailSection = ({
   const lRaw = Math.max(0, trend + cropSoil)
   const l = num(detail.L)
   const lNuar = num(detail.L_nuar)
-  const { nLoadPerHa, nLoadField } = calculateNLoad(lNuar, retention, areaHa)
+  const { nLoadPerHa, nLoadField } = calculateNLoad(lNuar, retention, area.ha)
 
   const fmajsApplied = Boolean(detail.fmajsApplied)
   const eeaRed = num(detail.EEA) * num(detail.Fdato_factor)
@@ -1020,11 +1045,11 @@ const LeachingDetailSection = ({
               value: `${fmt(nLoadPerHa, 3)} kg N/ha`,
               strong: true,
             },
-            { label: 'Markareal', value: `× ${fmt(areaHa, 2)} ha` },
+            areaRow(area),
           ]}
         />
         <Callout>
-          Udledning (mark) = {fmt(nLoadPerHa, 3)} × {fmt(areaHa, 2)} ={' '}
+          Udledning (mark) = {fmt(nLoadPerHa, 3)} × {fmt(area.ha, 2)} ={' '}
           <strong>{fmt(nLoadField, 1)} kg N</strong>
         </Callout>
       </div>
@@ -1144,11 +1169,11 @@ const CategoryBreakdownRow = ({
 
 const EconomicDetailSection = ({
   detail,
-  areaHa,
+  area,
   cropCode,
 }: {
   detail: Record<string, unknown>
-  areaHa: number
+  area: CalculationArea
   cropCode: number
 }) => {
   const customisedLine = useCustomisedLine(cropCode)
@@ -1315,12 +1340,10 @@ const EconomicDetailSection = ({
         DB2 = {fmt(revenue, 0)} + {fmt(subsidy, 0)} − {fmt(totalCosts, 0)} ={' '}
         <strong>{fmt(db, 0)} kr/ha</strong>
       </Callout>
-      <DetailTable
-        rows={[{ label: 'Markareal', value: `× ${fmt(areaHa, 2)} ha` }]}
-      />
+      <DetailTable rows={[areaRow(area)]} />
       <Callout>
-        DB2 (mark) = {fmt(db, 0)} × {fmt(areaHa, 2)} ={' '}
-        <strong>{fmt(db * areaHa, 0)} kr</strong>
+        DB2 (mark) = {fmt(db, 0)} × {fmt(area.ha, 2)} ={' '}
+        <strong>{fmt(db * area.ha, 0)} kr</strong>
       </Callout>
     </div>
   )
@@ -1331,6 +1354,7 @@ type RotationYearsDetailProps = {
   startCalendarYear?: number
   followingCropName?: string
   areaHa: number
+  deductionAreaHa?: number | null
   retention: number | null
   selectedYearIndex?: number
   onSelectedYearIndexChange?: (index: number) => void
@@ -1344,6 +1368,7 @@ export const RotationYearsDetail = ({
   years,
   followingCropName,
   areaHa,
+  deductionAreaHa,
   retention,
   selectedYearIndex,
   onSelectedYearIndexChange,
@@ -1392,6 +1417,11 @@ export const RotationYearsDetail = ({
   const yearIndex = Math.min(selectedYear, years.length - 1)
   const year = years[yearIndex]
   if (!year) return null
+  const area: CalculationArea = {
+    ha: calculationAreaHa({ areaHa, deductionAreaHa }),
+    fieldAreaHa: areaHa,
+    deductionAreaHa: deductionAreaHa ?? 0,
+  }
 
   return (
     <div className="space-y-4">
@@ -1439,7 +1469,7 @@ export const RotationYearsDetail = ({
         year={year}
         nextCropName={years[yearIndex + 1]?.year.cropName ?? followingCropName}
         calendarYear={startCalendarYear + yearIndex}
-        areaHa={areaHa}
+        area={area}
         retention={retention}
         hideNNormLevel={hideNNormLevel}
         hideEconomics={hideEconomics}
@@ -1460,7 +1490,7 @@ export const RotationYearsDetail = ({
           <h4 className="text-sm font-semibold">Sådan er tallet beregnet</h4>
           <CalculationStepsSection
             detail={year.leachingDetail}
-            areaHa={areaHa}
+            area={area}
             retention={retention}
           />
           {hideEconomics ? null : (
@@ -1478,7 +1508,7 @@ export const RotationYearsDetail = ({
               >
                 <EconomicDetailSection
                   detail={year.dbDetail}
-                  areaHa={areaHa}
+                  area={area}
                   cropCode={year.year.cropCode}
                 />
               </FieldEconomicsContext.Provider>
@@ -1500,7 +1530,7 @@ export const RotationYearsDetail = ({
               <div className="mt-3">
                 <LeachingDetailSection
                   detail={year.leachingDetail}
-                  areaHa={areaHa}
+                  area={area}
                   retention={retention}
                 />
               </div>

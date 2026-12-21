@@ -3,7 +3,7 @@ import type {
   FieldYearValues,
   DisplayYearValue,
 } from '@/api/types'
-import { yearResultHasValues } from '@/lib/field-domain'
+import { calculationAreaHa, yearResultHasValues } from '@/lib/field-domain'
 
 // A mark's gødning per hectare, for one year or as the average per year over
 // its sædskifte.
@@ -113,7 +113,7 @@ export const availableNShareOfNorm = (
   figures.cropNormKgNHa ? availableNKgNHa(figures) / figures.cropNormKgNHa : null
 
 export type FertiliserTotal = {
-  // The figure times the area, summed over the marker that have it.
+  // The figure times the calculation area, summed over the marker that have it.
   amount: number
   areaHa: number
 }
@@ -129,8 +129,9 @@ export const totalFertiliser = (
     const figures = byFieldId.get(field.id)
     const value = figures ? pick(figures) : null
     if (value === null) continue
-    amount += value * field.areaHa
-    areaHa += field.areaHa
+    const fieldAreaHa = calculationAreaHa(field)
+    amount += value * fieldAreaHa
+    areaHa += fieldAreaHa
   }
   return areaHa > 0 ? { amount, areaHa } : null
 }

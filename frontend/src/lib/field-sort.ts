@@ -3,7 +3,11 @@ import type {
   FieldsSortDirection,
   FieldsSortState,
 } from '@/components/farm/field-list-state'
-import { fieldDisplayName, perHa } from '@/lib/field-domain'
+import {
+  calculationAreaHa,
+  fieldDisplayName,
+  perHa,
+} from '@/lib/field-domain'
 import { fieldNNormSortValue, type NNormLevel } from '@/lib/n-norm-level'
 import { fieldRotationVariant } from '@/lib/rotation-overview'
 
@@ -128,8 +132,12 @@ const comparePrimary = (
     case 'nLoad':
     case 'leaching':
       return compareNullableNumber(
-        left.quotaEligible ? perHa(left[sort.key], left.areaHa) : null,
-        right.quotaEligible ? perHa(right[sort.key], right.areaHa) : null,
+        left.quotaEligible
+          ? perHa(left[sort.key], calculationAreaHa(left))
+          : null,
+        right.quotaEligible
+          ? perHa(right[sort.key], calculationAreaHa(right))
+          : null,
         sort.direction,
       )
     case 'db2':
@@ -137,10 +145,10 @@ const comparePrimary = (
       return compareNullableNumber(
         sort.key === 'db2' && left.economicsMissing
           ? null
-          : perHa(left[sort.key], left.areaHa),
+          : perHa(left[sort.key], calculationAreaHa(left)),
         sort.key === 'db2' && right.economicsMissing
           ? null
-          : perHa(right[sort.key], right.areaHa),
+          : perHa(right[sort.key], calculationAreaHa(right)),
         sort.direction,
       )
     case 'nLoadQuotaKgN':

@@ -23,6 +23,7 @@ type RotationDetailPanelProps = {
   // (which was the source of the fixed burst of 422 responses).
   assignmentKey: string
   areaHa: number
+  deductionAreaHa?: number | null
   retention: number | null
   selectedYearIndex?: number
   onSelectedYearIndexChange?: (index: number) => void
@@ -35,6 +36,7 @@ export const RotationDetailPanel = ({
   fieldId,
   assignmentKey,
   areaHa,
+  deductionAreaHa,
   retention,
   selectedYearIndex,
   onSelectedYearIndexChange,
@@ -89,6 +91,7 @@ export const RotationDetailPanel = ({
         startCalendarYear={startCalendarYear}
         followingCropName={detail.followingCrop?.cropName}
         areaHa={areaHa}
+        deductionAreaHa={deductionAreaHa}
         retention={retention}
         selectedYearIndex={highlightIndex}
         onSelectedYearIndexChange={onSelectedYearIndexChange}

@@ -10,8 +10,12 @@ import {
   type EconomicsOverrides,
   type ProfileChange,
 } from '@/lib/economics'
+import { calculationAreaHa } from '@/lib/field-domain'
 
-type RotationField = Pick<FieldRecord, 'areaHa' | 'cropRotation'>
+type RotationField = Pick<
+  FieldRecord,
+  'areaHa' | 'deductionAreaHa' | 'cropRotation'
+>
 
 export type CropArea = {
   cropCode: number
@@ -40,7 +44,7 @@ const yearlyCropAreas = (fields: RotationField[]): CropArea[] => {
   for (const field of fields) {
     for (const { cropCode, cropName } of field.cropRotation) {
       const area = areas.get(cropCode) ?? { cropCode, cropName, areaHa: 0 }
-      area.areaHa += field.areaHa / field.cropRotation.length
+      area.areaHa += calculationAreaHa(field) / field.cropRotation.length
       areas.set(cropCode, area)
     }
   }
