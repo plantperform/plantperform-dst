@@ -1,7 +1,7 @@
 """Shared crop and udlæg options for farm editors and rotation definitions."""
 
 from app.domain.base import CamelModel
-from app.services.nles5.bridge_v2 import _FMAJS_HOVEDAFGRODE_KODER
+from app.services.nles5.bridge_v2 import _FMAJS_HOVEDAFGRODE_KODER, _LANGVARIG_FORFRUGT_KODER
 from app.services.rotations import afgroede_normer
 from app.services.virkemidler import virkemiddel_tilladt
 
@@ -10,6 +10,10 @@ class AfgrodeKodeOption(CamelModel):
     code: int
     navn: str
     permanent: bool = False
+    # The W of bilag 2, tabel 7 that the afgrøde keeps whatever udlæg,
+    # efterafgrøde or next afgrøde follows; None when W follows the
+    # vinterdække instead (see _fast_w).
+    fast_w: int | None = None
 
 
 # Real afgrødekoder valid as a sekundær afgrøde/udlæg (Afgrødetabellens egen
@@ -52,6 +56,22 @@ _VIRKEMIDDEL_UDLAEG_OPTIONS: tuple[AfgrodeKodeOption, ...] = (
 )
 
 
+def _fast_w(code: int, params: dict) -> int | None:
+    """Return the W this hovedafgrøde keeps whatever follows it, or None.
+
+    SGAV confirmed 2026-10-21 that the fixed W of bilag 2, tabel 7 beats the
+    udlæg, the efterafgrøde and next year's afgrøde (bridge_v2._resolve_w,
+    step 3), so e.g. majs keeps W3 with an efterafgrøde, which still counts
+    through EEA. Græs, brak and frøgræs have a table W too, but it gives way
+    to W7 before vintersæd (step 1) and to W8 when ploughed after the harvest
+    (step 2), so theirs is not fixed in this sense.
+    """
+    w = params.get("W")
+    if w is None or code in _LANGVARIG_FORFRUGT_KODER or params.get("W_omploejning"):
+        return None
+    return w
+
+
 def list_afgrode_koder() -> list[AfgrodeKodeOption]:
     """Return real afgrødekoder (Bilag 1/NUAR) usable as a hovedafgrøde.
 
@@ -60,11 +80,18 @@ def list_afgrode_koder() -> list[AfgrodeKodeOption]:
     Administrative/efterafgrøde-only codes (fx "Bar jord", "Ugyldig
     afgrødekode") are excluded even though they carry a fallback NUAR M
     value, since that value alone doesn't mean the code is a legitimate
-    hovedafgrøde choice.
+    hovedafgrøde choice. Each option carries the fixed W the afgrøde keeps
+    whatever follows it, so the frontend can say so where it shows the
+    vinterdække.
     """
     names = afgroede_normer.crop_names_from_normer()
     options = [
-        AfgrodeKodeOption(code=code, navn=navn, permanent=bool(params.get("permanent")))
+        AfgrodeKodeOption(
+            code=code,
+            navn=navn,
+            permanent=bool(params.get("permanent")),
+            fast_w=_fast_w(code, params),
+        )
         for code, navn in names.items()
         if (params := afgroede_normer.lookup_crop_params(code)).get("er_hovedafgrode")
     ]
