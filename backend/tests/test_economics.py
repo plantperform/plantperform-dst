@@ -772,6 +772,40 @@ class EconomicsDatabaseTests(DatabaseTests):
             (True, [("Såning og høst", 1, "gange"), ("Vanding pr millimeter", 100, "mm")]),
         )
 
+    def test_farm_budgets_name_the_yield_norm_without_and_with_irrigation(self):
+        # On a sand farm every crop shows its norm both ways, the irrigated one
+        # being what a vandingsmark gets; on other soil types there is one norm.
+        with self.sessions.begin() as session:
+            for index, (vanding, norm) in enumerate((("Uvandet", 47), ("Vandet", 59)), 70):
+                session.execute(
+                    insert(afgroede_norm_lookup_table).values(
+                        source_order=index,
+                        jb_nr=3,
+                        afgroedekode=1,
+                        jb_gruppe="JB1-4",
+                        vanding=vanding,
+                        udbyttenorm=norm,
+                        n_norm=140,
+                        driftsform="Konventionel",
+                    )
+                )
+        calculator.clear_lookup_cache()
+        url = "/api/v0/farms/farm/economics/budgets"
+        norms = {}
+        for jbnr in (3, 5):
+            fields = [
+                SimpleNamespace(
+                    jbnr=jbnr, area_ha=10, crop_rotation=[SimpleNamespace(afgrode_kode=1)]
+                )
+            ]
+            with (
+                patch.object(budget, "list_fields", return_value=fields),
+                patch.object(budget, "list_simulations", return_value=[]),
+            ):
+                crop = self.client.get(url).json()["crops"][0]
+            norms[jbnr] = (crop["unirrigatedYield"], crop["irrigatedYield"])
+        self.assertEqual(norms, {3: (47, 59), 5: (60, None)})
+
     def test_organic_budget_names_the_organic_area_support_and_keeps_its_identity(self):
         fields = [
             SimpleNamespace(jbnr=5, area_ha=10, crop_rotation=[SimpleNamespace(afgrode_kode=1)])

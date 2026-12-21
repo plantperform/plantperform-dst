@@ -213,6 +213,30 @@ def _lookup_udbyttenorm(
     return None, False
 
 
+def udbyttenormer(
+    afgrodekode: int, jbnr: int, driftsform: str
+) -> tuple[float | None, float | None]:
+    """The udbyttenorm without and with irrigation, as the budgets apply it.
+
+    Økologisk takes its own row, or the konventionel one less the fallback
+    reduction. With irrigation is None where the JB has no vandet row of its
+    own: SEGES gives one on JB 1-4, where a vandingsmark can lie.
+    """
+
+    def norm(irrigated: bool) -> tuple[dict | None, float | None]:
+        row, er_reel_oeko_norm = _lookup_udbyttenorm(afgrodekode, jbnr, irrigated, driftsform)
+        if row is None:
+            return None, None
+        udbytte = row["udbyttenorm"] or 0.0
+        if driftsform == OEKOLOGISK and not er_reel_oeko_norm:
+            udbytte *= 1 - _OEKO_UDBYTTE_REDUKTION
+        return row, udbytte
+
+    dry_row, dry = norm(False)
+    irrigated_row, irrigated = norm(True)
+    return dry, irrigated if irrigated_row is not dry_row else None
+
+
 @lru_cache(maxsize=1)
 def _load_salgspriser() -> dict[tuple[int, str, str], dict]:
     rows = _fetch_rows(salgspris_table, "load-oekonomital-afgroedebundet")

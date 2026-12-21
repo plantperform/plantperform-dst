@@ -138,6 +138,11 @@ class CropBudget(CamelModel):
     crop_code: int
     crop_name: str
     preceding_crop_value_kg_n_ha: float
+    # The udbyttenorm on the budget soil type without and with irrigation, in
+    # the sale line's unit. With irrigation is None where the soil type has no
+    # irrigated norm (JB 5 and up).
+    unirrigated_yield: float | None = None
+    irrigated_yield: float | None = None
     revenue: list[BudgetLine]
     subsidies: list[BudgetLine]
     costs: list[BudgetLine]

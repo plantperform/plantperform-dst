@@ -21,6 +21,7 @@ from app.services.economics.db_calculator import (
     cross_crop_prices,
     manure_prices,
     soil_variants,
+    udbyttenormer,
 )
 from app.services.economics.overrides import PRICE_PER_GANG_UNIT, price_unit
 from app.services.rotations import custom
@@ -124,11 +125,14 @@ def crop_budgets(
                 husdyrgodning_ton_pr_ha=manure_n / n_indhold_kg_per_ton,
                 **inputs,
             )
+        unirrigated_yield, irrigated_yield = udbyttenormer(code, jb_nr, farming_system)
         budgets.append(
             dict(
                 cropCode=code,
                 cropName=crop.navn or str(code),
                 precedingCropValueKgNHa=crop.forfrugtsvaerdi or 0.0,
+                unirrigatedYield=unirrigated_yield,
+                irrigatedYield=irrigated_yield,
                 revenue=[_line(line, prices) for line in detail["indtaegt_linjer"]],
                 subsidies=[_line(line, prices) for line in detail["tilskud_linjer"]],
                 costs=[_line(line, prices) for line in detail["linjer"]],
