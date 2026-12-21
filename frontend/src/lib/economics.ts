@@ -114,6 +114,9 @@ export const CROSS_CROP_PRICE_GROUPS: readonly {
 export type EconomicsAssumptions = {
   soilTypeNumber: number | null
   farmingSystem: FarmingSystem
+  // Whether the crop budgets hold the irrigation rows of SEGES' vandet sheet,
+  // as a vandingsmark does. Only for JB 1-4, where the sheet exists.
+  irrigated?: boolean
   prices: UnitPrice[]
   // The husdyrgødning prices per tonne, in `prices` on either farming system
   // even when no budget row uses them.
@@ -715,6 +718,26 @@ export const FARMING_SYSTEMS: { value: FarmingSystem; label: string }[] = [
   { value: 'Økologisk', label: 'Økologisk' },
 ]
 
+// The budgets hold irrigation rows for JB 1-4 only: SEGES' irrigated sheet
+// covers the soil types a vandingsmark can have.
+export const MAX_IRRIGATED_SOIL_TYPE = 4
+
+export const hasIrrigatedBudget = (soilTypeNumber: number | null): boolean =>
+  soilTypeNumber !== null &&
+  soilTypeNumber >= 1 &&
+  soilTypeNumber <= MAX_IRRIGATED_SOIL_TYPE
+
+export type IrrigationChoice = 'dry' | 'irrigated'
+
+export const IRRIGATION_OPTIONS: { value: IrrigationChoice; label: string }[] =
+  [
+    { value: 'dry', label: 'Uden vanding' },
+    { value: 'irrigated', label: 'Med vanding' },
+  ]
+
+export const IRRIGATION_UNAVAILABLE_NOTE =
+  'Budgetterne har kun vanding på JB 1-4, hvor en vandingsmark kan ligge.'
+
 export const quantityUnitLabel = (unit: string, quantity: number): string =>
   unit === 'gange' && quantity === 1 ? 'gang' : unit
 
@@ -1216,4 +1239,4 @@ export const describeBudgetSoil = (
 ): string =>
   assumptions.soilTypeNumber === null
     ? NO_SOIL_TYPE_NOTE
-    : `Tal i kr/ha for ${assumptions.farmingSystem.toLocaleLowerCase('da-DK')} drift på ${budgetSoilType(assumptions)}, bedriftens mest udbredte jordtype, uden vanding.`
+    : `Tal i kr/ha for ${assumptions.farmingSystem.toLocaleLowerCase('da-DK')} drift på ${budgetSoilType(assumptions)}, bedriftens mest udbredte jordtype, ${assumptions.irrigated ? 'med' : 'uden'} vanding.`

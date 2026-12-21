@@ -18,6 +18,7 @@ import type {
   Simulation,
 } from '@/api/types'
 import { classifyCrop } from '@/lib/crop-groups'
+import { MAX_IRRIGATED_SOIL_TYPE } from '@/lib/economics'
 import { STANDARD_PROFILE_ID } from '@/lib/economics-profiles'
 import { formatFieldCount, formatNumber } from '@/lib/field-domain'
 import {
@@ -148,8 +149,6 @@ export const DEFAULT_SIMULATION_FORM_VALUES: SimulationFormValues = {
   irrigatedCropCodes: [],
   irrigationExceptions: [],
 }
-
-const MAX_IRRIGATED_SOIL_TYPE = 4
 
 export const irrigableFields = (fields: FieldRecord[]) =>
   fields.filter(

@@ -77,6 +77,7 @@ export const useEconomicsProfilesStore = (
 ) => {
   const [farmingSystem, setFarmingSystem] =
     useState<FarmingSystem>('Konventionel')
+  const [irrigated, setIrrigated] = useState(false)
   const {
     data: moduleList,
     error: modulesError,
@@ -278,6 +279,8 @@ export const useEconomicsProfilesStore = (
     farmId,
     farmingSystem,
     setFarmingSystem,
+    irrigated,
+    setIrrigated,
     ready: moduleList !== undefined,
     loadError: modulesError as unknown,
     reloading,
@@ -430,5 +433,6 @@ export const useEconomicsAssumptions = (farmingSystem?: FarmingSystem) => {
   const economics = useEconomicsProfiles()
   return useFarmBudgets(economics.farmId, {
     farmingSystem: farmingSystem ?? economics.farmingSystem,
+    irrigated: economics.irrigated,
   })
 }

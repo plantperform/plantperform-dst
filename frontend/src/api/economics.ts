@@ -37,6 +37,7 @@ type CropBudget = {
 type CropBudgets = {
   jbNr: number | null
   farmingSystem: FarmingSystem
+  irrigated?: boolean
   prices: {
     id: string
     label: string
@@ -52,14 +53,16 @@ type CropBudgets = {
   soilVariants: Record<string, SoilVariant[]>
 }
 
-type BudgetScope = { farmingSystem: FarmingSystem } | { simulationId: string }
+type BudgetScope =
+  | { farmingSystem: FarmingSystem; irrigated?: boolean }
+  | { simulationId: string }
 
 const farmBudgetsKey = (farmId: string | undefined, scope: BudgetScope) => {
   if (!farmId) return null
   const query =
     'simulationId' in scope
       ? `simulationId=${encodeURIComponent(scope.simulationId)}`
-      : `farmingSystem=${encodeURIComponent(scope.farmingSystem)}`
+      : `farmingSystem=${encodeURIComponent(scope.farmingSystem)}${scope.irrigated ? '&irrigated=true' : ''}`
   return `/farms/${encodeURIComponent(farmId)}/economics/budgets?${query}`
 }
 
@@ -83,6 +86,7 @@ const toLines = (lines: BudgetLine[]): EconomicsLine[] =>
 const toAssumptions = (budgets: CropBudgets): EconomicsAssumptions => ({
   soilTypeNumber: budgets.jbNr,
   farmingSystem: budgets.farmingSystem,
+  irrigated: budgets.irrigated ?? false,
   prices: budgets.prices.map(({ value, ...price }) => ({
     ...price,
     valueDkk: value,
@@ -217,8 +221,11 @@ export const useFarmBudgets = (
   farmId: string | undefined,
   scope: BudgetScope,
 ) => {
+  // A changed scope (driftsform, vanding) keeps the budgets on screen until
+  // the new ones arrive, so the guide keeps its step and draft meanwhile.
   const response = useSWR<CropBudgets>(farmBudgetsKey(farmId, scope), fetcher, {
     revalidateOnFocus: false,
+    keepPreviousData: true,
   })
   const data = response.data ? toAssumptions(response.data) : undefined
   return { ...response, data }

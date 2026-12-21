@@ -7,11 +7,14 @@ import { AppTooltip } from '@/components/ui/app-tooltip'
 import { Pending } from '@/components/ui/pending'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import {
-  FARMING_SYSTEMS,
   dbDeltaBar,
-  formatSignedDkk,
   type DbDeltaScale,
   type EconomicsAssumptions,
+  FARMING_SYSTEMS,
+  formatSignedDkk,
+  hasIrrigatedBudget,
+  IRRIGATION_OPTIONS,
+  IRRIGATION_UNAVAILABLE_NOTE,
 } from '@/lib/economics'
 import { cn } from '@/lib/utils'
 
@@ -62,6 +65,31 @@ export const FarmingSystemSwitch = () => {
       options={FARMING_SYSTEMS}
       labelClassName=""
       onValueChange={economics.setFarmingSystem}
+    />
+  )
+}
+
+// Shows the budgets with the irrigation rows, as on a vandingsmark. Off and
+// disabled where the farm's budget soil type has no irrigated sheet.
+export const IrrigationSwitch = ({
+  soilTypeNumber,
+}: {
+  soilTypeNumber: number | null | undefined
+}) => {
+  const economics = useEconomicsProfiles()
+  const available =
+    soilTypeNumber !== undefined && hasIrrigatedBudget(soilTypeNumber)
+  return (
+    <SegmentedControl
+      aria-label="Vanding for tallene"
+      value={available && economics.irrigated ? 'irrigated' : 'dry'}
+      options={IRRIGATION_OPTIONS.map((option) => ({
+        ...option,
+        title: available ? undefined : IRRIGATION_UNAVAILABLE_NOTE,
+      }))}
+      labelClassName=""
+      disabled={!available}
+      onValueChange={(choice) => economics.setIrrigated(choice === 'irrigated')}
     />
   )
 }

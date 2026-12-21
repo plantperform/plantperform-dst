@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   applyOverrideEdits,
   categoryPrices,
+  type CropEconomics,
   cropRestoreEffect,
   cropSources,
   cropTotals,
@@ -10,18 +11,20 @@ import {
   customisedBreakdownLine,
   dbDeltaBar,
   dbDeltaScale,
+  describeBudgetSoil,
   describeNames,
   describePriceCrops,
   describeProfileChanges,
+  type EconomicsAssumptions,
+  type EconomicsLine,
   fertiliserNote,
   formatChangeCount,
-  guideFertiliserPrices,
-  parseNetPriceInput,
-  priceChangesOutsideCrops,
   formatDbDkk,
   formatEconomicsNumber,
   formatSignedDkk,
   formatYieldPct,
+  guideFertiliserPrices,
+  hasIrrigatedBudget,
   isCropCustomised,
   isPriceCustomised,
   isQuantityCustomised,
@@ -32,9 +35,12 @@ import {
   mineralFertiliserPrices,
   NO_OVERRIDES,
   parseEconomicsInput,
+  parseNetPriceInput,
   parseYieldPctInput,
+  priceChangesOutsideCrops,
   priceCrops,
   priceValue,
+  type ProfileChange,
   profileChanges,
   profileChangesTitle,
   profileDbEffect,
@@ -47,18 +53,14 @@ import {
   stepYieldPct,
   withoutCropChanges,
   withoutProfileChange,
+  withoutProfileChanges,
   withPriceOverride,
   withQuantityOverride,
   withShownQuantity,
   withYieldPct,
-  withoutProfileChanges,
   YIELD_ADJUSTMENT_ID,
   yieldHint,
   yieldLines,
-  type CropEconomics,
-  type EconomicsAssumptions,
-  type EconomicsLine,
-  type ProfileChange,
 } from '@/lib/economics'
 
 const line = (
@@ -1415,7 +1417,10 @@ describe('cross-crop prices', () => {
       ...WITH_WHEAT.prices,
       price('earlySowingSeed', 'Tidlig såning, udsæd', -150),
       price('precision', 'Præcisionsjordbrug', 50),
-      { ...price('irrigationMove', 'Vanding, flytning', 150), unit: 'kr/gang pr. ha' },
+      {
+        ...price('irrigationMove', 'Vanding, flytning', 150),
+        unit: 'kr/gang pr. ha',
+      },
       {
         ...price('irrigationMoveOwn', 'Vanding flytning', 125),
         unit: 'kr/gang pr. ha',
@@ -1546,5 +1551,24 @@ describe('describeNames', () => {
     expect(describeNames(names.slice(0, 7), 'Ingen', 6)).toBe(
       '1-0, 2-0, 3-0, 4-0, 5-0, 6-0 og 7-0',
     )
+  })
+})
+
+describe('the budget soil note', () => {
+  it('says whether the budgets hold irrigation, which JB 1-4 can', () => {
+    const sand = { ...WITH_WHEAT, soilTypeNumber: 3 }
+    expect(describeBudgetSoil(sand)).toBe(
+      'Tal i kr/ha for konventionel drift på JB 3, bedriftens mest udbredte jordtype, uden vanding.',
+    )
+    expect(describeBudgetSoil({ ...sand, irrigated: true })).toBe(
+      'Tal i kr/ha for konventionel drift på JB 3, bedriftens mest udbredte jordtype, med vanding.',
+    )
+    expect([1, 4, 5, 11, null].map(hasIrrigatedBudget)).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+    ])
   })
 })

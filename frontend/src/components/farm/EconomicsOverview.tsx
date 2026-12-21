@@ -13,6 +13,7 @@ import {
   DbDelta,
   DbDeltaBar,
   FarmingSystemSwitch,
+  IrrigationSwitch,
   ProfilesStatus,
 } from '@/components/farm/economics-ui'
 import { EconomicsBanner } from '@/components/farm/EconomicsBanner'
@@ -297,6 +298,7 @@ export const EconomicsOverview = (props: EconomicsOverviewProps) => {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <FarmingSystemSwitch />
+            <IrrigationSwitch soilTypeNumber={budgets.data?.soilTypeNumber} />
             {profileCount ? (
               <Button
                 onClick={() =>
