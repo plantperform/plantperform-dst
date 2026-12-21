@@ -138,6 +138,11 @@ class CropBudget(CamelModel):
     crop_code: int
     crop_name: str
     preceding_crop_value_kg_n_ha: float
+    # The udbyttenorm on the budget soil type without and with irrigation, in
+    # the sale line's unit. With irrigation is None where the soil type has no
+    # irrigated norm (JB 5 and up).
+    unirrigated_yield: float | None = None
+    irrigated_yield: float | None = None
     revenue: list[BudgetLine]
     subsidies: list[BudgetLine]
     costs: list[BudgetLine]
@@ -162,13 +167,16 @@ class CrossCropPrice(CamelModel):
     """A price-list price that is added on top of a crop's own budget."""
 
     price_id: str
-    group: Literal["catchCrops", "fieldWork", "fertiliser"]
+    group: Literal["catchCrops", "fieldWork", "irrigation", "fertiliser"]
     can_be_negative: bool = False
 
 
 class CropBudgets(CamelModel):
     jb_nr: int | None
     farming_system: str
+    # Whether the crop budgets hold the irrigation rows of SEGES' vandet sheet,
+    # which exists for JB 1-4 only.
+    irrigated: bool = False
     prices: list[BudgetPrice]
     # The husdyrgødning prices per tonne, always in `prices`, on either driftsform.
     manure_spreading_price_id: str | None = None

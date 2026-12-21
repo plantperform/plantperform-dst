@@ -20,6 +20,7 @@ import {
   BudgetsGate,
   CustomisedDot,
   DbDelta,
+  IrrigationSwitch,
   ProfilesStatus,
 } from '@/components/farm/economics-ui'
 import { CropsOverview } from '@/components/farm/EconomicsAssumptionsEditor'
@@ -47,18 +48,19 @@ import {
 import { useLeaveGuard } from '@/hooks/use-leave-guard'
 import {
   applyOverrideEdits,
+  describeBudgetSoil,
+  type EconomicsAssumptions,
+  type EconomicsOverrides,
   fertiliserNote,
   formatCropCount,
   formatDbDkk,
   NO_OVERRIDES,
-  profileChanges,
   priceChangesOutsideCrops,
+  profileChanges,
   profileDbEffect,
   sameOverrides,
   withoutProfileChange,
   withoutProfileChanges,
-  type EconomicsAssumptions,
-  type EconomicsOverrides,
 } from '@/lib/economics'
 import {
   isViewerProfile,
@@ -98,7 +100,7 @@ const STEPS = [
     id: 5,
     label: 'Priser på tværs',
     intro:
-      'Skriv dine priser på efterafgrøder og andet, der lægges oven på afgrødernes egne budgetter.',
+      'Skriv dine priser på efterafgrøder, vanding og andet, der lægges oven på afgrødernes egne budgetter.',
   },
   {
     id: 6,
@@ -405,13 +407,21 @@ const Guide = ({
               />
             ) : null}
             {step === 6 ? (
-              <CropsOverview
-                assumptions={assumptions}
-                overrides={overrides}
-                editable
-                showHeader={false}
-                onOpenCrop={(cropCode) => setSheet({ cropCode, open: true })}
-              />
+              <div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b px-5 py-3 text-xs text-muted-foreground">
+                  <IrrigationSwitch
+                    soilTypeNumber={assumptions.soilTypeNumber}
+                  />
+                  <span>{describeBudgetSoil(assumptions)}</span>
+                </div>
+                <CropsOverview
+                  assumptions={assumptions}
+                  overrides={overrides}
+                  editable
+                  showHeader={false}
+                  onOpenCrop={(cropCode) => setSheet({ cropCode, open: true })}
+                />
+              </div>
             ) : null}
             {step === LAST_STEP ? (
               <GuideReviewStep

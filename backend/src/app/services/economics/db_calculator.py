@@ -73,6 +73,21 @@ _KG_PER_HKG = 100
 # The irrigation rows are SEGES' "vandet" sheet. Some crops, such as potatoes,
 # have it as their only JB1-4 sheet, so an unirrigated field would pick it up.
 _VANDING = "Vanding"
+# The three vanding posts of the irrigation rows, each priced by one JB1-4 rate
+# shared by every crop, which a profile sets among the cross-crop prices. SEGES
+# prices the økologiske bælgsæd rows with rates of their own, and spells two
+# posts in two ways; those rates are variants of the shared one, so a profile
+# that sets the shared rate prices them all.
+_VANDING_POSTS = (
+    ("Vanding fast omkostning", "Vanding, fast omkostning"),
+    ("Vanding flytning", "Vanding, flytning"),
+    ("Vanding pr millimeter", "Vanding, pr. mm"),
+)
+_VANDING_STAVEMAADER = {
+    "Vanding fast omkostninger": "Vanding fast omkostning",
+    "Vanding pr milllimeter": "Vanding pr millimeter",
+}
+_VANDING_JORDBONITET = "JB1-4"
 
 # Potatoes are sorted before they are sold, and the culls (frasorterede
 # kartofler) sell at a fraction of the sorted price, which is its own
@@ -196,6 +211,30 @@ def _lookup_udbyttenorm(
         if key in lut:
             return lut[key], False
     return None, False
+
+
+def udbyttenormer(
+    afgrodekode: int, jbnr: int, driftsform: str
+) -> tuple[float | None, float | None]:
+    """The udbyttenorm without and with irrigation, as the budgets apply it.
+
+    Økologisk takes its own row, or the konventionel one less the fallback
+    reduction. With irrigation is None where the JB has no vandet row of its
+    own: SEGES gives one on JB 1-4, where a vandingsmark can lie.
+    """
+
+    def norm(irrigated: bool) -> tuple[dict | None, float | None]:
+        row, er_reel_oeko_norm = _lookup_udbyttenorm(afgrodekode, jbnr, irrigated, driftsform)
+        if row is None:
+            return None, None
+        udbytte = row["udbyttenorm"] or 0.0
+        if driftsform == OEKOLOGISK and not er_reel_oeko_norm:
+            udbytte *= 1 - _OEKO_UDBYTTE_REDUKTION
+        return row, udbytte
+
+    dry_row, dry = norm(False)
+    irrigated_row, irrigated = norm(True)
+    return dry, irrigated if irrigated_row is not dry_row else None
 
 
 @lru_cache(maxsize=1)
@@ -324,14 +363,30 @@ def _load_arbejdsmaengder() -> dict[tuple[int, str, str, str], list[dict]]:
     return lookup
 
 
+def _vanding_post(behandling: str) -> str | None:
+    """The vanding post an irrigation row is priced as, or None for other rows."""
+    if not behandling.startswith(_VANDING):
+        return None
+    return _VANDING_STAVEMAADER.get(behandling, behandling)
+
+
 @lru_cache(maxsize=1)
 def soil_variants() -> dict[str, tuple[tuple[str, float], ...]]:
+    """The prices and quantities set together, keyed by each of their ids.
+
+    A work rate varies with the soil group, and a vanding rate with the crop as
+    well: a profile sets all the variants of a price as one.
+    """
     groups: dict[tuple, dict[str, float]] = defaultdict(dict)
     for (behandling, _), rates in _load_arbejdssatser().items():
+        post = _vanding_post(behandling)
         for rate in rates:
-            groups["rate", behandling, rate["afgrodekode"], rate["driftsform"]][rate["id"]] = rate[
-                "pris"
-            ]
+            key = (
+                ("rate", post)
+                if post is not None
+                else ("rate", behandling, rate["afgrodekode"], rate["driftsform"])
+            )
+            groups[key][rate["id"]] = rate["pris"]
     for (afgrodekode, driftsform, jordbonitet, kvalitet), rows in _load_arbejdsmaengder().items():
         for row in rows:
             key = ("work", afgrodekode, driftsform, kvalitet, row["kategori"], row["behandling"])
@@ -530,6 +585,20 @@ def _list_price(post: str, label: str) -> dict | None:
     )
 
 
+def _rate_price(post: str, label: str) -> dict | None:
+    """The JB1-4 work rate every crop shares as a budget price, or None without one."""
+    for rate in _load_arbejdssatser().get((post, _VANDING_JORDBONITET), []):
+        if rate["afgrodekode"] is None:
+            return dict(
+                id=rate["id"],
+                label=label,
+                unit=price_unit(rate["enhed"]),
+                value=rate["pris"],
+                source=rate["kilde"],
+            )
+    return None
+
+
 def manure_prices() -> dict[str, dict | None]:
     """The two husdyrgødning prices per tonne a profile can set.
 
@@ -547,22 +616,24 @@ def cross_crop_prices() -> list[tuple[str, dict]]:
     """The (group, price) pairs a profile sets across crops.
 
     A calculation adds these price-list posts on top of a crop's own budget, so a
-    standard crop budget has rows for few or none of them. They are listed on
-    both farming systems, since a profile applies to either. A post missing from
-    an older price list is left out.
+    standard crop budget has rows for few or none of them. The vanding posts are
+    work rates instead, which the irrigation rows of a crop's budget use on a
+    vandingsmark, and the profile's budgets are calculated without irrigation.
+    They are listed on both farming systems, since a profile applies to either.
+    A post missing from an older price list is left out.
     """
-    posts = [
+    priced = [
         *(
-            ("catchCrops", post, post)
+            ("catchCrops", _list_price(post, post))
             for category in _PROFILE_PRICED_CATEGORIES
             for post in (f"{category}, udsæd", f"{category}, etablering")
         ),
-        ("fieldWork", _PRECISION_FARMING_POST, _PRECISION_FARMING_POST),
-        ("fertiliser", _N_UDBRINGNING_POST, _MINERAL_SPREADING_LABEL),
-        ("fertiliser", _GYLLE_UDBRINGNING_POST, _GYLLE_UDBRINGNING_LABEL),
-        ("fertiliser", _GYLLE_KOEB_POST, _GYLLE_KOEB_LABEL),
+        ("fieldWork", _list_price(_PRECISION_FARMING_POST, _PRECISION_FARMING_POST)),
+        *(("irrigation", _rate_price(post, label)) for post, label in _VANDING_POSTS),
+        ("fertiliser", _list_price(_N_UDBRINGNING_POST, _MINERAL_SPREADING_LABEL)),
+        ("fertiliser", _list_price(_GYLLE_UDBRINGNING_POST, _GYLLE_UDBRINGNING_LABEL)),
+        ("fertiliser", _list_price(_GYLLE_KOEB_POST, _GYLLE_KOEB_LABEL)),
     ]
-    priced = ((group, _list_price(post, label)) for group, post, label in posts)
     return [(group, price) for group, price in priced if price is not None]
 
 

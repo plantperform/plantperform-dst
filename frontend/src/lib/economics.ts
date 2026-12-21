@@ -43,6 +43,11 @@ export type CropEconomics = {
   cropCode: number
   cropName: string
   precedingCropValueKgNHa: number
+  // The udbyttenorm on the budget soil type without and with irrigation, in
+  // the sale line's unit. With irrigation is null where the soil type has no
+  // irrigated norm (JB 5 and up) or the crop no norm at all.
+  unirrigatedYield: number | null
+  irrigatedYield: number | null
   revenue: EconomicsLine[]
   subsidies: EconomicsLine[]
   costs: Record<CostCategory, EconomicsLine[]>
@@ -57,7 +62,11 @@ export type StandardManure = {
   nKgPerTon: number
 }
 
-export type CrossCropPriceGroup = 'catchCrops' | 'fieldWork' | 'fertiliser'
+export type CrossCropPriceGroup =
+  | 'catchCrops'
+  | 'fieldWork'
+  | 'irrigation'
+  | 'fertiliser'
 
 // A price-list price that a calculation adds on top of a crop's own budget.
 export type CrossCropPrice = {
@@ -92,6 +101,13 @@ export const CROSS_CROP_PRICE_GROUPS: readonly {
     guideStep: 5,
   },
   {
+    id: 'irrigation',
+    title: 'Vanding',
+    note: 'Lægges til i de år i en simulering, hvor en vandingsmark har en vandet afgrøde, med afgrødebudgettets antal vandinger, flytninger og millimeter. Din pris gælder alle afgrøder, også dem SEGES giver en egen sats.',
+    appliesTo: 'Vandede afgrøder på vandingsmarker',
+    guideStep: 5,
+  },
+  {
     id: 'fertiliser',
     title: 'Gødning',
     note: 'Udbringning af handelsgødning gælder konventionel drift og regnes, når afgrødens eget budget ikke dækker den. Husdyrgødningens udbringning og købspris er pr. ton og gælder, når en simulering bruger husdyrgødning.',
@@ -103,6 +119,9 @@ export const CROSS_CROP_PRICE_GROUPS: readonly {
 export type EconomicsAssumptions = {
   soilTypeNumber: number | null
   farmingSystem: FarmingSystem
+  // Whether the crop budgets hold the irrigation rows of SEGES' vandet sheet,
+  // as a vandingsmark does. Only for JB 1-4, where the sheet exists.
+  irrigated?: boolean
   prices: UnitPrice[]
   // The husdyrgødning prices per tonne, in `prices` on either farming system
   // even when no budget row uses them.
@@ -238,6 +257,12 @@ export const yieldLines = (crop: CropEconomics): EconomicsLine[] =>
 export const standardYield = (crop: CropEconomics): number =>
   yieldLines(crop).reduce((total, line) => total + line.quantity, 0)
 
+// Whether the budgets can name a norm with irrigation for any crop, which
+// they do on JB 1-4 only.
+export const hasIrrigatedYields = (
+  assumptions: Pick<EconomicsAssumptions, 'crops'>,
+): boolean => assumptions.crops.some((crop) => crop.irrigatedYield !== null)
+
 export const findPrice = (
   assumptions: EconomicsAssumptions,
   priceId: string,
@@ -255,6 +280,14 @@ export const cropYieldPct = (
   overrides: EconomicsOverrides,
   crop: CropEconomics,
 ): number => overrides.yieldPct[cropKey(crop)] ?? 0
+
+// A norm with the crop's percentage on top. It applies to the norm without and
+// with irrigation alike, as in the calculation.
+export const adjustedYield = (
+  overrides: EconomicsOverrides,
+  crop: CropEconomics,
+  norm: number,
+): number => norm * (1 + cropYieldPct(overrides, crop) / 100)
 
 export const CROP_CORRECTION_LABEL = 'Afgrødekorrektion'
 
@@ -704,6 +737,26 @@ export const FARMING_SYSTEMS: { value: FarmingSystem; label: string }[] = [
   { value: 'Økologisk', label: 'Økologisk' },
 ]
 
+// The budgets hold irrigation rows for JB 1-4 only: SEGES' irrigated sheet
+// covers the soil types a vandingsmark can have.
+export const MAX_IRRIGATED_SOIL_TYPE = 4
+
+export const hasIrrigatedBudget = (soilTypeNumber: number | null): boolean =>
+  soilTypeNumber !== null &&
+  soilTypeNumber >= 1 &&
+  soilTypeNumber <= MAX_IRRIGATED_SOIL_TYPE
+
+export type IrrigationChoice = 'dry' | 'irrigated'
+
+export const IRRIGATION_OPTIONS: { value: IrrigationChoice; label: string }[] =
+  [
+    { value: 'dry', label: 'Uden vanding' },
+    { value: 'irrigated', label: 'Med vanding' },
+  ]
+
+export const IRRIGATION_UNAVAILABLE_NOTE =
+  'Budgetterne har kun vanding på JB 1-4, hvor en vandingsmark kan ligge.'
+
 export const quantityUnitLabel = (unit: string, quantity: number): string =>
   unit === 'gange' && quantity === 1 ? 'gang' : unit
 
@@ -843,34 +896,6 @@ export const cropRestoreEffect = (
         cropLines(entry).some((line) => shared.has(line.priceId)),
     ),
   )
-}
-
-export const yieldHint = (
-  overrides: EconomicsOverrides,
-  crop: CropEconomics,
-): string => {
-  const grain = saleLine(crop)
-  if (!grain) return ''
-  const straw = crop.revenue.find((line) => line.label === STRAW_LINE_LABEL)
-  const amount = (quantity: number, line: EconomicsLine) =>
-    `${formatEconomicsNumber(quantity)} ${line.quantityUnit.replace('/ha', '')}`
-  const harvest = amount(
-    yieldLines(crop).reduce(
-      (total, line) => total + lineQuantity(overrides, crop, line),
-      0,
-    ),
-    grain,
-  )
-  const quantities = straw
-    ? `${harvest} kerne og ${amount(lineQuantity(overrides, crop, straw), straw)} halm`
-    : harvest
-  const pct = cropYieldPct(overrides, crop)
-  const costsFollow = COST_CATEGORIES.some(({ id }) =>
-    crop.costs[id].some((line) => line.followsYield),
-  )
-  return pct === 0
-    ? `Normen er ${quantities} pr. ha. Procenten ændrer ${straw ? 'begge' : 'mængden'}${costsFollow ? ` og de omkostninger, der afhænger af ${straw ? 'dem' : 'den'}` : ''}, men ikke ${costsFollow ? 'de andre omkostninger' : 'omkostningerne'}.`
-    : `${formatYieldPct(pct)} % giver ${quantities} pr. ha. ${costsFollow ? 'De omkostninger, der afhænger af mængden, følger med, de andre ændrer sig ikke.' : 'Omkostningerne ændrer sig ikke.'}`
 }
 
 export type ProfileChange = {
@@ -1205,4 +1230,4 @@ export const describeBudgetSoil = (
 ): string =>
   assumptions.soilTypeNumber === null
     ? NO_SOIL_TYPE_NOTE
-    : `Tal i kr/ha for ${assumptions.farmingSystem.toLocaleLowerCase('da-DK')} drift på ${budgetSoilType(assumptions)}, bedriftens mest udbredte jordtype, uden vanding.`
+    : `Tal i kr/ha for ${assumptions.farmingSystem.toLocaleLowerCase('da-DK')} drift på ${budgetSoilType(assumptions)}, bedriftens mest udbredte jordtype, ${assumptions.irrigated ? 'med' : 'uden'} vanding.`

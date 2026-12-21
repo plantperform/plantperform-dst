@@ -18,6 +18,7 @@ import {
 import {
   BudgetsGate,
   FarmingSystemSwitch,
+  IrrigationSwitch,
   ProfilesStatus,
   TEXT_LINK_CLASS,
 } from '@/components/farm/economics-ui'
@@ -284,6 +285,7 @@ const ProfileView = ({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <FarmingSystemSwitch />
+            <IrrigationSwitch soilTypeNumber={budgets.data?.soilTypeNumber} />
             {viewer ? (
               <Button loading={copying} onClick={() => void copy()}>
                 {copying ? null : <Copy aria-hidden="true" />}

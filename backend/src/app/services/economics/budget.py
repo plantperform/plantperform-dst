@@ -14,12 +14,14 @@ from app.data.repository import list_fields, list_simulations, scenario_afgrodek
 from app.data.saedskifte_store import load_selected
 from app.domain.economics import SIGNED_PRICE_IDS
 from app.domain.simulation import GodningSettings
+from app.domain.soil import is_sandjord
 from app.services.economics.db_calculator import (
     OEKOLOGISK,
     calculate_db,
     cross_crop_prices,
     manure_prices,
     soil_variants,
+    udbyttenormer,
 )
 from app.services.economics.overrides import PRICE_PER_GANG_UNIT, price_unit
 from app.services.rotations import custom
@@ -81,6 +83,7 @@ def crop_budgets(
     n_indhold_kg_per_ton=6.0,
     standard_manure=None,
     oeko_n_tillaeg=False,
+    irrigated=False,
 ):
     with SessionLocal() as session:
         crops = {
@@ -95,7 +98,12 @@ def crop_budgets(
         }
     prices = {}
     budgets = []
-    inputs = dict(only_organic=only_organic, itemized=True, oeko_n_tillaeg=oeko_n_tillaeg)
+    inputs = dict(
+        only_organic=only_organic,
+        itemized=True,
+        oeko_n_tillaeg=oeko_n_tillaeg,
+        irrigated=irrigated,
+    )
     for code in crop_codes:
         crop = crops.get(code)
         if crop is None:
@@ -117,11 +125,14 @@ def crop_budgets(
                 husdyrgodning_ton_pr_ha=manure_n / n_indhold_kg_per_ton,
                 **inputs,
             )
+        unirrigated_yield, irrigated_yield = udbyttenormer(code, jb_nr, farming_system)
         budgets.append(
             dict(
                 cropCode=code,
                 cropName=crop.navn or str(code),
                 precedingCropValueKgNHa=crop.forfrugtsvaerdi or 0.0,
+                unirrigatedYield=unirrigated_yield,
+                irrigatedYield=irrigated_yield,
                 revenue=[_line(line, prices) for line in detail["indtaegt_linjer"]],
                 subsidies=[_line(line, prices) for line in detail["tilskud_linjer"]],
                 costs=[_line(line, prices) for line in detail["linjer"]],
@@ -144,6 +155,7 @@ def crop_budgets(
     return dict(
         jbNr=jb_nr,
         farmingSystem=farming_system,
+        irrigated=irrigated,
         prices=list(prices.values()),
         manureSpreadingPriceId=manure["spreading"] and manure["spreading"]["id"],
         manurePurchasePriceId=manure["purchase"] and manure["purchase"]["id"],
@@ -177,7 +189,7 @@ def _grown_areas(fields):
     return areas
 
 
-def farm_budgets(farm_id, email, farming_system, simulation_id=None):
+def farm_budgets(farm_id, email, farming_system, simulation_id=None, irrigated=False):
     fields = list_fields(farm_id, email)
     simulations = list_simulations(farm_id, email)
     if fields is None or simulations is None:
@@ -202,6 +214,8 @@ def farm_budgets(farm_id, email, farming_system, simulation_id=None):
     jb_nr = _dominant_jbnr(fields)
     if jb_nr is None:
         return dict(jbNr=None, farmingSystem=farming_system, prices=[], crops=[], soilVariants={})
+    # SEGES has an irrigated sheet for JB 1-4 only, where a vandingsmark can lie.
+    irrigated = irrigated and is_sandjord(jb_nr)
     grown = _grown_areas(fields)
     possible = set().union(*(scenario_afgrodekoder(entry) for entry in simulations)) - set(grown)
     crop_codes = [code for code, _ in grown.most_common()] + sorted(possible)
@@ -217,4 +231,5 @@ def farm_budgets(farm_id, email, farming_system, simulation_id=None):
             n_indhold_kg_per_ton,
             standard_manure,
             oeko_n_tillaeg,
+            irrigated,
         )

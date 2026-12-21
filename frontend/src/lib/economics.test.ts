@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  adjustedYield,
   applyOverrideEdits,
   categoryPrices,
+  type CropEconomics,
   cropRestoreEffect,
   cropSources,
   cropTotals,
@@ -10,18 +12,20 @@ import {
   customisedBreakdownLine,
   dbDeltaBar,
   dbDeltaScale,
+  describeBudgetSoil,
   describeNames,
   describePriceCrops,
   describeProfileChanges,
+  type EconomicsAssumptions,
+  type EconomicsLine,
   fertiliserNote,
   formatChangeCount,
-  guideFertiliserPrices,
-  parseNetPriceInput,
-  priceChangesOutsideCrops,
   formatDbDkk,
   formatEconomicsNumber,
   formatSignedDkk,
   formatYieldPct,
+  guideFertiliserPrices,
+  hasIrrigatedBudget,
   isCropCustomised,
   isPriceCustomised,
   isQuantityCustomised,
@@ -32,9 +36,12 @@ import {
   mineralFertiliserPrices,
   NO_OVERRIDES,
   parseEconomicsInput,
+  parseNetPriceInput,
   parseYieldPctInput,
+  priceChangesOutsideCrops,
   priceCrops,
   priceValue,
+  type ProfileChange,
   profileChanges,
   profileChangesTitle,
   profileDbEffect,
@@ -47,18 +54,13 @@ import {
   stepYieldPct,
   withoutCropChanges,
   withoutProfileChange,
+  withoutProfileChanges,
   withPriceOverride,
   withQuantityOverride,
   withShownQuantity,
   withYieldPct,
-  withoutProfileChanges,
   YIELD_ADJUSTMENT_ID,
-  yieldHint,
   yieldLines,
-  type CropEconomics,
-  type EconomicsAssumptions,
-  type EconomicsLine,
-  type ProfileChange,
 } from '@/lib/economics'
 
 const line = (
@@ -94,6 +96,8 @@ const crop = (
     cropCode,
     cropName,
     precedingCropValueKgNHa: 0,
+    unirrigatedYield: null,
+    irrigatedYield: null,
     revenue: (parts.revenue ?? []).map((entry) => ({
       ...entry,
       followsYield: true,
@@ -582,24 +586,18 @@ describe('yield percentage', () => {
   })
 })
 
-describe('yieldHint', () => {
-  it('tells what the percentage does to grain and straw', () => {
-    expect(yieldHint(NO_OVERRIDES, BARLEY)).toBe(
-      'Normen er 66 hkg kerne og 3.500 kg halm pr. ha. Procenten ændrer begge, men ikke omkostningerne.',
-    )
-    expect(yieldHint(withYieldPct(NO_OVERRIDES, BARLEY, 10), BARLEY)).toBe(
-      '+10 % giver 72,6 hkg kerne og 3.850 kg halm pr. ha. Omkostningerne ændrer sig ikke.',
-    )
+describe('adjustedYield', () => {
+  it('applies the same percentage to the norm without and with irrigation', () => {
+    const irrigable = { ...BARLEY, unirrigatedYield: 47, irrigatedYield: 59 }
+    const more = withYieldPct(NO_OVERRIDES, irrigable, 10)
+    expect(adjustedYield(more, irrigable, 47)).toBeCloseTo(51.7)
+    expect(adjustedYield(more, irrigable, 59)).toBeCloseTo(64.9)
+    const less = withYieldPct(NO_OVERRIDES, irrigable, -25)
+    expect(adjustedYield(less, irrigable, 59)).toBeCloseTo(44.25)
   })
 
-  it('leaves the straw out for a crop without it', () => {
-    expect(yieldHint(NO_OVERRIDES, RAPESEED)).toBe(
-      'Normen er 44 hkg pr. ha. Procenten ændrer mængden, men ikke omkostningerne.',
-    )
-    expect(yieldHint(withYieldPct(NO_OVERRIDES, RAPESEED, -25), RAPESEED)).toBe(
-      '−25 % giver 33 hkg pr. ha. Omkostningerne ændrer sig ikke.',
-    )
-    expect(yieldHint(NO_OVERRIDES, PEAS)).toBe('')
+  it('leaves the norm as it is without a percentage', () => {
+    expect(adjustedYield(NO_OVERRIDES, BARLEY, 47)).toBe(47)
   })
 
   it('counts the culled potatoes in the yield, not only the sorted ones', () => {
@@ -609,12 +607,13 @@ describe('yieldHint', () => {
     ])
     expect(standardYield(POTATOES)).toBe(437)
     expect(standardYield(BARLEY)).toBe(66)
-    expect(yieldHint(NO_OVERRIDES, POTATOES)).toBe(
-      'Normen er 437 hkg pr. ha. Procenten ændrer mængden, men ikke omkostningerne.',
-    )
-    expect(yieldHint(withYieldPct(NO_OVERRIDES, POTATOES, 10), POTATOES)).toBe(
-      '+10 % giver 480,7 hkg pr. ha. Omkostningerne ændrer sig ikke.',
-    )
+    expect(
+      adjustedYield(
+        withYieldPct(NO_OVERRIDES, POTATOES, 10),
+        POTATOES,
+        standardYield(POTATOES),
+      ),
+    ).toBeCloseTo(480.7)
   })
 
   it('sends both potato prices to the prices step', () => {
@@ -1193,38 +1192,6 @@ describe('tørring', () => {
       withShownQuantity(WITH_WHEAT, moreYield, WHEAT, drying, 9240).quantities,
     ).toEqual({})
   })
-
-  it('tells that the costs depending on the amount follow the yield', () => {
-    expect(yieldHint(NO_OVERRIDES, WHEAT)).toBe(
-      'Normen er 84 hkg pr. ha. Procenten ændrer mængden og de omkostninger, der afhænger af den, men ikke de andre omkostninger.',
-    )
-    expect(yieldHint(withYieldPct(NO_OVERRIDES, WHEAT, 10), WHEAT)).toBe(
-      '+10 % giver 92,4 hkg pr. ha. De omkostninger, der afhænger af mængden, følger med, de andre ændrer sig ikke.',
-    )
-  })
-
-  it('counts a cost outside the drying that follows the yield', () => {
-    const barley = crop(1, 'Vårbyg', {
-      revenue: [
-        line('Udbytte', 66, 'hkg/ha', 'barleyPrice'),
-        line('Halm', 3500, 'kg/ha', 'strawPrice'),
-      ],
-      fieldWork: [line('Halmpresning', 3500, 'kg/ha', 'pressing')],
-    })
-    const pressed: CropEconomics = {
-      ...barley,
-      costs: {
-        ...barley.costs,
-        fieldWork: barley.costs.fieldWork.map((entry) => ({
-          ...entry,
-          followsYield: true,
-        })),
-      },
-    }
-    expect(yieldHint(NO_OVERRIDES, pressed)).toBe(
-      'Normen er 66 hkg kerne og 3.500 kg halm pr. ha. Procenten ændrer begge og de omkostninger, der afhænger af dem, men ikke de andre omkostninger.',
-    )
-  })
 })
 
 describe('parseEconomicsInput', () => {
@@ -1415,6 +1382,14 @@ describe('cross-crop prices', () => {
       ...WITH_WHEAT.prices,
       price('earlySowingSeed', 'Tidlig såning, udsæd', -150),
       price('precision', 'Præcisionsjordbrug', 50),
+      {
+        ...price('irrigationMove', 'Vanding, flytning', 150),
+        unit: 'kr/gang pr. ha',
+      },
+      {
+        ...price('irrigationMoveOwn', 'Vanding flytning', 125),
+        unit: 'kr/gang pr. ha',
+      },
       price('mineralSpreading', 'Udbringning, handelsgødning', 115),
       price('manurePurchase', 'Husdyrgødning, køb', 0),
     ],
@@ -1426,6 +1401,7 @@ describe('cross-crop prices', () => {
         canBeNegative: true,
       },
       { priceId: 'precision', group: 'fieldWork', canBeNegative: false },
+      { priceId: 'irrigationMove', group: 'irrigation', canBeNegative: false },
       {
         priceId: 'mineralSpreading',
         group: 'fertiliser',
@@ -1433,9 +1409,21 @@ describe('cross-crop prices', () => {
       },
       { priceId: 'manurePurchase', group: 'fertiliser', canBeNegative: false },
     ],
+    // SEGES prices one crop's irrigation with a rate of its own.
+    soilVariants: {
+      irrigationMove: [
+        { id: 'irrigationMove', value: 150 },
+        { id: 'irrigationMoveOwn', value: 125 },
+      ],
+    },
   }
 
-  const changed = ['earlySowingSeed', 'precision', 'manurePurchase'].reduce(
+  const changed = [
+    'earlySowingSeed',
+    'precision',
+    'irrigationMove',
+    'manurePurchase',
+  ].reduce(
     (overrides, id) => withPriceOverride(CROSS_CROP, overrides, id, 20),
     NO_OVERRIDES,
   )
@@ -1466,6 +1454,13 @@ describe('cross-crop prices', () => {
         5,
       ],
       [
+        'Vanding, flytning',
+        'Vandede afgrøder på vandingsmarker',
+        '150 kr/gang pr. ha',
+        '20 kr/gang pr. ha',
+        5,
+      ],
+      [
         'Husdyrgødning, køb',
         'Simuleringer med husdyrgødning',
         '0 kr/ha',
@@ -1475,6 +1470,13 @@ describe('cross-crop prices', () => {
     ])
     expect(priceChangesOutsideCrops(changes)).toEqual(changes)
     expect(withoutProfileChanges(CROSS_CROP, changed)).toEqual(NO_OVERRIDES)
+  })
+
+  it('sets the vanding rate of a crop with its own along with the shared one', () => {
+    expect(changed.prices.irrigationMoveOwn).toBe(20)
+    expect(
+      withPriceOverride(CROSS_CROP, changed, 'irrigationMove', null).prices,
+    ).not.toHaveProperty('irrigationMoveOwn')
   })
 
   it('leaves the dækningsbidrag of the crop budgets unchanged', () => {
@@ -1514,5 +1516,24 @@ describe('describeNames', () => {
     expect(describeNames(names.slice(0, 7), 'Ingen', 6)).toBe(
       '1-0, 2-0, 3-0, 4-0, 5-0, 6-0 og 7-0',
     )
+  })
+})
+
+describe('the budget soil note', () => {
+  it('says whether the budgets hold irrigation, which JB 1-4 can', () => {
+    const sand = { ...WITH_WHEAT, soilTypeNumber: 3 }
+    expect(describeBudgetSoil(sand)).toBe(
+      'Tal i kr/ha for konventionel drift på JB 3, bedriftens mest udbredte jordtype, uden vanding.',
+    )
+    expect(describeBudgetSoil({ ...sand, irrigated: true })).toBe(
+      'Tal i kr/ha for konventionel drift på JB 3, bedriftens mest udbredte jordtype, med vanding.',
+    )
+    expect([1, 4, 5, 11, null].map(hasIrrigatedBudget)).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+    ])
   })
 })

@@ -714,6 +714,98 @@ class EconomicsDatabaseTests(DatabaseTests):
             )["db"],
         )
 
+    def test_farm_budgets_add_the_irrigation_rows_on_request(self):
+        # A sand farm's budgets can be seen with irrigation: the rows of the
+        # irrigated sheet join the costs, and the response says so.
+        fields = [
+            SimpleNamespace(jbnr=3, area_ha=10, crop_rotation=[SimpleNamespace(afgrode_kode=1)])
+        ]
+        with self.sessions.begin() as session:
+            for index, (behandling, antal) in enumerate(
+                (("Såning og høst", 1), ("Vanding pr millimeter", 100)), 60
+            ):
+                session.execute(
+                    insert(arbejdsmaengde_table).values(
+                        source_order=index,
+                        afgroedekode=1,
+                        driftsform="Konventionel",
+                        jordbonitet="JB1-4",
+                        kvalitet="",
+                        kategori="Markarbejde",
+                        behandling=behandling,
+                        antal=antal,
+                    )
+                )
+                session.execute(
+                    insert(arbejdssats_table).values(
+                        source_order=index,
+                        behandling=behandling,
+                        jordbonitet="JB1-4",
+                        afgroedekode=None,
+                        driftsform="",
+                        pris_kr_per_enhed=1000 if antal == 1 else 5,
+                        enhed="kr/gang" if antal == 1 else "kr/mm",
+                        kilde="SEGES",
+                    )
+                )
+        calculator.clear_lookup_cache()
+        url = "/api/v0/farms/farm/economics/budgets"
+        with (
+            patch.object(budget, "list_fields", return_value=fields),
+            patch.object(budget, "list_simulations", return_value=[]),
+        ):
+            dry = self.client.get(url).json()
+            irrigated = self.client.get(url, params={"irrigated": "true"}).json()
+
+        def field_work(budgets):
+            return [
+                (line["label"], line["quantity"], line["quantityUnit"])
+                for line in budgets["crops"][0]["costs"]
+                if line["category"] == "Markarbejde"
+            ]
+
+        self.assertEqual(
+            (dry["irrigated"], field_work(dry)), (False, [("Såning og høst", 1, "gange")])
+        )
+        self.assertEqual(
+            (irrigated["irrigated"], field_work(irrigated)),
+            (True, [("Såning og høst", 1, "gange"), ("Vanding pr millimeter", 100, "mm")]),
+        )
+
+    def test_farm_budgets_name_the_yield_norm_without_and_with_irrigation(self):
+        # On a sand farm every crop shows its norm both ways, the irrigated one
+        # being what a vandingsmark gets; on other soil types there is one norm.
+        with self.sessions.begin() as session:
+            for index, (vanding, norm) in enumerate((("Uvandet", 47), ("Vandet", 59)), 70):
+                session.execute(
+                    insert(afgroede_norm_lookup_table).values(
+                        source_order=index,
+                        jb_nr=3,
+                        afgroedekode=1,
+                        jb_gruppe="JB1-4",
+                        vanding=vanding,
+                        udbyttenorm=norm,
+                        n_norm=140,
+                        driftsform="Konventionel",
+                    )
+                )
+        calculator.clear_lookup_cache()
+        url = "/api/v0/farms/farm/economics/budgets"
+        norms = {}
+        for jbnr in (3, 5):
+            fields = [
+                SimpleNamespace(
+                    jbnr=jbnr, area_ha=10, crop_rotation=[SimpleNamespace(afgrode_kode=1)]
+                )
+            ]
+            with (
+                patch.object(budget, "list_fields", return_value=fields),
+                patch.object(budget, "list_simulations", return_value=[]),
+            ):
+                crop = self.client.get(url).json()["crops"][0]
+            norms[jbnr] = (crop["unirrigatedYield"], crop["irrigatedYield"])
+        self.assertEqual(norms, {3: (47, 59), 5: (60, None)})
+
     def test_organic_budget_names_the_organic_area_support_and_keeps_its_identity(self):
         fields = [
             SimpleNamespace(jbnr=5, area_ha=10, crop_rotation=[SimpleNamespace(afgrode_kode=1)])
@@ -929,6 +1021,123 @@ class EconomicsDatabaseTests(DatabaseTests):
         self.assertEqual(field_work(), (1000, ["Såning og høst"]))
         self.assertEqual(
             field_work(irrigated=True), (1500, ["Såning og høst", "Vanding pr millimeter"])
+        )
+
+    def test_the_vanding_rates_are_cross_crop_prices_that_cover_every_crop(self):
+        # Every crop's irrigation rows use the shared JB1-4 rates; SEGES prices
+        # the økologiske bælgsæd rows with rates of their own and spells two
+        # posts in two ways. A profile sets the shared rate and, as the frontend
+        # writes every variant of a price, the crop's own rate along with it.
+        rates = (
+            (None, "", "Vanding fast omkostning", 1400, "kr/gang"),
+            (None, "", "Vanding flytning", 150, "kr/gang"),
+            (None, "", "Vanding pr millimeter", 8, "kr/mm"),
+            (None, "", "Vanding pr milllimeter", 8, "kr/mm"),
+            (216, "Konventionel", "Vanding fast omkostninger", 1225, "kr/gang"),
+            (216, "Konventionel", "Vanding flytning", 125, "kr/gang"),
+        )
+        work = (
+            (1, "Vanding fast omkostning", 1),
+            (1, "Vanding flytning", 2),
+            (1, "Vanding pr milllimeter", 70),
+            (216, "Vanding fast omkostninger", 1),
+            (216, "Vanding flytning", 2),
+            (216, "Vanding pr millimeter", 75),
+        )
+        with self.sessions.begin() as session:
+            for index, (code, driftsform, behandling, pris, enhed) in enumerate(rates, 60):
+                session.execute(
+                    insert(arbejdssats_table).values(
+                        source_order=index,
+                        behandling=behandling,
+                        jordbonitet="JB1-4",
+                        afgroedekode=code,
+                        driftsform=driftsform,
+                        pris_kr_per_enhed=pris,
+                        enhed=enhed,
+                        kilde="SEGES",
+                    )
+                )
+            for index, (code, behandling, antal) in enumerate(work, 70):
+                session.execute(
+                    insert(arbejdsmaengde_table).values(
+                        source_order=index,
+                        afgroedekode=code,
+                        driftsform="Konventionel",
+                        jordbonitet="JB1-4",
+                        kvalitet="",
+                        kategori="Markarbejde",
+                        behandling=behandling,
+                        antal=antal,
+                    )
+                )
+        calculator.clear_lookup_cache()
+
+        def rate_id(behandling, code=None, driftsform=""):
+            return overrides.identifier("rate", behandling, "JB1-4", code, driftsform)
+
+        posts = ("Vanding fast omkostning", "Vanding flytning", "Vanding pr millimeter")
+        shared = {post: rate_id(post) for post in posts}
+        result = budget.crop_budgets([1, 216], 5, "Konventionel", False)
+        CropBudgets.model_validate(result)
+        self.assertEqual(
+            [
+                (entry["priceId"], entry["canBeNegative"])
+                for entry in result["crossCropPrices"]
+                if entry["group"] == "irrigation"
+            ],
+            [(price_id, False) for price_id in shared.values()],
+        )
+        prices = {price["id"]: price for price in result["prices"]}
+        self.assertEqual(
+            [(prices[price_id]["label"], prices[price_id]["unit"]) for price_id in shared.values()],
+            [
+                ("Vanding, fast omkostning", "kr/gang pr. ha"),
+                ("Vanding, flytning", "kr/gang pr. ha"),
+                ("Vanding, pr. mm", "kr/mm"),
+            ],
+        )
+        self.assertNotIn(rate_id("Vanding pr milllimeter"), prices)
+        variants = {
+            post: {variant["id"]: variant["value"] for variant in result["soilVariants"][price_id]}
+            for post, price_id in shared.items()
+        }
+        self.assertEqual(
+            variants,
+            {
+                "Vanding fast omkostning": {
+                    shared["Vanding fast omkostning"]: 1400,
+                    rate_id("Vanding fast omkostninger", 216, "Konventionel"): 1225,
+                },
+                "Vanding flytning": {
+                    shared["Vanding flytning"]: 150,
+                    rate_id("Vanding flytning", 216, "Konventionel"): 125,
+                },
+                "Vanding pr millimeter": {
+                    shared["Vanding pr millimeter"]: 8,
+                    rate_id("Vanding pr milllimeter"): 8,
+                },
+            },
+        )
+
+        def field_work(code, **kwargs):
+            result = calculator.calculate_db(code, "Konventionel", 3, irrigated=True, **kwargs)
+            return result["markarbejde"]
+
+        self.assertEqual((field_work(1), field_work(216)), (1400 + 300 + 560, 1225 + 250 + 600))
+        profile = {
+            "Vanding fast omkostning": 1000,
+            "Vanding flytning": 100,
+            "Vanding pr millimeter": 5,
+        }
+        changes = EconomicsOverrides(
+            prices={variant: profile[post] for post, group in variants.items() for variant in group}
+        )
+        overrides.validate_identifiers(changes)
+        key = changes.cache_key()
+        self.assertEqual(
+            (field_work(1, economics_key=key), field_work(216, economics_key=key)),
+            (1000 + 200 + 350, 1000 + 200 + 375),
         )
 
     def test_a_crop_correction_adds_one_line_to_that_crop_only(self):

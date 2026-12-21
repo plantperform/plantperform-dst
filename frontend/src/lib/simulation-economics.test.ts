@@ -18,6 +18,8 @@ const crop = (
   cropCode,
   cropName,
   precedingCropValueKgNHa: 0,
+  unirrigatedYield: null,
+  irrigatedYield: null,
   revenue: [
     {
       id: 'grain',

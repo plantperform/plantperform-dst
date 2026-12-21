@@ -41,10 +41,11 @@ import {
   quantityUnitLabel,
   saleLine,
   SOIL_VARIANTS_NOTE,
+  adjustedYield,
+  hasIrrigatedYields,
   standardYield,
   withPriceOverride,
   withYieldPct,
-  yieldHint,
   yieldLines,
   type CropEconomics,
   type EconomicsAssumptions,
@@ -212,7 +213,7 @@ export const GuideCrossCropStep = ({
     <CrossCropPrices
       assumptions={assumptions}
       overrides={overrides}
-      groups={['catchCrops', 'fieldWork']}
+      groups={['catchCrops', 'fieldWork', 'irrigation']}
       onChange={onChange}
     />
     <p className={FOOT_CLASS}>
@@ -225,57 +226,110 @@ export const GuideCrossCropStep = ({
 
 const YIELD_GRID_CLASS =
   'grid grid-cols-[minmax(9rem,1fr)_11rem_11rem] items-center gap-x-4 px-5'
+const IRRIGATED_YIELD_GRID_CLASS =
+  'grid grid-cols-[minmax(9rem,1fr)_8rem_8rem_11rem] items-center gap-x-4 px-5'
+
+type YieldNormProps = {
+  overrides: EconomicsOverrides
+  crop: CropEconomics
+  norm: number | null
+  unit: string
+  note?: string
+}
+
+// The norm, and under it the yield the crop's percentage makes of it.
+const YieldNorm = ({ overrides, crop, norm, unit, note }: YieldNormProps) => (
+  <span className="text-right tabular-nums">
+    <span className="block text-muted-foreground">
+      {norm === null ? '–' : `${formatEconomicsNumber(norm)} ${unit}`}
+      {note ? ` ${note}` : null}
+    </span>
+    {norm === null || cropYieldPct(overrides, crop) === 0 ? null : (
+      <span className="block font-medium">
+        <span className="sr-only">Med din procent: </span>
+        {formatEconomicsNumber(adjustedYield(overrides, crop, norm))} {unit}
+      </span>
+    )}
+  </span>
+)
 
 export const GuideYieldStep = ({
   assumptions,
   overrides,
   onChange,
-}: StepProps) => (
-  <div className="overflow-x-auto">
-    <div className="min-w-142">
-      <div className={cn(YIELD_GRID_CLASS, GRID_HEAD_CLASS)}>
-        <span>Afgrøde</span>
-        <span className="text-right">Normen</span>
-        <span className="text-right">I forhold til normen</span>
+}: StepProps) => {
+  // On JB 1-4 the norm is given both without and with irrigation; the latter
+  // is what a vandingsmark gets. Elsewhere there is one norm.
+  const irrigable = hasIrrigatedYields(assumptions)
+  const gridClass = irrigable ? IRRIGATED_YIELD_GRID_CLASS : YIELD_GRID_CLASS
+  return (
+    <div className="overflow-x-auto">
+      <div className="min-w-142">
+        <div className={cn(gridClass, GRID_HEAD_CLASS)}>
+          <span>Afgrøde</span>
+          {irrigable ? (
+            <>
+              <span className="text-right">Uden vanding</span>
+              <span className="text-right">Med vanding</span>
+            </>
+          ) : (
+            <span className="text-right">Normen</span>
+          )}
+          <span className="text-right">I forhold til normen</span>
+        </div>
+        {assumptions.crops.map((crop) => {
+          const grain = saleLine(crop)
+          if (!grain) return null
+          return (
+            <div
+              key={crop.cropCode}
+              className={cn(gridClass, 'border-b py-2.5 text-[13px]')}
+            >
+              <CropName crop={crop} />
+              <YieldNorm
+                overrides={overrides}
+                crop={crop}
+                norm={
+                  irrigable
+                    ? (crop.unirrigatedYield ?? standardYield(crop))
+                    : standardYield(crop)
+                }
+                unit={grain.quantityUnit}
+                note={
+                  irrigable ? undefined : `på ${budgetSoilType(assumptions)}`
+                }
+              />
+              {irrigable ? (
+                <YieldNorm
+                  overrides={overrides}
+                  crop={crop}
+                  norm={crop.irrigatedYield}
+                  unit={grain.quantityUnit}
+                />
+              ) : null}
+              <YieldPctField
+                pct={cropYieldPct(overrides, crop)}
+                cropLabel={cropLabel(crop.cropCode, crop.cropName)}
+                onCommit={(value) =>
+                  onChange((current) => withYieldPct(current, crop, value))
+                }
+              />
+            </div>
+          )
+        })}
+        <p className={FOOT_CLASS}>
+          {irrigable
+            ? `Normerne gælder ${budgetSoilType(assumptions)}, bedriftens mest udbredte jordtype. Med vanding er normen for en vandingsmark. `
+            : ''}
+          Procenten lægges oven på hver marks eget udbytte, som afhænger af
+          jordtype og vanding. Den ændrer mængden af kerne og halm og de
+          omkostninger, der afhænger af mængden, som tørring, halmpresning,
+          rensning, sortering og fragt. De andre omkostninger ændrer sig ikke.
+        </p>
       </div>
-      {assumptions.crops.map((crop) => {
-        const grain = saleLine(crop)
-        if (!grain) return null
-        const pct = cropYieldPct(overrides, crop)
-        return (
-          <div
-            key={crop.cropCode}
-            className={cn(YIELD_GRID_CLASS, 'border-b py-2.5 text-[13px]')}
-          >
-            <CropName crop={crop} />
-            <span className="text-right text-muted-foreground tabular-nums">
-              {formatEconomicsNumber(standardYield(crop))} {grain.quantityUnit}{' '}
-              på {budgetSoilType(assumptions)}
-            </span>
-            <YieldPctField
-              pct={pct}
-              cropLabel={cropLabel(crop.cropCode, crop.cropName)}
-              onCommit={(value) =>
-                onChange((current) => withYieldPct(current, crop, value))
-              }
-            />
-            {pct === 0 ? null : (
-              <p className="col-span-full pt-1 pl-[26px] text-xs text-muted-foreground">
-                {yieldHint(overrides, crop)}
-              </p>
-            )}
-          </div>
-        )
-      })}
-      <p className={FOOT_CLASS}>
-        Procenten lægges oven på hver marks eget udbytte, som afhænger af
-        jordtype og vanding. Den ændrer mængden af kerne og halm og de
-        omkostninger, der afhænger af mængden, som tørring, halmpresning,
-        rensning, sortering og fragt. De andre omkostninger ændrer sig ikke.
-      </p>
     </div>
-  </div>
-)
+  )
+}
 
 const MACHINES_GRID_CLASS =
   'grid grid-cols-[minmax(0,11rem)_minmax(6rem,1fr)_auto_4rem] items-center gap-x-4 px-5'
