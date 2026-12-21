@@ -149,6 +149,8 @@ afgroede_table = Table(
     Column("praecisionsgoedskning_mulig", Boolean, nullable=False, server_default=false()),
     # "Normal såmåned": the month the crop is normally sown, 0 when it is not.
     Column("saamaaned", SmallInteger, nullable=True),
+    # "Høstmåned": the month the crop is normally harvested, 0 when it is not.
+    Column("hoestmaaned", SmallInteger, nullable=True),
     Column("m", SmallInteger, nullable=True),
     Column("w", SmallInteger, nullable=True),
     Column("wc", SmallInteger, nullable=True),

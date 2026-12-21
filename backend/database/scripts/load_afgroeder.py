@@ -31,6 +31,7 @@ AFGROEDE_COLUMNS = (
     "tidlig_saaning_mulig",
     "praecisionsgoedskning_mulig",
     "saamaaned",
+    "hoestmaaned",
     "m",
     "w",
     "wc",
@@ -221,6 +222,7 @@ def build_afgroede_rows(
         entry["mellemafgroede_mulig"], entry["tidlig_saaning_mulig"] = row[17:19]
         entry["praecisionsgoedskning_mulig"] = row[19]
         entry["saamaaned"] = row[20]
+        entry["hoestmaaned"] = row[21]
         name_for(code, row[1], 4)
 
     for code, harmoni, grundbetaling, landbrugsareal, art_4_4_c, brak in stoette_rows or ():

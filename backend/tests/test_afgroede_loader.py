@@ -39,7 +39,7 @@ class AfgroedeLoaderTests(unittest.TestCase):
         nuar = [
             (
                 1, "NUAR-navn", 1, 2, 3, 4, 5, False, True, False, True, False, True, False,
-                1, 7, 8, True, False, True, 9,
+                1, 7, 8, True, False, True, 9, 8,
             )
         ]
         runoff = [(1, "Runoff-navn", 3, 1), (2, "Kun runoff", 4, None)]
@@ -77,6 +77,7 @@ class AfgroedeLoaderTests(unittest.TestCase):
         self.assertFalse(by_code[1]["tidlig_saaning_mulig"])
         self.assertTrue(by_code[1]["praecisionsgoedskning_mulig"])
         self.assertEqual(by_code[1]["saamaaned"], 9)
+        self.assertEqual(by_code[1]["hoestmaaned"], 8)
         flags = ("harmoni", "grundbetaling", "landbrugsareal", "art_4_4_c", "brak")
         self.assertEqual([by_code[1][column] for column in flags], [True, True, True, 0, False])
         self.assertEqual([by_code[2][column] for column in flags], [False, True, False, 2, True])
@@ -92,6 +93,7 @@ class AfgroedeLoaderTests(unittest.TestCase):
         self.assertFalse(by_code[905]["mellemafgroede_mulig"])
         self.assertFalse(by_code[905]["praecisionsgoedskning_mulig"])
         self.assertIsNone(by_code[905]["saamaaned"])
+        self.assertIsNone(by_code[905]["hoestmaaned"])
         self.assertEqual(by_code[905]["navn"], "Historisk navn")
         self.assertEqual(by_code[908]["navn"], "Kun permanent")
         self.assertEqual(
