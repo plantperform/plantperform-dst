@@ -169,6 +169,9 @@ class CrossCropPrice(CamelModel):
 class CropBudgets(CamelModel):
     jb_nr: int | None
     farming_system: str
+    # Whether the crop budgets hold the irrigation rows of SEGES' vandet sheet,
+    # which exists for JB 1-4 only.
+    irrigated: bool = False
     prices: list[BudgetPrice]
     # The husdyrgødning prices per tonne, always in `prices`, on either driftsform.
     manure_spreading_price_id: str | None = None

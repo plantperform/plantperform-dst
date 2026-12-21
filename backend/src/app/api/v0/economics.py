@@ -58,8 +58,9 @@ def get_farm_budgets(
         Literal["Konventionel", "Økologisk"], Query(alias="farmingSystem")
     ] = "Konventionel",
     simulation_id: Annotated[str | None, Query(alias="simulationId")] = None,
+    irrigated: Annotated[bool, Query()] = False,
 ):
-    budgets = farm_budgets(farm_id, user.email, farming_system, simulation_id)
+    budgets = farm_budgets(farm_id, user.email, farming_system, simulation_id, irrigated)
     if budgets is None:
         raise HTTPException(status_code=404, detail="Bedrift eller simulering ikke fundet")
     return budgets

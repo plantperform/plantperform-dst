@@ -714,6 +714,64 @@ class EconomicsDatabaseTests(DatabaseTests):
             )["db"],
         )
 
+    def test_farm_budgets_add_the_irrigation_rows_on_request(self):
+        # A sand farm's budgets can be seen with irrigation: the rows of the
+        # irrigated sheet join the costs, and the response says so.
+        fields = [
+            SimpleNamespace(jbnr=3, area_ha=10, crop_rotation=[SimpleNamespace(afgrode_kode=1)])
+        ]
+        with self.sessions.begin() as session:
+            for index, (behandling, antal) in enumerate(
+                (("Såning og høst", 1), ("Vanding pr millimeter", 100)), 60
+            ):
+                session.execute(
+                    insert(arbejdsmaengde_table).values(
+                        source_order=index,
+                        afgroedekode=1,
+                        driftsform="Konventionel",
+                        jordbonitet="JB1-4",
+                        kvalitet="",
+                        kategori="Markarbejde",
+                        behandling=behandling,
+                        antal=antal,
+                    )
+                )
+                session.execute(
+                    insert(arbejdssats_table).values(
+                        source_order=index,
+                        behandling=behandling,
+                        jordbonitet="JB1-4",
+                        afgroedekode=None,
+                        driftsform="",
+                        pris_kr_per_enhed=1000 if antal == 1 else 5,
+                        enhed="kr/gang" if antal == 1 else "kr/mm",
+                        kilde="SEGES",
+                    )
+                )
+        calculator.clear_lookup_cache()
+        url = "/api/v0/farms/farm/economics/budgets"
+        with (
+            patch.object(budget, "list_fields", return_value=fields),
+            patch.object(budget, "list_simulations", return_value=[]),
+        ):
+            dry = self.client.get(url).json()
+            irrigated = self.client.get(url, params={"irrigated": "true"}).json()
+
+        def field_work(budgets):
+            return [
+                (line["label"], line["quantity"], line["quantityUnit"])
+                for line in budgets["crops"][0]["costs"]
+                if line["category"] == "Markarbejde"
+            ]
+
+        self.assertEqual(
+            (dry["irrigated"], field_work(dry)), (False, [("Såning og høst", 1, "gange")])
+        )
+        self.assertEqual(
+            (irrigated["irrigated"], field_work(irrigated)),
+            (True, [("Såning og høst", 1, "gange"), ("Vanding pr millimeter", 100, "mm")]),
+        )
+
     def test_organic_budget_names_the_organic_area_support_and_keeps_its_identity(self):
         fields = [
             SimpleNamespace(jbnr=5, area_ha=10, crop_rotation=[SimpleNamespace(afgrode_kode=1)])
