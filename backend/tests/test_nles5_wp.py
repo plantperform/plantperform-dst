@@ -21,6 +21,7 @@ _TABLE_WP = {
     316: 5,    # 20-årig udtagning med fastholdelse: WP5 and WP10 in tabel 9
     310: 5,    # Brak, slåning
     101: 5,    # Rajgræsfrø
+    120: 4,    # Kløverfrø: frøgræs in SGAV's ekstrakolonne 3, WP4 in tabel 9
     125: 6,    # Bederoefrø
     180: 8,    # Gul sennep: WP8 in table 10, but spring-sown
     583: 2,    # Juletræer og pyntegrønt, permanent
@@ -38,7 +39,7 @@ _TABLE_WP = {
 # M is only set where a test relies on it.
 _TABLE_M = {
     1: 2, 11: 1, 22: 9, 35: 13, 216: 8, 252: 4, 263: 4, 270: 4, 316: 6, 310: 6,
-    101: 5, 180: 13, 583: 5, 591: 4, 1011: 1, 1022: 9, 1101: 1,
+    101: 5, 120: 13, 180: 13, 583: 5, 591: 4, 1011: 1, 1022: 9, 1101: 1,
 }
 _TABLE_BRAK = {310, 316}
 _TABLE_PERMANENT = {583, 591}
@@ -144,6 +145,15 @@ class ResolveWpTests(unittest.TestCase):
         self.assertEqual(resolve(101, 1), 5)
         self.assertEqual(resolve(101, 1, prev_udlaeg=921), 5)
 
+    def test_kloeverfroe_and_lucernefroe_are_froegraes(self) -> None:
+        self.assertEqual(
+            bridge_v2._FROEGRAES_KODER, frozenset({*range(101, 119), 120, 126, 127}),
+        )
+        # Before vintersæd they give WP9 like the other frøgræs ...
+        self.assertEqual(resolve(120, 11), 9)
+        # ... and after græs they are not a vårsået afgrøde: WP3, not WP10.
+        self.assertEqual(resolve(263, 120), 3)
+
     def test_sekundaer_afgroede_on_graes_beats_wp10(self) -> None:
         self.assertEqual(resolve(263, 1, prev_udlaeg=921), 5)
         self.assertEqual(resolve(263, 1, prev_udlaeg=950), 4)
@@ -156,7 +166,7 @@ _MASTER = (
 
 # Vårsåede hovedafgrøder whose "Normal såmåned" in the master sheet is not a
 # spring month: established as udlæg or also used as efterafgrøde.
-_VAARSAAET_UDEN_FORAARSMAANED = {120, 127, 162, 180}
+_VAARSAAET_UDEN_FORAARSMAANED = {162, 180}
 
 
 @unittest.skipUnless(_MASTER.exists(), "the master sheet is not in this checkout")
@@ -189,7 +199,7 @@ class MasterSheetWpTests(unittest.TestCase):
             and not (r["nuar_wp"].strip() in ("1", "8") and r["nuar_m"].strip() in ("1", "9"))
             and _er_vaarsaaet(c, params(r))
         }
-        self.assertEqual(len(vaarsaaet), 119)
+        self.assertEqual(len(vaarsaaet), 117)
         off_season = {
             c for c in vaarsaaet
             if int(self.rows[c]["Normal såmåned"] or 0) not in range(2, 8)

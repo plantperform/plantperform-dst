@@ -389,8 +389,10 @@ _WP_UKENDT = 11
 # vårsået hovedafgrøde. Those rows are _LANGVARIG_FORFRUGT_KODER without
 # frøgræs and brak (310, 345) plus 270 and 299, so tabel 9 separates græs,
 # frøgræs and brak where tabel 4, 6 and 11 join them. The table does not list
-# which forfrugter are "græs eller frøgræs" for WP9: the græs rows plus SGAV's
-# frøgræs codes are used until SGAV answers (asked 2026-12-16).
+# which forfrugter are "græs eller frøgræs" for WP9: the græs rows plus the
+# frøgræs codes of SGAV's Afgrødetabel 2027 stamdata (11/12/2026, "NUAR
+# ekstrakolonne 3" = 3: 101-118, 120 Kløverfrø, 126 and 127 Lucernefrø) are
+# used; SGAV was asked to confirm (2026-12-16 and 2026-12-22).
 _WP9_VINTERSAED_KODER: frozenset[int] = frozenset({
     9, 10, 11, 13, 14, 15, 16, 17, 35, 57, 70, 71, 72,
     220, 221, 222, 223, 224, 235, 706, 707, 708, 709, 710, 711,
@@ -401,7 +403,7 @@ _WP10_GRAES_KODER: frozenset[int] = frozenset({
     277, 278, 279, 284, 285, 286, 299, 305, 306, 312, 316, 326, 327, 328, 361,
     362, 363, 596, 597, 598,
 })
-_FROEGRAES_KODER: frozenset[int] = frozenset({*range(101, 119), 126})
+_FROEGRAES_KODER: frozenset[int] = frozenset({*range(101, 119), 120, 126, 127})
 _WP9_FORFRUGT_KODER: frozenset[int] = _WP10_GRAES_KODER | _FROEGRAES_KODER
 
 # M categories of græs (M4), frøgræs (M5) and brak (M6): a hovedafgrøde in one
@@ -421,9 +423,11 @@ def _er_vaarsaaet(afgrode_kode: int, params: dict) -> bool:
     brak (_GRAES_FROEGRAES_BRAK_M, the brak flag, _FROEGRAES_KODER) nor a
     permanent afgrøde. Autumn-sown afgrøder never reach this test (see
     _resolve_wp). The afgrøde table's saamaaned confirms the split: 115 of the
-    119 vårsåede codes have månederne 2-7; 120 Kløverfrø, 127 Lucernefrø and
-    162 Blanding af industriafgrøder (month 0) and 180 Gul sennep (month 9,
-    from its use as efterafgrøde) are vårsåede by their M.
+    117 vårsåede codes have månederne 2-7; 162 Blanding af industriafgrøder
+    (month 0) and 180 Gul sennep (month 9, from its use as efterafgrøde) are
+    vårsåede by their M. 120 Kløverfrø and 127 Lucernefrø count as frøgræs
+    since 2026-12-22 (SGAV's "NUAR ekstrakolonne 3"), so græs before them is
+    WP3, not WP10.
     """
     return not (
         params.get("M") in _GRAES_FROEGRAES_BRAK_M
