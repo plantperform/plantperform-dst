@@ -250,6 +250,9 @@ Bevidst ikke indarbejdet (besluttet 2026-12-17):
   typeliste, og registerhistorikken kender ingen typer; typerne er sjældne på
   planteavl. En simulering, der skal efterligne en af de ti typer, regner
   derfor hele den tildelte N med og viser for høj udvaskning fra den gødning.
+  SGAV's mail 21/12-2026 bekræfter, at UGR fra 1/2-2027 regner med faktoren
+  («korrektionsfaktor 0,3 for visse gødningstyper med lavt mineralsk
+  indhold»); udeladelsen er fastholdt 2026-12-22.
 - §§ 16-23, basisudvaskningsgrænsen. Bedriftens udvaskning (ligning 2, før
   retention) fra markerne med en etårig afgrøde uden kvælstofoptagelse om
   efteråret (bilag 4, tabel 1: 99 koder med korn, bælgsæd, raps, majs og
@@ -272,9 +275,50 @@ Bevidst ikke indarbejdet (besluttet 2026-12-17):
 
 Udestående fra den endelige bekendtgørelse er alene SGAV's svar om
 udløserkoderne for græs, kløvergræs, frøgræs og brak i tabel 4, 6, 9 og 11
-(spurgt 2026-12-16; se WP9/WP10). WP9/WP10 fra tabel 9 og efterafgrødens
-effekt efter høstdato (§§ 43-44) er indarbejdet 2026-12-16 (se opdateringen
-under WP og afsnittet om EEA under W).
+(spurgt 2026-12-16; se WP9/WP10 og opdateringen 2026-12-22 nedenfor). WP9/WP10
+fra tabel 9 og efterafgrødens effekt efter høstdato (§§ 43-44) er indarbejdet
+2026-12-16 (se opdateringen under WP og afsnittet om EEA under W).
+
+### Opdatering 2026-12-22 — SGAV's levering 21/12-2026
+
+SGAV sendte 21/12 det grundlag, der også bruges i UGR fra 1/2-2027: ny PUMR
+2027 Tabel A, besluttræet «Inddelingstabel for udvaskningskategorier UGR
+07dec26» og stamdatatabellen Afgrødetabel 2027 (11/12). Mailen varsler, at
+UGR desuden får korrektionsfaktoren 0,3 (§ 28, stk. 2), WP9/WP10 og en
+redigerbar JB-type; UGR-kravspecen følger i januar. Sammenholdt med motoren
+(spørgsmål og rettelser er sendt til SGAV; beslutninger brugeren 2026-12-22):
+
+- **WP i PUMR 2027** sættes kun fra det nye felt A84 «Vinterplantedække 2026»
+  (landmandens valgte kode med WP1-WP8) eller 7,2595, og Tabel A har ingen
+  WP9/WP10. Motoren beholder sædskiftereglen med WP9/WP10 (tabel 9), som også
+  er UGR's retning; SGAV er spurgt, hvordan UGR udløser dem.
+- **W8** kommer hos SGAV fra en ny «Ompløjningsindikator» (A83, tjekboks) på
+  koder med «NUAR ekstrakolonne 4» = 1, når vinterplantedækket er samme kode
+  som hovedafgrøden; W8 er første trin i A60. Motoren beholder 921 Bar jord
+  som signal på tabel 8's koder. SGAV's lister er indbyrdes uens (62 koder i
+  ekstrakolonne 4 med 125 Bederoefrø, 72 i arket «W6 W8»); SGAV er spurgt.
+  «Bar jord kun for økologer» bortfalder hos SGAV, som motoren altid har
+  tilladt det.
+- **W7** udløses hos SGAV af «NUAR ekstrakolonne 3» = 1 (25 koder inkl. 35,
+  235 og 706-711). Motoren bliver ved tabel 7's W7-kolonne (17 koder); SGAV
+  er spurgt.
+- **Frøgræs** som forfrugt til WP9 er ekstrakolonne 3 = 3: 101-118, 120
+  Kløverfrø, 126 og 127 Lucernefrø. 120 og 127 er føjet til `_FROEGRAES_KODER`
+  og er dermed ikke længere «vårsåede» (117 koder); græs før kløver- eller
+  lucernefrø er WP3. SGAV's egen «vårsået»-liste (ekstrakolonne 3 = 4) har kun
+  43 koder uden bælgsæd, vårraps, kartofler, roer og grøntsager; motorens
+  definition beholdes, til SGAV svarer.
+- **Stamdata 11/12 er ikke ført ajour efter bekendtgørelsen** for 583 (M2 og
+  M12 efter græs), 214 og 921 (M12 efter græs), 127/324/342 (MP4), 970 (W5
+  som vinterplantedække), 423/425/440/424/547/548 (ingen W som
+  vinterplantedække), 311 (WC1), 920 (WP3) og N-fikseringsarket (424/426/127
+  mangler, 274 normgruppe 2 = 121). Motoren følger bekendtgørelsen; listen er
+  sendt til SGAV som rettelser.
+- **Masterarket rettet:** 25 Sojabønner har ingen fast W (tabel 7 og SGAV er
+  enige; W6 stammede fra Prod vers 2), 270/287 er W6 som vinterplantedække
+  (var 3), 342 Bestøverbrak er ikke hovedafgrøde (Anders' mail 1/12 til SGAV).
+- Parametre og konstanter, Kvælstoffiksering og Fordeling af gødning er
+  uændrede siden september.
 
 ## MP — Forfrugt-effekt (ηmp)
 
@@ -441,13 +485,16 @@ slår dem sammen. Beslutninger (brugeren, 2026-12-16):
 1. **WP9's forfrugter** er de 50 græskoder plus frøgræs 101-118 og 126;
    brak udløser ikke WP9 (brak → vintersæd bliver WP1). Foreløbigt: SGAV er
    spurgt, hvilke koder der udløser kolonnerne i tabel 4, 6, 9 og 11.
+   Udvidet 2026-12-22 med 120 Kløverfrø og 127 Lucernefrø efter SGAV's
+   stamdata («NUAR ekstrakolonne 3» = 3).
 2. **«Vårsået afgrøde»** er enhver hovedafgrøde, der hverken er
    efterårssået (WP9-listen og vinterraps), græs/frøgræs/brak (M4-M6,
    brak-flaget, frøgræslisten) eller permanent (`er_permanent_afgroede`):
-   119 koder. Arkets «Normal såmåned» (`afgroede.saamaaned`) bekræfter 115
-   af dem; 120 Kløverfrø, 127 Lucernefrø og 162 (måned 0) og 180 Gul sennep
-   (måned 9) er vårsåede efter deres M. Græs → græs/brak/frøgræs/permanent
-   kultur bliver WP3, græs → vinterraps WP8.
+   119 koder, fra 2026-12-22 117, da 120 Kløverfrø og 127 Lucernefrø tæller
+   som frøgræs. Arkets «Normal såmåned» (`afgroede.saamaaned`) bekræfter 115
+   af dem; 162 (måned 0) og 180 Gul sennep (måned 9) er vårsåede efter deres
+   M. Græs → græs/brak/frøgræs/permanent kultur bliver WP3, græs → vinterraps
+   WP8.
 3. **En sekundær 9xx-kode på forfrugten vinder** som i SGAV's skema, hvor
    det indberettede vinterplantedække slås op i tabel 9: græs + 921 Bar jord
    → vårsæd er WP5, græs + efterafgrøde er WP4. Undtagelsen er vintersæd
