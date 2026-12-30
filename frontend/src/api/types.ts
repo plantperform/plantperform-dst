@@ -218,6 +218,13 @@ export type MeasureAreaLimit = {
   maxAreaHa: number | null
 }
 
+// Afgrødeafstand: the fewest calendar years between two years with a crop
+// from the group on one mark, read against the mark's history too.
+export type CropIntervalRule = {
+  cropCodes: number[]
+  minYears: number
+}
+
 export type OptimizationConstraints = {
   maxNLoadByCatchment: CatchmentNLoadCap[]
   minFeedUnits: number | null
@@ -230,6 +237,7 @@ export type OptimizationConstraints = {
   cropPercentages: CropPercentageConstraint[]
   cropAreaLimits: CropAreaLimit[]
   measureAreaLimits: MeasureAreaLimit[]
+  cropIntervalRules: CropIntervalRule[]
   globallyAllowedRotationIds: string[] | null
 }
 
@@ -437,6 +445,8 @@ export type OptimizeSimulationResponse = {
   assignments: RotationAssignment[]
   // Runs from before kvotehandel have none.
   quotaTrades?: SimulationQuotaTrade[]
+  // Locked marker whose sædskifte breaks the afgrødeafstand, in words.
+  warnings?: string[]
 }
 
 // A kvotehandel a yearly run chose, per calendar year: > 0 buys at the buy

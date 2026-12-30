@@ -9,6 +9,8 @@ import {
   useCatchmentLabels,
 } from '@/components/farm/catchment-options'
 import { CropAreaLimits } from '@/components/farm/CropAreaLimits'
+import { CropIntervalRuleInputs } from '@/components/farm/CropIntervalRuleInputs'
+import { CropIntervalRuleSummary } from '@/components/farm/CropIntervalRuleSummary'
 import { DistinctRotationLimitInput } from '@/components/farm/DistinctRotationLimitInput'
 import { useFarmReadOnly } from '@/components/farm/farm-access-context'
 import { ManureTonLimitRules } from '@/components/farm/ManureTonLimitRules'
@@ -28,6 +30,7 @@ import {
 } from '@/components/farm/rules-ui'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
+import { CROP_INTERVALS_TITLE } from '@/lib/crop-intervals'
 import { formatNumber } from '@/lib/field-domain'
 import { MEASURE_LIMITS_TITLE } from '@/lib/measure-area-limits'
 import { describeTradePrices } from '@/lib/quota-trade-result'
@@ -51,7 +54,9 @@ const quotaNote = (
 // is chosen in Års-optimering. Nothing without one.
 export const RulesQuotaTrades = ({
   quotaTrades,
-}: { quotaTrades: QuotaTrade[] }) => {
+}: {
+  quotaTrades: QuotaTrade[]
+}) => {
   const { catchmentLabel } = useCatchmentLabels()
   return quotaTrades.length === 0 ? null : (
     <div className="border-t">
@@ -138,6 +143,11 @@ export const RulesLimitsCard = ({
     editManureTonLimit,
     editCropInputs,
     editMeasureInput,
+    cropIntervalRules,
+    savedCropIntervalRules,
+    farmCropCodes,
+    showCropIntervalErrors,
+    editCropIntervalRules,
     discard,
     save,
   } = limits
@@ -263,7 +273,9 @@ export const RulesLimitsCard = ({
                     value={numberToInput(minFeedUnits)}
                     placeholder="Ingen grænse"
                     onChange={(event) =>
-                      editMinFeedUnits(inputToOptionalNumber(event.target.value))
+                      editMinFeedUnits(
+                        inputToOptionalNumber(event.target.value),
+                      )
                     }
                   />
                 </div>
@@ -280,7 +292,9 @@ export const RulesLimitsCard = ({
                     value={numberToInput(maxFeedUnits)}
                     placeholder="Ingen grænse"
                     onChange={(event) =>
-                      editMaxFeedUnits(inputToOptionalNumber(event.target.value))
+                      editMaxFeedUnits(
+                        inputToOptionalNumber(event.target.value),
+                      )
                     }
                   />
                 </div>
@@ -356,6 +370,29 @@ export const RulesLimitsCard = ({
         </LimitsColumn>
       </div>
 
+      <div className="border-t">
+        <LimitsColumn title={CROP_INTERVALS_TITLE}>
+          {editing ? (
+            <div className="pt-2.5 pb-2">
+              <CropIntervalRuleInputs
+                rules={cropIntervalRules}
+                cropCodes={cropCodes}
+                allCropCodes={farmCropCodes}
+                showErrors={showCropIntervalErrors}
+                onChange={editCropIntervalRules}
+              />
+            </div>
+          ) : (
+            <CropIntervalRuleSummary
+              rules={cropIntervalRules}
+              savedRules={savedCropIntervalRules}
+              cropCodes={cropCodes}
+              allCropCodes={farmCropCodes}
+            />
+          )}
+        </LimitsColumn>
+      </div>
+
       <RulesQuotaTrades quotaTrades={quotaTrades} />
 
       <div className="border-t">
@@ -371,7 +408,10 @@ export const RulesLimitsCard = ({
                 label="Maks. antal forskellige sædskifter"
                 note="Marker med samme hovedafgrøde hvert år tæller ikke med."
                 value={
-                  <LimitValue amount={limitAmount(limits.maxDistinctRotations)} unit="" />
+                  <LimitValue
+                    amount={limitAmount(limits.maxDistinctRotations)}
+                    unit=""
+                  />
                 }
                 changed={limits.rotationLimitChanged}
               />

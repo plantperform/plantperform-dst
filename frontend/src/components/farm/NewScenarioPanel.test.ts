@@ -431,12 +431,13 @@ describe('simulation wizard steps', () => {
       (input) => (input as HTMLInputElement).checked,
     )
 
-  it('renders ten steps and the explanatory quota choice in Grundlag', async () => {
+  it('renders eleven steps and the explanatory quota choice in Grundlag', async () => {
     await mount()
     expect(SIMULATION_FORM_STEPS.map((step) => step.label)).toEqual([
       'Grundlag',
       'Afgrøder',
       'Sædskifter',
+      'Afgrødeafstand',
       'Kvælstof',
       'Dyrkningspraksis',
       'Vanding',
@@ -763,7 +764,7 @@ describe('simulation wizard steps', () => {
     expect(sowing?.textContent).not.toContain('ikke er valgt')
   })
 
-  it('creates a new simulation through all ten steps', async () => {
+  it('creates a new simulation through all eleven steps', async () => {
     await mount(null)
     await change('Simuleringens navn', 'Ny simulering')
     await click('Næste')
@@ -775,6 +776,10 @@ describe('simulation wizard steps', () => {
     await click('Næste')
     expect(currentStep()).toBe('Sædskifter')
     await click('Vælg alle')
+    await click('Næste')
+    expect(currentStep()).toBe('Afgrødeafstand')
+    // Hvede belongs to no default group, so no rule comes in by itself.
+    expect(container.textContent).toContain('Ingen regler')
     await click('Næste')
     expect(currentStep()).toBe('Kvælstof')
     await click('Næste')
@@ -873,7 +878,7 @@ describe('simulation wizard steps', () => {
     await check('Afgrøder', 'Hvede')
     await click('Næste')
     await click('Vælg alle')
-    for (let step = 0; step < 7; step += 1) await click('Næste')
+    for (let step = 0; step < 8; step += 1) await click('Næste')
     await click('Gem')
     expect(onOpenChange).toHaveBeenCalledWith(false)
 
