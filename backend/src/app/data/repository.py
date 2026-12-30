@@ -628,7 +628,7 @@ def list_scenario_afgrodekoder(
     saedskifte_library.generate_rotation(saedskiftevariant, variant) - jbnr,
     gødning and every other per-mark input only affect that position's N/DB2/
     udvaskning, never which afgrøde is there
-    (candidate_evaluator._strip_disabled_virkemidler only ever clears
+    (candidate_evaluator._replace_disabled_virkemidler only ever changes
     udlæg_kode/udlæg_navn). The set is therefore identical for every mark in
     the simulering and derivable straight from
     simulation.rotation_saedskiftevarianter, without touching

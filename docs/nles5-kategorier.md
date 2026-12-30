@@ -593,6 +593,21 @@ kun de tilladte (`/udlaeg-koder` får `naeste_afgrode_kode`).
 `ME - fleraarige energiafgroeder` og `ME - braklagte arealer` hører til de
 gamle alternativer til målrettede efterafgrøder og bruges ikke.
 
+**Fravalg i trin 1 bytter til det andet virkemiddel (2026-12-30).** Slås
+tidlig såning fra, får positionerne med tidlig såning i stedet mellemafgrøde,
+og slås mellemafgrøde fra, får positionerne med mellemafgrøde (også efter
+frøgræs, 9684) tidlig såning. De to giver samme reduktion (EMA/ETS 20 %).
+Byttet sker kun, hvor hovedafgrøden tillader det andet virkemiddel
+(`candidate_evaluator._replace_disabled_virkemidler`); ellers fjernes
+virkemidlet som før, og det gør det også, når begge er slået fra. Positioner
+uden virkemiddel får ingen, så sædskiftevarianterne uden virkemidler består.
+Byttet gælder kun standardsædskifterne. I egne sædskifter har brugeren selv
+valgt hvert års virkemiddel, så dér fjernes et fravalgt virkemiddel som før.
+Målt 2026-12-22: i afgrødetabellen er mellemafgrøde-flaget en delmængde af
+tidlig såning-flaget (173 koder har begge, 47 har kun tidlig såning, 0 har kun
+mellemafgrøde), og på alle 321 positioner med et virkemiddel i
+sædskiftelookuppen er det andet også tilladt, så byttet lykkes overalt der.
+
 **Sædskiftelookuppen rettet 2026-10-09** (`Ny_sædskifte_lookup_sammenlagt.csv`,
 backup i `Legacy data/…BACKUP-before-virkemiddel-2026-10-09.csv`). 56 rækker
 brød reglen:

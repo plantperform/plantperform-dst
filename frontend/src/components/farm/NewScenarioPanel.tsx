@@ -1477,9 +1477,12 @@ export const NewScenarioPanel = ({
             <div className="space-y-2">
               <Label>Efterafgrøde, tidlig såning og mellemafgrøde</Label>
               <p className="text-xs text-muted-foreground">
-                Når en mulighed slås fra, fjernes kun det virkemiddel fra
-                rotationerne. Efterafgrøde e. frøgræs er selve frøgræsset og
-                fjernes ikke.
+                Slås efterafgrøde fra, fjernes den fra rotationerne. Slås
+                tidlig såning eller mellemafgrøde fra, bruger
+                standardsædskifterne det andet i stedet på de samme
+                positioner, hvor hovedafgrøden tillader det; ellers fjernes
+                virkemidlet, og det gør det altid i egne sædskifter.
+                Efterafgrøde e. frøgræs er selve frøgræsset og fjernes ikke.
               </p>
               <label className="flex items-center gap-3 rounded-md border bg-background p-3 text-sm">
                 <input type="checkbox" {...register('catchCrop')} />

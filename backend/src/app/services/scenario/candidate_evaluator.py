@@ -37,24 +37,59 @@ from app.services.nles5 import bridge_v2
 from app.services.nles5.engine import LowNitrogenModelError
 from app.services.rotations import afgroede_normer, autumn_n, custom, saedskifte_library
 from app.services.rotations.historical_secondary_crop import historical_secondary_crop
-from app.services.virkemidler import fravalgte_udlaeg_koder, virkemiddel_tilladt
+from app.services.virkemidler import (
+    MELLEMAFGROEDE_E_FROEGRAES_KODE,
+    MELLEMAFGROEDE_KODE,
+    TIDLIG_SAANING_KODE,
+    fravalgte_udlaeg_koder,
+    virkemiddel_tilladt,
+)
+
+# A switched-off tidlig såning becomes a mellemafgrøde, and a switched-off
+# mellemafgrøde, also one after frøgræs, becomes a tidlig såning.
+_REPLACEMENT_VIRKEMIDDEL = {
+    TIDLIG_SAANING_KODE: (MELLEMAFGROEDE_KODE, "Mellemafgrøde"),
+    MELLEMAFGROEDE_KODE: (TIDLIG_SAANING_KODE, "Tidlig såning"),
+    MELLEMAFGROEDE_E_FROEGRAES_KODE: (TIDLIG_SAANING_KODE, "Tidlig såning"),
+}
 
 
-def _strip_disabled_virkemidler(
+def _replace_disabled_virkemidler(
     raw_rotation: list[tuple[int | None, int | None, str | None]],
     tidlig_saaning: bool,
     mellemafgrode: bool,
     efterafgrode: bool = True,
+    standard: bool = True,
 ) -> list[tuple[int | None, int | None, str | None]]:
+    """Apply a simulation's switched-off choices to a rotation.
+
+    A switched-off efterafgrøde is removed. In a standard rotation a
+    switched-off tidlig såning or mellemafgrøde is replaced by the other of
+    the two on the same position, when that one is on and the hovedafgrøde
+    allows it; otherwise it is removed too. Both give the same reduction, and
+    next year's afgrøde must be the same vintersæd for either, which
+    evaluate_sequence_for_mark checks. A position without a virkemiddel never
+    gets one, so the library's variants without virkemidler stay as they are.
+    In an eget sædskifte (standard=False) the author chose each year's
+    virkemiddel, so a switched-off one is only removed.
+    """
     disabled = fravalgte_udlaeg_koder(tidlig_saaning, mellemafgrode, efterafgrode)
     if not disabled:
         return raw_rotation
-    return [
-        (afgrode_kode, None, None)
-        if udlaeg_kode in disabled
-        else (afgrode_kode, udlaeg_kode, udlaeg_navn)
-        for afgrode_kode, udlaeg_kode, udlaeg_navn in raw_rotation
-    ]
+    rotation = []
+    for afgrode_kode, udlaeg_kode, udlaeg_navn in raw_rotation:
+        if udlaeg_kode in disabled:
+            replacement = _REPLACEMENT_VIRKEMIDDEL.get(udlaeg_kode) if standard else None
+            if (
+                replacement is not None
+                and replacement[0] not in disabled
+                and virkemiddel_tilladt(replacement[0], afgrode_kode, None)
+            ):
+                udlaeg_kode, udlaeg_navn = replacement
+            else:
+                udlaeg_kode, udlaeg_navn = None, None
+        rotation.append((afgrode_kode, udlaeg_kode, udlaeg_navn))
+    return rotation
 
 
 @lru_cache(maxsize=100_000)
@@ -508,8 +543,9 @@ def evaluate_candidate_for_mark(
     raw_rotation = saedskifte_library.generate_rotation(
         ref.saedskiftevariant, ref.variant, start_year
     )
-    raw_rotation = _strip_disabled_virkemidler(
-        raw_rotation, tidlig_saaning, mellemafgrode, efterafgrode
+    raw_rotation = _replace_disabled_virkemidler(
+        raw_rotation, tidlig_saaning, mellemafgrode, efterafgrode,
+        standard=not custom.is_custom(str(ref.saedskiftevariant)),
     )
     active_len = saedskifte_library.rotation_active_len(raw_rotation)
     if active_len == 0:
@@ -625,8 +661,9 @@ def evaluate_with_overrides(
     """
     custom.validate_overrides(base_ref, overrides, start_year, driftsform)
     raw_rotation = _rotation_for_ref(base_ref, start_year)
-    raw_rotation = _strip_disabled_virkemidler(
-        raw_rotation, tidlig_saaning, mellemafgrode, efterafgrode
+    raw_rotation = _replace_disabled_virkemidler(
+        raw_rotation, tidlig_saaning, mellemafgrode, efterafgrode,
+        standard=not custom.is_custom(str(base_ref.saedskiftevariant)),
     )
     active_len = saedskifte_library.rotation_active_len(raw_rotation)
     if active_len == 0:
@@ -709,8 +746,9 @@ def prepare_candidates(
             for variant in saedskifte_library.list_variants(saedskiftevariant):
                 raw = saedskifte_library.generate_rotation(saedskiftevariant, variant)
                 rotation = tuple(
-                    _strip_disabled_virkemidler(
-                        raw, tidlig_saaning, mellemafgrode, efterafgrode
+                    _replace_disabled_virkemidler(
+                        raw, tidlig_saaning, mellemafgrode, efterafgrode,
+                        standard=not custom.is_custom(str(saedskiftevariant)),
                     )
                 )
                 active_len = saedskifte_library.rotation_active_len(rotation)
