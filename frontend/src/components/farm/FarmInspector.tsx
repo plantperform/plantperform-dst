@@ -695,6 +695,10 @@ export const FarmInspector = ({
                             ? () => requestDetach(panelField)
                             : undefined
                         }
+                        locking={lockingFieldId === panelField.id}
+                        onToggleLock={
+                          selectedSimulationId ? onToggleLock : undefined
+                        }
                         listBehind={listBehind}
                         mapVisible={mapVisible}
                         onSelectFieldId={onSelectedFieldChange}

@@ -30,8 +30,10 @@ const queries = vi.hoisted(() => ({
   },
   create: vi.fn(),
   update: vi.fn(),
+  updateField: vi.fn(),
   rotationOptions: [] as RotationCandidateOption[],
   startRun: vi.fn<StartOptimizationRun>(() => 'new-run'),
+  markStale: vi.fn(),
   farm: {
     data: [] as FieldRecord[],
     isLoading: false,
@@ -90,11 +92,15 @@ vi.mock('@/api/own-rotations', () => ({
 }))
 vi.mock('@/api/optimization-runs', () => ({
   useOptimizationRun: () => undefined,
-  useOptimizationRunActions: () => ({ startRun: queries.startRun }),
+  useOptimizationRunActions: () => ({
+    startRun: queries.startRun,
+    markStale: queries.markStale,
+  }),
 }))
 vi.mock('@/api/mutations', () => ({
   createSimulation: (...args: unknown[]) => queries.create(...args),
   updateSimulation: (...args: unknown[]) => queries.update(...args),
+  updateSimulationField: (...args: unknown[]) => queries.updateField(...args),
 }))
 vi.mock(
   '@/components/farm/economics-profiles-state',
@@ -358,13 +364,14 @@ describe('simulation wizard steps', () => {
     simulation: Simulation | null = source,
     open = true,
     onOpenChange = vi.fn(),
+    fields: FieldRecord[] = [field],
   ) => {
     await act(async () =>
       root!.render(
         createElement(NewScenarioPanel, {
           farmId: 'farm',
           source: simulation,
-          fields: [field],
+          fields,
           open,
           onOpenChange,
           onSimulationCreated: vi.fn(),
@@ -399,6 +406,10 @@ describe('simulation wizard steps', () => {
   }
   const currentStep = () =>
     container.querySelector('[aria-current="step"]')?.textContent
+  const fieldRow = (name: string) =>
+    [...container.querySelectorAll('ul[aria-label="Marker"] li')].find((item) =>
+      item.textContent?.startsWith(name),
+    )?.textContent
   // The crops sit in one list per crop group inside the list of the choice.
   const check = async (list: string, crop: string) => {
     const input = [
@@ -858,6 +869,61 @@ describe('simulation wizard steps', () => {
         allowedRotationVariants: ['1'],
       },
     })
+  })
+
+  it('unlocks a field under Markbegrænsninger at once and keeps the dialog where it is', async () => {
+    const locked = {
+      ...field,
+      id: 'locked-field',
+      name: '2-0',
+      rotationId: '1:1:100',
+      allowedRotationIds: ['1:1:100'],
+    }
+    const freed = { ...locked, allowedRotationIds: [] }
+    queries.updateField.mockResolvedValue(freed)
+    await mount(source, true, vi.fn(), [field, locked])
+    await change('Simuleringens navn', 'Nyt navn')
+    await click('Markbegrænsninger')
+    expect(fieldRow('2-0')).toContain('Låst')
+    const unlock = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Lås op 2-0"]',
+    )
+    expect(unlock).not.toBeNull()
+    await act(async () => unlock!.click())
+    expect(queries.updateField).toHaveBeenCalledWith(
+      'farm',
+      'sim',
+      'locked-field',
+      { allowedRotationIds: [] },
+    )
+    expect(queries.markStale).toHaveBeenCalledWith('sim')
+
+    // The save bumps the revision, which reaches the panel through its props.
+    await mount({ ...source, revision: 4 }, true, vi.fn(), [field, freed])
+    expect(currentStep()).toBe('Markbegrænsninger')
+    expect(fieldRow('2-0')).not.toContain('Låst')
+    expect(container.querySelector('button[aria-label^="Lås op"]')).toBeNull()
+    await click('Bekræft')
+    await click('Gem')
+    expect(queries.update.mock.calls[0][2]).toMatchObject({
+      name: 'Nyt navn',
+      expectedRevision: 4,
+    })
+  })
+
+  it('offers no Lås op while the simulation takes its fields from the farm', async () => {
+    const locked = {
+      ...field,
+      id: 'locked-field',
+      name: '2-0',
+      rotationId: '1:1:100',
+      allowedRotationIds: ['1:1:100'],
+    }
+    queries.farm.data = [field, locked]
+    await mount({ ...source, fieldsInitialized: false })
+    await click('Markbegrænsninger')
+    expect(fieldRow('2-0')).toContain('Låst')
+    expect(container.querySelector('button[aria-label^="Lås op"]')).toBeNull()
   })
 
   it('starts a new draft once a simulation is created', async () => {
