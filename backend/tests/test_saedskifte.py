@@ -501,14 +501,7 @@ class RotationDatabaseTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 404)
 
-    def test_standard_requires_current_simulation_selection(self):
-        response = self.copy("1")
-
-        self.assertEqual(response.status_code, 404)
-
-    def test_selected_standard_can_be_copied(self):
-        self.select_group("1")
-
+    def test_standard_can_be_copied_without_a_simulation_selecting_it(self):
         response = self.copy("1")
 
         self.assertEqual(response.status_code, 201, response.text)
@@ -645,14 +638,9 @@ class RotationDatabaseTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 404)
 
-    def test_copyability_metadata_tracks_selection(self):
-        before = store.get_group("1", EMAIL)
-        self.select_group("1")
-
-        after = store.get_group("1", EMAIL)
-
-        self.assertFalse(before.can_copy)
-        self.assertTrue(after.can_copy)
+    def test_every_standard_is_listed_as_copyable(self):
+        self.assertTrue(store.get_group("1", EMAIL).can_copy)
+        self.assertTrue(all(group.can_copy for group in store.list_groups(EMAIL, standard=True)))
 
     def test_stale_edit_is_a_conflict(self):
         source = store.create_group(definition(), EMAIL)
