@@ -6,6 +6,7 @@ import {
   replaceSimulation,
   simulationsKey,
   useCropAreaRanges,
+  useCropCodes,
   useScenarioCropCodes,
 } from '@/api/hooks'
 import { updateSimulationConstraints } from '@/api/mutations'
@@ -15,6 +16,7 @@ import {
 } from '@/api/optimization-runs'
 import type {
   CatchmentNLoadCap,
+  CropIntervalRule,
   FieldRecord,
   MeasureType,
   Simulation,
@@ -36,6 +38,11 @@ import {
   totalFieldAreaHa,
   type CropAreaLimitInput,
 } from '@/lib/crop-area-limits'
+import {
+  CROP_INTERVALS_TITLE,
+  cropIntervalRulesError,
+  sameCropIntervalRules,
+} from '@/lib/crop-intervals'
 import { distinctRotationLimitError } from '@/lib/simulation-settings'
 import {
   manureTonLimitsError,
@@ -96,10 +103,15 @@ export const useRulesLimits = (
   )
   const totalAreaHa = totalFieldAreaHa(fields)
   const { data: cropCodes = [] } = useScenarioCropCodes(farmId, simulation.id)
+  // Every crop of the farm, to name the codes of an afgrødeafstand rule that
+  // only the marker's history can hold.
+  const { data: farmCropCodes = [] } = useCropCodes(farmId)
   const { data: cropAreaRanges = [] } = useCropAreaRanges(farmId, simulation.id)
   const run = useOptimizationRun(simulation.id)
   const cropAreaViolations =
-    run?.status === 'failed' || run?.status === 'infeasible' ? run.cropAreaViolations : []
+    run?.status === 'failed' || run?.status === 'infeasible'
+      ? run.cropAreaViolations
+      : []
   const { markStale } = useOptimizationRunActions()
 
   const [editing, setEditing] = useState(false)
@@ -127,6 +139,10 @@ export const useRulesLimits = (
     inputsFromMeasureAreaLimits(constraints.measureAreaLimits),
   )
   const [showMeasureAreaErrors, setShowMeasureAreaErrors] = useState(false)
+  const [cropIntervalRules, setCropIntervalRules] = useState<
+    CropIntervalRule[]
+  >(constraints.cropIntervalRules)
+  const [showCropIntervalErrors, setShowCropIntervalErrors] = useState(false)
   const [saveState, setSaveState] = useState<SaveState>({ kind: 'idle' })
 
   const maxNLoadByCatchment: CatchmentNLoadCap[] = catchments.map(
@@ -168,6 +184,12 @@ export const useRulesLimits = (
       cropAreaLimitError(measureAreaDraft(measureInputs[type])) !== null,
   )
 
+  const cropIntervalRulesChanged = !sameCropIntervalRules(
+    cropIntervalRules,
+    constraints.cropIntervalRules,
+  )
+  const cropIntervalError = cropIntervalRulesError(cropIntervalRules, cropCodes)
+
   const manureTonLimitsChanged =
     manureTonLimits.minManureTons !== constraints.minManureTons ||
     manureTonLimits.maxManureTons !== constraints.maxManureTons
@@ -186,6 +208,7 @@ export const useRulesLimits = (
     sameMeasureAreaLimits(measureAreaLimits, constraints.measureAreaLimits)
       ? null
       : MEASURE_LIMITS_TITLE,
+    cropIntervalRulesChanged ? CROP_INTERVALS_TITLE : null,
   ].filter((section): section is string => section !== null)
   const isDirty = changedSections.length > 0
   const isSaving = saveState.kind === 'saving'
@@ -219,6 +242,11 @@ export const useRulesLimits = (
     setCropInputs(inputs)
   }
 
+  const editCropIntervalRules = (rules: CropIntervalRule[]) => {
+    edited()
+    setCropIntervalRules(rules)
+  }
+
   const editMaxDistinctRotations = (value: number | null) => {
     edited()
     setMaxDistinctRotations(value)
@@ -244,10 +272,10 @@ export const useRulesLimits = (
     setMaxNLoadInputs(buildMaxNLoadInputs(catchmentKeys, savedMaxNLoad))
     setCropInputs(constraints.cropAreaLimits.map(inputFromCropAreaLimit))
     setShowCropAreaErrors(false)
-    setMeasureInputs(
-      inputsFromMeasureAreaLimits(constraints.measureAreaLimits),
-    )
+    setMeasureInputs(inputsFromMeasureAreaLimits(constraints.measureAreaLimits))
     setShowMeasureAreaErrors(false)
+    setCropIntervalRules(constraints.cropIntervalRules)
+    setShowCropIntervalErrors(false)
     setSaveState({ kind: 'idle' })
   }
 
@@ -261,16 +289,19 @@ export const useRulesLimits = (
     if (
       hasManureTonLimitErrors ||
       hasCropAreaLimitErrors ||
-      hasMeasureAreaLimitErrors
+      hasMeasureAreaLimitErrors ||
+      cropIntervalError !== null
     ) {
       setShowManureTonErrors(true)
       setShowCropAreaErrors(true)
       setShowMeasureAreaErrors(true)
+      setShowCropIntervalErrors(true)
       setEditing(true)
       const failing = [
         hasManureTonLimitErrors ? 'Ton gylle' : null,
         hasCropAreaLimitErrors ? 'Afgrøder' : null,
         hasMeasureAreaLimitErrors ? MEASURE_LIMITS_TITLE : null,
+        cropIntervalError !== null ? CROP_INTERVALS_TITLE : null,
       ].filter((section): section is string => section !== null)
       setSaveState({
         kind: 'error',
@@ -289,6 +320,7 @@ export const useRulesLimits = (
         maxNLoadByCatchment,
         cropAreaLimits,
         measureAreaLimits,
+        cropIntervalRules,
       })
       await mutate(simulationsKey(farmId), replaceSimulation(updated), {
         revalidate: false,
@@ -327,8 +359,10 @@ export const useRulesLimits = (
           inputsFromMeasureAreaLimits(updated.constraints.measureAreaLimits),
         )
       }
+      setCropIntervalRules(updated.constraints.cropIntervalRules)
       setShowCropAreaErrors(false)
       setShowMeasureAreaErrors(false)
+      setShowCropIntervalErrors(false)
       setSaveState({ kind: 'saved' })
       markStale(simulation.id)
       return true
@@ -369,6 +403,11 @@ export const useRulesLimits = (
     maxDistinctRotations,
     rotationLimitChanged,
     editMaxDistinctRotations,
+    cropIntervalRules,
+    savedCropIntervalRules: constraints.cropIntervalRules,
+    farmCropCodes,
+    showCropIntervalErrors,
+    editCropIntervalRules,
     manureTonLimits,
     savedManureTonLimits: constraints,
     fertiliser: simulation.fertiliser,

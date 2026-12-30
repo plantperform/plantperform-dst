@@ -445,6 +445,13 @@ export const SIMULATION_FORM_STEPS = [
     }),
   },
   {
+    // Afgrødeafstand: the rules live in the constraints and are checked by
+    // cropIntervalRulesError, so the step owns no form values.
+    id: 'cropIntervals',
+    label: 'Afgrødeafstand',
+    schema: z.object({}),
+  },
+  {
     id: 'nitrogen',
     label: 'Kvælstof',
     schema: nitrogenSchema,

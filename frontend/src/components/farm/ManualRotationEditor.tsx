@@ -6,6 +6,7 @@ import {
   simulationFieldCandidateDetailKey,
   simulationViewKey,
   useCropCodes,
+  useRegistryField,
   useRotationCandidateOptions,
   useRotationCategories,
   useSimulationFieldCandidateDetail,
@@ -51,6 +52,10 @@ import {
   rotationEconomicsMissing,
 } from '@/lib/field-domain'
 import { cropGroupColor, cropGroupFor } from '@/lib/crop-groups'
+import {
+  cropIntervalConflicts,
+  describeCropIntervalConflict,
+} from '@/lib/crop-intervals'
 import { cropLabel, rotationYearLabel } from '@/lib/crop-label'
 import {
   allowsCrop,
@@ -151,6 +156,9 @@ export const ManualRotationEditor = ({
     mutate: retryCropCodes,
   } = useCropCodes(farmId)
   const { data: view } = useSimulationView(farmId, simulationId)
+  // The mark's reported history, for the afgrødeafstand warning. A mark
+  // without a registry row is warned about the planned years alone.
+  const { data: registryField } = useRegistryField(field.imkId ?? undefined)
   const rotationGroups = {
     ...view?.data?.savedResult?.rotationGroups,
     ...view?.simulation.rotationGroups,
@@ -436,6 +444,13 @@ export const ManualRotationEditor = ({
   }
 
   const years = preview ? preview.years.slice(0, preview.activeLen) : []
+  const intervalBreaches = preview
+    ? cropIntervalConflicts(
+        preview.years.map((y) => y.year.cropCode),
+        registryField?.cropHistory,
+        simulation.constraints.cropIntervalRules,
+      ).map((conflict) => describeCropIntervalConflict(conflict, cropCodes))
+    : []
   const cropRule = effectiveRules(
     [field],
     simulation.optimizationSettings?.fieldCropRules ?? {},
@@ -719,6 +734,12 @@ export const ManualRotationEditor = ({
 
                     {previewError ? (
                       <p className="text-sm text-destructive">{previewError}</p>
+                    ) : null}
+                    {intervalBreaches.length > 0 ? (
+                      <p className="text-sm text-warning-strong">
+                        Holder ikke afgrødeafstanden: {intervalBreaches.join('; ')}.
+                        Du kan gemme alligevel.
+                      </p>
                     ) : null}
                     {excludedCrops.length > 0 ? (
                       <p className="text-sm text-destructive">

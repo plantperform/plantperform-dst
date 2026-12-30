@@ -56,9 +56,14 @@ import { CropChoicePicker } from '@/components/farm/CropChoicePicker'
 import { FieldRestrictionsStep } from '@/components/farm/FieldRestrictionsStep'
 import { LoadingSkeleton } from '@/components/farm/LoadingSkeleton'
 import { RotationPicker } from '@/components/farm/RotationPicker'
+import { CropIntervalRuleInputs } from '@/components/farm/CropIntervalRuleInputs'
 import { SimulationSummary } from '@/components/farm/SimulationSummary'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field-error'
+import {
+  cropIntervalRulesError,
+  seedCropIntervalRules,
+} from '@/lib/crop-intervals'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { LoadError } from '@/components/ui/load-error'
@@ -143,6 +148,7 @@ type NewScenarioPanelProps = {
 const NO_ROTATION_VARIANTS: string[] = []
 
 const LAST_STEP_INDEX = SIMULATION_FORM_STEPS.length - 1
+const CROP_INTERVALS_STEP_INDEX = stepIndexOf('cropIntervals')
 const LIMITS_STEP_INDEX = stepIndexOf('limits')
 const FIELD_RESTRICTIONS_STEP_INDEX = stepIndexOf('fieldRestrictions')
 const QUOTA_TRADE_STEP_INDEX = stepIndexOf('quotaTrade')
@@ -291,6 +297,11 @@ export const NewScenarioPanel = ({
   const [isCreating, setIsCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
   const [limitsTouched, setLimitsTouched] = useState(false)
+  const [cropIntervalsTouched, setCropIntervalsTouched] = useState(false)
+  // The default afgrødeafstand groups seeded so far in this dialog.
+  const [seededIntervalGroups, setSeededIntervalGroups] = useState<
+    ReadonlySet<number>
+  >(() => new Set())
   const [quotaTradeTouched, setQuotaTradeTouched] = useState(false)
   const [settingsEdited, setSettingsEdited] = useState(false)
   const [confirmingClose, setConfirmingClose] = useState(false)
@@ -320,6 +331,7 @@ export const NewScenarioPanel = ({
       ),
     )
     setConstraints(source?.constraints ?? DEFAULT_SIMULATION_CONSTRAINTS)
+    setSeededIntervalGroups(new Set())
     setQuotaTradeDraft(
       quotaTradeDraftFrom(source?.optimizationSettings?.quotaTrades),
     )
@@ -423,6 +435,26 @@ export const NewScenarioPanel = ({
     values.rotationVariants,
     values.nNormPercentages,
   )
+  // A default rule comes in by itself once the chosen sædskifter grow one of
+  // its crops, also for a saved simulation without rules, so Bekræft and Gem
+  // carry it.
+  if (open && prefillKey === prefilled.key && rotationCrops.crops.length > 0) {
+    const seeding = seedCropIntervalRules(
+      constraints.cropIntervalRules,
+      rotationCrops.crops.map((crop) => crop.code),
+      seededIntervalGroups,
+    )
+    if (seeding.seeded !== seededIntervalGroups) {
+      setSeededIntervalGroups(seeding.seeded)
+      if (seeding.rules !== constraints.cropIntervalRules) {
+        setConstraints({ ...constraints, cropIntervalRules: seeding.rules })
+      }
+    }
+  }
+  const cropIntervalsError = cropIntervalRulesError(
+    constraints.cropIntervalRules,
+    rotationCrops.crops,
+  )
   const fieldRules = optimizationSettings.fieldCropRules ?? NO_FIELD_RULES
   const restrictionRotations = rotationCropsOf(
     rotationCrops.options,
@@ -487,6 +519,10 @@ export const NewScenarioPanel = ({
     if (index === QUOTA_TRADE_STEP_INDEX) {
       setQuotaTradeTouched(true)
       return quotaTradeStepError === null
+    }
+    if (index === CROP_INTERVALS_STEP_INDEX) {
+      setCropIntervalsTouched(true)
+      return cropIntervalsError === null
     }
     if (index === FIELD_RESTRICTIONS_STEP_INDEX) {
       return fieldRestrictionsError === null
@@ -719,7 +755,9 @@ export const NewScenarioPanel = ({
                   ? fieldRestrictionsError === null
                   : index === QUOTA_TRADE_STEP_INDEX
                     ? quotaTradeStepError === null
-                    : isStepValid(index, values)
+                    : index === CROP_INTERVALS_STEP_INDEX
+                      ? cropIntervalsError === null
+                      : isStepValid(index, values)
             )
           ? 'complete'
           : 'invalid',
@@ -943,7 +981,10 @@ export const NewScenarioPanel = ({
               disabled={running || isCreating}
               onChange={(event) => {
                 const longSimulation = event.target.checked
-                setOptimizationSettings((current) => ({ ...current, longSimulation }))
+                setOptimizationSettings((current) => ({
+                  ...current,
+                  longSimulation,
+                }))
                 setSettingsEdited(true)
               }}
             />
@@ -992,7 +1033,9 @@ export const NewScenarioPanel = ({
           <p className="text-sm text-muted-foreground">
             Optimeringen er i gang. Du kan stadig ændre navnet.
           </p>
-          {run?.status === 'running' && <StopOptimizationButton key={run.id} run={run} />}
+          {run?.status === 'running' && (
+            <StopOptimizationButton key={run.id} run={run} />
+          )}
         </div>
       ) : null}
       <fieldset disabled={running || isCreating} className="min-w-0 space-y-4">
@@ -1033,6 +1076,24 @@ export const NewScenarioPanel = ({
             onRotationVariantsChange={applyRotationVariants}
             error={errors.rotationVariants?.message}
           />
+        ) : null}
+
+        {!referenceBlocked && stepId === 'cropIntervals' ? (
+          <div className="space-y-4">
+            <FieldError
+              id="simulation-crop-intervals-error"
+              message={cropIntervalsTouched ? cropIntervalsError : null}
+            />
+            <CropIntervalRuleInputs
+              rules={constraints.cropIntervalRules}
+              cropCodes={rotationCrops.crops}
+              allCropCodes={cropCodes}
+              onChange={(cropIntervalRules) => {
+                setConstraints({ ...constraints, cropIntervalRules })
+                setSettingsEdited(true)
+              }}
+            />
+          </div>
         ) : null}
 
         {!referenceBlocked && stepId === 'nitrogen' ? (

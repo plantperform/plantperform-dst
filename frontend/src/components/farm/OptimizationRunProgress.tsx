@@ -1,3 +1,5 @@
+import { AlertTriangle } from 'lucide-react'
+
 import { type OptimizationRun } from '@/api/optimization-runs'
 import { useFieldAliases } from '@/api/field-aliases'
 import { applyFieldAliases, EMPTY_FIELD_ALIASES } from '@/lib/field-aliases'
@@ -170,6 +172,22 @@ const SucceededDetails = ({
           sædskifte: {formatFieldNameList(changedFields.map(fieldTitle))}.
         </p>
       )}
+      {(run.response.warnings ?? []).length > 0 ? (
+        <ul
+          aria-label="Advarsler"
+          className="mx-auto max-w-sm space-y-1 pt-2 text-left text-sm text-warning-strong"
+        >
+          {run.response.warnings?.map((warning) => (
+            <li key={warning} className="flex gap-1.5">
+              <AlertTriangle
+                className="mt-0.5 size-3.5 shrink-0"
+                aria-hidden="true"
+              />
+              <span>{warning}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {changedCount > 0 || run.kind === 'yearly' ? (
         <dl className="mx-auto grid w-fit grid-cols-[auto_auto_auto] gap-x-4 gap-y-1 pt-2 text-left text-sm tabular-nums">
           {run.kind === 'yearly' ? (

@@ -25,10 +25,18 @@ import {
   planningPeriod,
 } from '@/lib/field-domain'
 import { configuredCalendarYears } from '@/lib/simulation-settings'
+import {
+  cropIntervalRuleTitle,
+  intervalLabel,
+  ruleCropsNote,
+} from '@/lib/crop-intervals'
 import { cropLabelByCode, cropLabelByName } from '@/lib/crop-label'
 import { effectiveRules, formatAreaLimit } from '@/lib/field-crop-rules'
 import { usesManure } from '@/lib/manure-ton-limits'
-import { activeMeasureAreaLimits, measureLabel } from '@/lib/measure-area-limits'
+import {
+  activeMeasureAreaLimits,
+  measureLabel,
+} from '@/lib/measure-area-limits'
 import { libraryRotationNumber } from '@/lib/rotation-overview'
 import { OPTIMIZATION_KIND_LABELS } from '@/lib/optimization-run'
 import {
@@ -159,6 +167,15 @@ export const SimulationSummary = ({
     ? constraints
     : { minManureTons: null, maxManureTons: null }
   const rotationVariants = input.allowedRotationVariants ?? []
+  // The rules name only the crops the chosen sædskifter grow.
+  const rotationCropNames = new Set(
+    selectedRotations(categories, rotationVariants).flatMap(
+      (rotation) => rotation.cropSequence,
+    ),
+  )
+  const rotationCrops = (crops.data ?? []).filter((crop) =>
+    rotationCropNames.has(crop.name),
+  )
   const nNormPercentages = input.allowedNNormPercentages ?? []
   const includePrecedingCropValue = input.includePrecedingCropValue !== false
   const organicNCeiling = organicNCeilingLabel(fertiliser)
@@ -188,7 +205,10 @@ export const SimulationSummary = ({
             <p>Økologisk N-loft: {organicNCeiling}</p>
           )}
           <p>Udledningskvote: {OPTIMIZATION_KIND_LABELS[settings.kind]}</p>
-          <p>Simuleringsperiode: {planningPeriod(calendarYears)} ({calendarYears.length} år)</p>
+          <p>
+            Simuleringsperiode: {planningPeriod(calendarYears)} (
+            {calendarYears.length} år)
+          </p>
           <p>Økonomiprofil: {economicsProfile.name}</p>
         </Section>
 
@@ -242,6 +262,23 @@ export const SimulationSummary = ({
               )}
             </ul>
           </details>
+        </Section>
+
+        <Section step="cropIntervals" onEditStep={onEditStep}>
+          {constraints.cropIntervalRules.length === 0 ? (
+            <p>Ingen regler</p>
+          ) : (
+            constraints.cropIntervalRules.map((rule, index) => (
+              <p key={index}>
+                <span className="text-foreground">
+                  {cropIntervalRuleTitle(rule, crops.data ?? [])}:{' '}
+                  {intervalLabel(rule.minYears)}
+                </span>
+                {' - '}
+                {ruleCropsNote(rule, rotationCrops, crops.data ?? [])}
+              </p>
+            ))
+          )}
         </Section>
 
         <Section step="nitrogen" onEditStep={onEditStep}>
@@ -347,10 +384,12 @@ export const SimulationSummary = ({
             ) : settings.kind === 'yearly' ? (
               <p key={catchmentKey(catchment.catchmentId)}>
                 {catchment.label} · Loft hvert år:{' '}
-                {calendarYears.map(
-                  (year) =>
-                    `${year}: ${capLabel(cap ? cap.maxNLoadByYear[year] : quotas.get(catchmentKey(catchment.catchmentId)), 'kg N')}`,
-                ).join(' · ')}
+                {calendarYears
+                  .map(
+                    (year) =>
+                      `${year}: ${capLabel(cap ? cap.maxNLoadByYear[year] : quotas.get(catchmentKey(catchment.catchmentId)), 'kg N')}`,
+                  )
+                  .join(' · ')}
               </p>
             ) : (
               <p key={catchmentKey(catchment.catchmentId)}>

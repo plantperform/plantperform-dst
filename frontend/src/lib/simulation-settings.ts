@@ -40,6 +40,8 @@ export const DEFAULT_SIMULATION_CONSTRAINTS: OptimizationConstraints = {
   cropPercentages: [],
   cropAreaLimits: [],
   measureAreaLimits: [],
+  // Seeded from DEFAULT_CROP_INTERVAL_RULES as crops are chosen in the dialog.
+  cropIntervalRules: [],
   globallyAllowedRotationIds: null,
 }
 
