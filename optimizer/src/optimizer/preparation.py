@@ -220,9 +220,15 @@ def _hydrate(snapshot, selected):
     for field_id, candidate in selected.items():
         check_deadline()
         if candidate.ref.saedskiftevariant == "permanent":
-            result[field_id] = RotationCandidateEvaluation.model_validate(
-                snapshot.setup_fields[field_id]["fixed_candidate"],
+            # Never re-evaluated: a locked mark's winner is its fixed candidate,
+            # a free mark's the permanent candidate preparation stored for it.
+            setup = snapshot.setup_fields[field_id]
+            stored = (
+                setup["fixed_candidate"]
+                if setup.get("allowed_rotation_ids")
+                else setup["permanent_candidate"]
             )
+            result[field_id] = RotationCandidateEvaluation.model_validate(stored)
             continue
         registry = repository.saved_registry_context(snapshot.contexts.get(field_id))
         row = rows[field_id]
