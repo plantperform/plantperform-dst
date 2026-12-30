@@ -9,6 +9,7 @@ import {
   simulationViewKey,
   useAutumnCrops,
   useCropCodes,
+  usePermanentCrops,
   useCropsInRotations,
   useFarmFields,
   useStoredSimulationFields,
@@ -64,6 +65,7 @@ import { Label } from '@/components/ui/label'
 import { LoadError } from '@/components/ui/load-error'
 import { StepDialog, type StepDialogStep } from '@/components/ui/step-dialog'
 import { AutumnAllocationFields } from '@/components/farm/AutumnAllocationFields'
+import { PermanentCropNFields } from '@/components/farm/PermanentCropNFields'
 import { STANDARD_PROFILE } from '@/lib/economics-profiles'
 import { formatNumber, formatWholeNumber } from '@/lib/field-domain'
 import { storableManureTonLimits } from '@/lib/manure-ton-limits'
@@ -95,9 +97,11 @@ import {
   isStepValid,
   keepListedAutumnDrafts,
   listedAutumnCrops,
+  permanentCropCodesFor,
   offersNoFertiliser,
   organicFertiliserChoice,
   rotationsIncludeMaize,
+  syncPermanentCropNDrafts,
   selectableRotationCategories,
   selectableRotationVariants,
   selectedRotations,
@@ -443,6 +447,40 @@ export const NewScenarioPanel = ({
           restrictionRotations,
           optimizationSettings.excludedCropCodes,
         )
+  const permanentCropCodes = permanentCropCodesFor(
+    effectiveFields,
+    cropCodes,
+    categories,
+    values.rotationVariants,
+  )
+  const permanentCrops = usePermanentCrops(
+    farmId,
+    permanentCropCodes,
+    soilTypeNumbers,
+    values.farmingSystem === 'Økologisk' || values.onlyOrganic,
+    values.farmingSystem === 'Økologisk',
+  )
+  // The drafts follow the crops that can be set once the fields and crop
+  // codes are known: a crop that is no longer listed takes its amount with
+  // it, and the most each may get follows the loaded crops. Before that a
+  // saved amount would be dropped for nothing.
+  const permanentCropsKnown = cropCodes !== NO_CROP_CODES && !fieldsLoading
+  useEffect(() => {
+    if (!permanentCropsKnown) return
+    const drafts = getValues('permanentCropN')
+    const next = syncPermanentCropNDrafts(
+      drafts,
+      permanentCropCodes,
+      permanentCrops.data,
+    )
+    if (next !== drafts) setValue('permanentCropN', next)
+  }, [
+    permanentCropsKnown,
+    permanentCropCodes,
+    permanentCrops.data,
+    getValues,
+    setValue,
+  ])
   const irrigationCrops = irrigatedCropOptions(
     rotationCrops.crops,
     cropCodes,
@@ -1352,6 +1390,19 @@ export const NewScenarioPanel = ({
               onAllocationsChange={(next) =>
                 updateValue('autumnAllocations', next)
               }
+            />
+
+            <PermanentCropNFields
+              crops={permanentCrops.data ?? []}
+              loading={permanentCropCodes.length > 0 && permanentCrops.isLoading}
+              loadFailed={Boolean(permanentCrops.error)}
+              enabled={values.permanentCropNEnabled}
+              drafts={values.permanentCropN}
+              error={errors.permanentCropN?.message}
+              onEnabledChange={(enabled) =>
+                updateValue('permanentCropNEnabled', enabled)
+              }
+              onDraftsChange={(next) => updateValue('permanentCropN', next)}
             />
           </div>
         ) : null}

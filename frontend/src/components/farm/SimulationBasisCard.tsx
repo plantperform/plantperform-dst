@@ -13,6 +13,7 @@ import { configuredCalendarYears } from '@/lib/simulation-settings'
 import {
   autumnAllocationLabel,
   catchCropSowingLabel,
+  permanentCropNLabel,
   irrigationLabel,
   nNormPercentagesLabel,
   organicFertiliserNLabel,
@@ -79,6 +80,13 @@ const basisValues = (
       label: 'Efterårstildeling',
       term: 'autumnAllocation',
       value: autumnAllocationLabel(fertiliser.autumnAllocations ?? [], (code) =>
+        cropLabelByCode(code, cropCodes),
+      ),
+    },
+    {
+      label: 'Permanente afgrøder',
+      term: 'permanentCropN',
+      value: permanentCropNLabel(fertiliser.permanentCropN ?? [], (code) =>
         cropLabelByCode(code, cropCodes),
       ),
     },

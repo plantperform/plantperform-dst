@@ -72,6 +72,7 @@ vi.mock('@/api/hooks', () => ({
   useRotationNNormPercentages: () => queries.reference,
   useFertiliserPresets: () => queries.reference,
   useAutumnCrops: () => ({ data: [], isLoading: false }),
+  usePermanentCrops: () => ({ data: [], isLoading: false }),
   useCropCodes: () => queries.reference,
   useRotationCandidateOptions: () => queries.reference,
   useCropsInRotations: () => ({

@@ -249,6 +249,26 @@ export type AutumnCropOption = {
   normMaxKgNHa: number
 }
 
+// The N a permanent crop gets in every year instead of its norm.
+export type PermanentCropN = {
+  cropCode: number
+  kgNHa: number
+}
+
+export type PermanentCropOption = {
+  cropCode: number
+  name: string
+  normMinKgNHa: number
+  normMaxKgNHa: number
+  // The highest norm plus the allowed excess.
+  maxKgNHa: number
+  // The udbyttenorm the N leaves unchanged, when the crop has one.
+  yieldNorm: number | null
+  yieldUnit: string | null
+  // Without economics the N costs nothing.
+  hasEconomics: boolean
+}
+
 // The økologisk arealstøtte's ceilings on the farm's average utilised N, in kg
 // per ha harmoniareal: 107 with the basic støtte, 65 with the tillæg for
 // reduceret N-tilførsel on top.
@@ -261,6 +281,7 @@ export type FertiliserSettings = {
   onlyOrganic: boolean
   nContentKgPerTon: number
   autumnAllocations?: AutumnAllocation[]
+  permanentCropN?: PermanentCropN[]
   // Held by the optimization for økologisk only; konventionel ignores it.
   organicNCeiling: OrganicNCeiling
 }

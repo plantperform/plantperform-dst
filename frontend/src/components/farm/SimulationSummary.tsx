@@ -55,6 +55,7 @@ import {
   selectedRotations,
   stepIndexOf,
   autumnAllocationLabel,
+  permanentCropNLabel,
   toCreateSimulationInput,
   yesNo,
   type SimulationFormStepId,
@@ -270,6 +271,10 @@ export const SimulationSummary = ({
               fertiliser.autumnAllocations ?? [],
               cropLabelFor,
             )}
+          </p>
+          <p>
+            Permanente afgrøder <GlossaryInfo term="permanentCropN" />:{' '}
+            {permanentCropNLabel(fertiliser.permanentCropN ?? [], cropLabelFor)}
           </p>
         </Section>
 

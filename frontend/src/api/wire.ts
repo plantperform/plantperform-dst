@@ -73,6 +73,8 @@ const RESPONSE_ONLY_NAMES: Record<string, string> = {
   antalSaedskifter: 'rotationCount',
   udbytte: 'yieldAmount',
   udbytteenhed: 'yieldUnit',
+  udbyttenorm: 'yieldNorm',
+  harOekonomi: 'hasEconomics',
   udbyttenorm_mangler: 'yieldNormMissing',
   economics_missing: 'economicsMissing',
   udbytterespons: 'hasYieldResponse',
