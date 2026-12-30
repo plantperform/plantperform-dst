@@ -332,7 +332,6 @@ export const SimulationRulesPanel = ({
             active={tab === 'fields'}
             fields={fields}
             rules={cropRules.fieldRules}
-            crops={cropRules.crops}
             forbiddenCropsByField={cropRules.forbiddenCropsByField}
             allowedRotationsByField={cropRules.allowedRotationsByField}
             blockedFieldIds={cropRules.blockedFieldIds}
