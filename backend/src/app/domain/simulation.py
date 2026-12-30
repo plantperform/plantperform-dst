@@ -137,6 +137,31 @@ class VirkemiddelAreaLimit(CamelModel):
         return self
 
 
+class CropIntervalRule(CamelModel):
+    """Minimum number of years between two crops of one group on the same mark.
+
+    `afgrode_koder` is the group (for example every kartoffel code), and
+    `min_years` the smallest allowed difference in calendar years between a
+    planned year with a crop from the group and the mark's last reported year
+    with one: 4 means "højst hvert 4. år", so three other years in between.
+    Only the mark's history before 2027 counts; the planned years are not
+    checked against each other. The optimization shifts a sædskifte's start
+    year when that is enough to keep the rule.
+    """
+
+    afgrode_koder: list[int] = Field(min_length=1)
+    min_years: int = Field(ge=2, le=8)
+
+    @field_validator("afgrode_koder")
+    @classmethod
+    def validate_afgrode_koder(cls, value: list[int]) -> list[int]:
+        if len(set(value)) != len(value):
+            raise ValueError("Crop interval rules must use unique afgrode_kode values")
+        if any(code <= 0 for code in value):
+            raise ValueError("Crop interval rules need positive afgrode_kode values")
+        return value
+
+
 class KystvandoplandNLoadCap(CamelModel):
     """Udledning cap for one kystvandopland.
 
@@ -162,6 +187,7 @@ class OptimizationConstraints(CamelModel):
     crop_percentages: list[CropPercentageConstraint] = Field(default_factory=list)
     crop_area_limits: list[CropAreaLimit] = Field(default_factory=list)
     virkemiddel_area_limits: list[VirkemiddelAreaLimit] = Field(default_factory=list)
+    crop_interval_rules: list[CropIntervalRule] = Field(default_factory=list)
     # UI-only memory of the last globally-applied allowed-rotation selection
     # from the simulation field list. The solver does not read this; it exists
     # purely so the checklist reloads in the same state next time the user
@@ -196,6 +222,16 @@ class OptimizationConstraints(CamelModel):
         types = [limit.virkemiddel_type for limit in value]
         if len(types) != len(set(types)):
             raise ValueError("Virkemiddel area limits must use unique virkemiddel_type values")
+        return value
+
+    @field_validator("crop_interval_rules")
+    @classmethod
+    def validate_crop_interval_rules(
+        cls, value: list[CropIntervalRule]
+    ) -> list[CropIntervalRule]:
+        codes = [code for rule in value for code in rule.afgrode_koder]
+        if len(codes) != len(set(codes)):
+            raise ValueError("An afgrode_kode can belong to only one crop interval rule")
         return value
 
     @field_validator("globally_allowed_rotation_ids")

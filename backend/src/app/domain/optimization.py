@@ -284,6 +284,9 @@ class OptimizeSimulationResponse(CamelModel):
     total_db2_by_year: dict[int, float] = Field(default_factory=dict)
     total_n_load_by_year: dict[int, float] = Field(default_factory=dict)
     quota_trades: list[SimulationQuotaTrade] = Field(default_factory=list)
+    # What the run kept against a rule, in words for the user: a locked mark
+    # whose own sædskifte breaks the afgrødeafstand rules.
+    warnings: list[str] = Field(default_factory=list)
 
 
 class ResultError(CamelModel):

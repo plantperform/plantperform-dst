@@ -27,6 +27,7 @@ from app.domain.simulation import (
     active_virkemiddel_area_limits,
 )
 from app.domain.soil import RegistrySoilData
+from app.services.optimization.crop_intervals import interval_conflicts
 from app.services.rotations import afgroede_normer, saedskifte_library
 from app.services.rotations.custom import with_snapshot_rotations
 from app.services.scenario import candidate_evaluator
@@ -803,6 +804,7 @@ def _expand_yearly_options(
     soil_data: RegistrySoilData | None = None,
     excluded_afgrodekoder: frozenset[int] = frozenset(),
     with_husdyrgodning_ton: bool = False,
+    crop_history: dict[str, int | None] | None = None,
 ) -> tuple[YearlyRotationOption, ...]:
     """Expand each stored candidate to one variant per distinct start year.
 
@@ -818,10 +820,13 @@ def _expand_yearly_options(
 
     Reapplying manual overrides to a shifted rotation can change its crops;
     check the resulting sequence against the crop restrictions before scoring it.
+    A start year that brings a crop too close to the mark's reported history
+    under the afgrødeafstand rules is left out the same way.
     """
     retention_factor = 1 - (field.retention or 0) / 100
     candidates = _exclude_afgrodekoder(row.candidates, excluded_afgrodekoder)
     crop_rule = simulation.optimization_settings.crop_rule_for(field)
+    interval_rules = tuple(simulation.constraints.crop_interval_rules)
     args = candidate_evaluator.evaluation_args(
         simulation, field.imk_id, row.jbnr, row.real_history, soil_data
     )
@@ -849,18 +854,23 @@ def _expand_yearly_options(
         for shift in range(1, _shift_count(candidate) + 1):
             check_stop()
             check_deadline()
-            variant = (
-                candidate
-                if shift == 1 and candidate.base_ref is None
-                else candidate_evaluator.evaluate_with_overrides(
+            if shift == 1 and candidate.base_ref is None:
+                variant = candidate
+                if interval_rules and interval_conflicts(
+                    candidate.rotation_codes, crop_history, interval_rules
+                ):
+                    continue
+            else:
+                variant = candidate_evaluator.evaluate_with_overrides(
                     source_ref,
                     candidate.overrides,
                     start_year=shift,
                     crop_rule=crop_rule,
                     excluded_crop_codes=excluded_afgrodekoder,
+                    interval_rules=interval_rules,
+                    crop_history=crop_history,
                     **args,
                 )
-            )
             if variant is None:
                 continue
 
@@ -1042,6 +1052,13 @@ def build_yearly_input(
         soil_data_by_imk_id = repository.get_registry_soil_data_batch(
             [field.imk_id for field in fields if field.imk_id is not None]
         )
+    # The afgrødeafstand rules read each mark's reported history. A snapshot
+    # without contexts has no history, so no rule can be broken.
+    crop_history_by_field_id = {
+        field.id: dict(context.get("crop_history") or {})
+        for field in fields
+        if (context := getattr(snapshot, "contexts", {}).get(field.id)) is not None
+    }
 
     field_inputs = []
     fixed_fields = []
@@ -1070,6 +1087,7 @@ def build_yearly_input(
                 field, field_candidates_row, simulation,
                 soil_data_by_imk_id.get(field.imk_id), excluded_afgrodekoder,
                 with_husdyrgodning_ton=limits_ton,
+                crop_history=crop_history_by_field_id.get(field.id),
             )
             if field_candidates_row else ()
         )

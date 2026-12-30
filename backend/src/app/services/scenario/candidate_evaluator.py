@@ -12,6 +12,7 @@ for details.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -26,6 +27,7 @@ from app.domain.rotation_candidate import (
 from app.domain.simulation import (
     OEKO_N_LOFT_BASIS,
     AutumnPlan,
+    CropIntervalRule,
     GodningSettings,
     Simulation,
     gets_oeko_n_tillaeg,
@@ -35,6 +37,7 @@ from app.services.economics.db_calculator import calculate_db
 from app.services.economics.udbytterespons import KONVENTIONEL, OEKOLOGISK, har_udbytterespons
 from app.services.nles5 import bridge_v2
 from app.services.nles5.engine import LowNitrogenModelError
+from app.services.optimization.crop_intervals import interval_conflicts
 from app.services.rotations import afgroede_normer, autumn_n, custom, saedskifte_library
 from app.services.rotations.historical_secondary_crop import historical_secondary_crop
 from app.services.virkemidler import fravalgte_udlaeg_koder, virkemiddel_tilladt
@@ -605,6 +608,8 @@ def evaluate_with_overrides(
     crop_rule: FieldCropRule | None = None,
     excluded_crop_codes: frozenset[int] = frozenset(),
     planning_years: int = NUM_YEARS,
+    interval_rules: Sequence[CropIntervalRule] = (),
+    crop_history: Mapping[str, int | None] | None = None,
 ) -> RotationCandidateEvaluation | None:
     """Evaluate a candidate after applying manual changes to the library result.
 
@@ -644,6 +649,11 @@ def evaluate_with_overrides(
     if excluded_crop_codes and not excluded_crop_codes.isdisjoint(afgrode_seq[:active_len]):
         return None
     if crop_rule and not crop_rule.allows(afgrode_seq[:active_len], base_ref.saedskiftevariant):
+        return None
+    # The optimization passes the afgrødeafstand rules so a shift that brings a
+    # crop too close to the mark's reported history is no option at all. A
+    # manual edit passes none: it is the user's own choice and only gets a warning.
+    if interval_rules and interval_conflicts(afgrode_seq, crop_history, interval_rules):
         return None
 
     if overrides or start_year != 1:

@@ -220,6 +220,7 @@ def execute(
                     for i, v in enumerate(getattr(solved.output, "total_n_load_by_year", ()))
                 },
                 quota_trades=list(getattr(solved, "quota_trades", ())),
+                warnings=list(getattr(snapshot, "warnings", ())),
             )
             with _timed_phase(
                 "persist_result", simulation_id, run_id, field_count=len(snapshot[1])
