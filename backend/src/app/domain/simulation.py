@@ -13,6 +13,11 @@ from app.domain.soil import is_sandjord
 
 # (afgrode_kode, kg N/ha, is husdyrgødning): hashable for the evaluator's caches.
 AutumnPlan = tuple[tuple[int, float, bool], ...]
+# (afgrode_kode, kg N/ha): the N a permanent crop gets instead of its norm.
+PermanentNPlan = tuple[tuple[int, float], ...]
+
+# How far above its N-norm a permanent crop may be fertilised, in kg N/ha.
+PERMANENT_CROP_N_ABOVE_NORM = 100
 
 
 class AutumnAllocation(CamelModel):
@@ -21,6 +26,20 @@ class AutumnAllocation(CamelModel):
     afgrode_kode: int = Field(gt=0)
     kg_n_ha: float = Field(gt=0, allow_inf_nan=False)
     fertiliser: Literal["mineral", "manure"] = "mineral"
+
+
+class PermanentCropN(CamelModel):
+    """The N a permanent crop gets in every year, instead of its N-norm.
+
+    A permanent crop (juletræer, permanent græs, ...) has no yield-response
+    curve, so the N-norm% levels never touch it, and in practice it is often
+    fertilised below or above the norm. The amount applies to every field that
+    grows the crop, locked to it or through a chosen rotation, and does not
+    change the crop's udbyttenorm.
+    """
+
+    afgrode_kode: int = Field(gt=0)
+    kg_n_ha: float = Field(ge=0, allow_inf_nan=False)
 
 # The two N ceilings of the økologisk arealstøtte, in kg utilised N per ha
 # harmoniareal as a farm average: the basis støtte allows 107, and the tillæg
@@ -70,6 +89,20 @@ class GodningSettings(CamelModel):
             (allocation.afgrode_kode, allocation.kg_n_ha, allocation.fertiliser == "manure")
             for allocation in self.autumn_allocations
         )
+
+    # Empty means every permanent crop is fertilised at its N-norm.
+    permanent_crop_n: list[PermanentCropN] = Field(default_factory=list)
+
+    @field_validator("permanent_crop_n")
+    @classmethod
+    def validate_permanent_crop_n(cls, value: list[PermanentCropN]) -> list[PermanentCropN]:
+        codes = [entry.afgrode_kode for entry in value]
+        if len(codes) != len(set(codes)):
+            raise ValueError("Permanent crop N must use unique afgrode_kode values")
+        return value
+
+    def permanent_n_plan(self) -> PermanentNPlan:
+        return tuple((entry.afgrode_kode, entry.kg_n_ha) for entry in self.permanent_crop_n)
 
     # An økologisk farm chooses one of the arealstøtte's two ceilings on its
     # average utilised N per ha harmoniareal. Konventionel simulations ignore it.

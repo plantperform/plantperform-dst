@@ -13,7 +13,8 @@ from app.data.repository import get_farm, get_registry_soil_data_batch, list_fie
 from app.domain.base import CamelModel
 from app.domain.rotation_candidate import RotationCandidateEvaluation, RotationCandidateRef
 from app.domain.saedskifte import RotationDefinitionError
-from app.domain.simulation import GodningSettings
+from app.domain.simulation import PERMANENT_CROP_N_ABOVE_NORM, GodningSettings
+from app.services.economics.db_calculator import KONVENTIONEL, OEKOLOGISK, mangler_oekonomi
 from app.services.rotations import (
     afgroede_normer,
     autumn_n,
@@ -91,6 +92,22 @@ class AutumnCropOption(CamelModel):
     group: str
     norm_min_kg_n_ha: float
     norm_max_kg_n_ha: float
+
+
+class PermanentCropOption(CamelModel):
+    """A permanent crop whose N the simulation may set instead of its norm."""
+
+    afgrode_kode: int
+    navn: str
+    norm_min_kg_n_ha: float
+    norm_max_kg_n_ha: float
+    # The most the crop may get: its highest norm plus the allowed excess.
+    max_kg_n_ha: float
+    # The udbyttenorm the N does not change, for crops that have one.
+    udbyttenorm: float | None = None
+    udbytteenhed: str | None = None
+    # Whether the crop has economics at all; without it the N costs nothing.
+    har_oekonomi: bool = True
 
 
 class GodningPresetOption(CamelModel):
@@ -276,6 +293,52 @@ def list_autumn_crops(
     return options
 
 
+@router.get("/permanent-crops", response_model=list[PermanentCropOption])
+def list_permanent_crops(
+    _: FarmMember,
+    afgrode_kode: Annotated[list[int] | None, Query()] = None,
+    jbnr: Annotated[list[int] | None, Query()] = None,
+    only_organic: bool = False,
+    oekologisk: bool = False,
+) -> list[PermanentCropOption]:
+    """Return the permanent crops among the given codes whose N can be set.
+
+    Each has its N-norm range on the given soil types, or on all of them when
+    none is given, and the most it may get. A code that is not a permanent
+    crop, or has no norm, is left out: nothing says how it would be fertilised.
+    only_organic picks the norms like the simulation's gødning choice does;
+    oekologisk is the driftsform, which decides whether the crop has economics.
+    """
+    driftsform = OEKOLOGISK if oekologisk else KONVENTIONEL
+    soil_types = jbnr or _ALL_JB_NUMBERS
+    options = []
+    for code in sorted(set(afgrode_kode or [])):
+        if not afgroede_normer.is_permanent_afgrode(code):
+            continue
+        norms = autumn_n.norm_range(code, soil_types, only_organic)
+        if norms is None:
+            continue
+        norm = next(
+            found
+            for jb_number in soil_types
+            if (found := afgroede_normer.lookup_norm(code, jb_number, False, only_organic))
+            and found["n_norm"]
+        )
+        options.append(
+            PermanentCropOption(
+                afgrode_kode=code,
+                navn=_crop_name(code),
+                norm_min_kg_n_ha=norms[0],
+                norm_max_kg_n_ha=norms[1],
+                max_kg_n_ha=norms[1] + PERMANENT_CROP_N_ABOVE_NORM,
+                udbyttenorm=norm.get("udbyttenorm") or None,
+                udbytteenhed=norm.get("udbytteenhed") or None,
+                har_oekonomi=not mangler_oekonomi(code, driftsform),
+            )
+        )
+    return options
+
+
 @router.get("/afgrode-koder", response_model=list[AfgrodeKodeOption])
 def list_afgrode_koder(_: FarmMember) -> list[AfgrodeKodeOption]:
     return choices.list_afgrode_koder()
@@ -419,6 +482,7 @@ def evaluate_rotation_candidates(
                     org_n_topsoil=org_n_topsoil,
                     s_soil=s_soil,
                     autumn_plan=request.godning.autumn_plan(),
+                    permanent_n=request.godning.permanent_n_plan(),
                 )
                 for ref in request.candidate_refs
             ]

@@ -27,6 +27,7 @@ from app.domain.simulation import (
     OEKO_N_LOFT_BASIS,
     AutumnPlan,
     GodningSettings,
+    PermanentNPlan,
     Simulation,
     gets_oeko_n_tillaeg,
 )
@@ -71,6 +72,7 @@ def compute_n_inputs(
     driftsform: str = KONVENTIONEL,
     autumn_kg_n: float = 0.0,
     autumn_manure: bool = False,
+    n_kg_ha: float | None = None,
 ) -> dict:
     """Calculate the N inputs of one position's crop, such as mncs, g0 and autumn_n.
 
@@ -109,6 +111,12 @@ def compute_n_inputs(
     only one kind of gødning the moved N is that kind, whatever autumn_manure
     says. Autumn husdyrgødning comes out of the crop's own husdyrgødning; autumn
     handelsgødning leaves less room for it, as gødning stops at the norm.
+
+    n_kg_ha is the amount a permanent crop gets instead of its norm (see
+    GodningSettings.permanent_crop_n). It replaces the norm as the total
+    available N, N-norm% included, so the crop can also get more than the
+    norm; n_norm still reports the crop's own norm. A crop without a norm is
+    left alone, since nothing says how it would be fertilised.
     """
     norm = afgroede_normer.lookup_norm(afgrode_kode, jbnr, irrigated, only_organic)
     prev_norm = (
@@ -134,8 +142,11 @@ def compute_n_inputs(
     below_norm = har_udbytterespons(afgrode_kode, driftsform) and (
         driftsform != OEKOLOGISK or norm.get("driftsform") == OEKOLOGISK
     )
-    pct = float(n_norm_pct) if below_norm else 100.0
-    net_scaled = max(0.0, norm["n_norm"] * pct / 100.0 - fv_forfrugt)
+    if n_kg_ha is not None:
+        net_scaled = max(0.0, n_kg_ha - fv_forfrugt)
+    else:
+        pct = float(n_norm_pct) if below_norm else 100.0
+        net_scaled = max(0.0, norm["n_norm"] * pct / 100.0 - fv_forfrugt)
 
     if driftsform == OEKOLOGISK:
         eff_org = net_scaled
@@ -215,6 +226,7 @@ def evaluate_sequence_for_mark(
     s_soil: float | None = None,
     economics_key: str = "",
     autumn_plan: AutumnPlan = (),
+    permanent_n: PermanentNPlan = (),
     oeko_n_loft: int = OEKO_N_LOFT_BASIS,
     planning_years: int = NUM_YEARS,
 ) -> RotationCandidateEvaluation:
@@ -244,6 +256,9 @@ def evaluate_sequence_for_mark(
     a crop stands in autumn follows the cycle, also for position 0. The first
     crop's autumn is 2026, which is outside the planning window. The final
     scored year includes autumn N for the crop just beyond that window.
+
+    permanent_n gives a permanent crop its own N in every position it stands
+    in, instead of its norm.
     """
     n_norm_pct = float(result_ref.n_norm_pct)
 
@@ -295,6 +310,7 @@ def evaluate_sequence_for_mark(
         return udlaeg_seq[idx % active_len]
 
     autumn_by_crop = {code: (kg_n, manure) for code, kg_n, manure in autumn_plan}
+    n_by_crop = dict(permanent_n)
 
     def autumn_for(i: int) -> tuple[float, bool]:
         code = afgrode_seq[i]
@@ -321,6 +337,7 @@ def evaluate_sequence_for_mark(
             irrigated_at(afgrode_seq[i]),
             driftsform,
             *autumn_for(i),
+            n_kg_ha=n_by_crop.get(afgrode_seq[i]),
         )
         for i in positions
     ]
@@ -497,6 +514,7 @@ def evaluate_candidate_for_mark(
     s_soil: float | None = None,
     economics_key: str = "",
     autumn_plan: AutumnPlan = (),
+    permanent_n: PermanentNPlan = (),
     oeko_n_loft: int = OEKO_N_LOFT_BASIS,
     planning_years: int = NUM_YEARS,
 ) -> RotationCandidateEvaluation | None:
@@ -534,6 +552,7 @@ def evaluate_candidate_for_mark(
         s_soil=s_soil,
         economics_key=economics_key,
         autumn_plan=autumn_plan,
+        permanent_n=permanent_n,
         oeko_n_loft=oeko_n_loft,
     )
 
@@ -556,8 +575,9 @@ def evaluation_args(
     """Use the same field inputs for manual edits, shifts and winning reports."""
     percolation, org_n, s_soil = soil_data or (None, None, None)
     return {
-        **simulation.godning.model_dump(exclude={"autumn_allocations"}),
+        **simulation.godning.model_dump(exclude={"autumn_allocations", "permanent_crop_n"}),
         "autumn_plan": simulation.godning.autumn_plan(),
+        "permanent_n": simulation.godning.permanent_n_plan(),
         "planning_years": simulation.optimization_settings.planning_years,
         "jbnr": jbnr,
         "irrigated_crops": simulation.vanding.crops_for(imk_id, jbnr),
@@ -601,6 +621,7 @@ def evaluate_with_overrides(
     s_soil: float | None = None,
     economics_key: str = "",
     autumn_plan: AutumnPlan = (),
+    permanent_n: PermanentNPlan = (),
     oeko_n_loft: int = OEKO_N_LOFT_BASIS,
     crop_rule: FieldCropRule | None = None,
     excluded_crop_codes: frozenset[int] = frozenset(),
@@ -681,6 +702,7 @@ def evaluate_with_overrides(
         s_soil=s_soil,
         economics_key=economics_key,
         autumn_plan=autumn_plan,
+        permanent_n=permanent_n,
         oeko_n_loft=oeko_n_loft,
     )
 
@@ -786,6 +808,7 @@ def generate_candidates_for_field(
             s_soil=s_soil,
             economics_key=economics_key,
             autumn_plan=godning.autumn_plan(),
+            permanent_n=godning.permanent_n_plan(),
             oeko_n_loft=godning.oeko_n_loft,
         )
         for item in prepared
@@ -841,5 +864,6 @@ def generate_permanent_crop_candidate(
         s_soil=s_soil,
         economics_key=economics_key,
         autumn_plan=godning.autumn_plan(),
+        permanent_n=godning.permanent_n_plan(),
         oeko_n_loft=godning.oeko_n_loft,
     )
