@@ -508,6 +508,7 @@ def prepare_simulation_field(
 
     candidates: list[RotationCandidateEvaluation] = []
     real_history = None
+    free_permanent_candidate = None
     if registry_row is not None:
         real_history = _real_history_for_context(registry_row, jbnr)
 
@@ -516,13 +517,20 @@ def prepare_simulation_field(
         # sædskifte to pick from: none of the chosen sædskiftevarianter
         # ever include it. Auto-lock it to a candidate that keeps
         # growing that same afgrøde instead of leaving it with zero
-        # candidates and failing "Optimér".
+        # candidates and failing "Optimér". That happens once, while the
+        # mark has no result yet; from then on the lock is the user's. A
+        # mark they unlock stays free, with the permanent afgrøde as one
+        # choice beside the simulation's sædskifter.
         permanent = is_permanent_afgrode(latest_crop_code)
         rule = request.optimization_settings.crop_rule_for(copied_field, permanent=permanent)
+        seeding = (
+            permanent and copied_field.rotation_id is None and not copied_field.allowed_rotation_ids
+        )
         if permanent and rule and not rule.allows([latest_crop_code], "permanent"):
             # An explicit lock is checked against its actual (possibly edited)
-            # sequence in preparation. Otherwise this crop is the mark's only choice.
-            if not copied_field.allowed_rotation_ids:
+            # sequence in preparation, and a free mark picks among the
+            # sædskifter the rule allows. A new mark has no other choice yet.
+            if seeding:
                 raise OptimizationInfeasibleError(
                     f"Marken {copied_field.name} har en permanent afgrøde, "
                     "som markens begrænsninger ikke tillader."
@@ -545,21 +553,26 @@ def prepare_simulation_field(
             )
             candidates.append(permanent_candidate)
             locked_id = permanent_candidate.ref.to_id()
-            copied_field = copied_field.model_copy(
-                update={
-                    "rotation_id": locked_id,
-                    "allowed_rotation_ids": [locked_id],
-                    # Without this, crop_rotation keeps whatever "Tilføj
-                    # marker" seeded it with - the mark's actual 2024-2026
-                    # history (see evaluate_real_history_for_field above) -
-                    # instead of the forward-looking locked afgrøde. The two
-                    # only coincidentally match when the history happens to
-                    # already be a flat repeat of the 2026 afgrøde.
-                    "crop_rotation": [y.year for y in permanent_candidate.years],
-                    # Store the same projected figures used by optimization.
-                    **_candidate_figures(copied_field, permanent_candidate),
-                },
-            )
+            if seeding or copied_field.allowed_rotation_ids == [locked_id]:
+                copied_field = copied_field.model_copy(
+                    update={
+                        "rotation_id": locked_id,
+                        "allowed_rotation_ids": [locked_id],
+                        # Without this, crop_rotation keeps whatever "Tilføj
+                        # marker" seeded it with - the mark's actual 2024-2026
+                        # history (see evaluate_real_history_for_field above) -
+                        # instead of the forward-looking locked afgrøde. The two
+                        # only coincidentally match when the history happens to
+                        # already be a flat repeat of the 2026 afgrøde.
+                        "crop_rotation": [y.year for y in permanent_candidate.years],
+                        # Store the same projected figures used by optimization.
+                        **_candidate_figures(copied_field, permanent_candidate),
+                    },
+                )
+            else:
+                # The solver may still pick it; the winner is read back from
+                # here, as a locked mark's is from fixed_candidate.
+                free_permanent_candidate = permanent_candidate
 
     if request.saedskiftevarianter and request.n_norm_procenter:
         candidates.extend(
@@ -586,6 +599,8 @@ def prepare_simulation_field(
             )
         )
     setup = split_field(_dump(copied_field))
+    if free_permanent_candidate is not None:
+        setup["permanent_candidate"] = _dump(free_permanent_candidate)
     if copied_field.rotation_id is None:
         baseline = baseline_simulation_candidate(
             copied_field, registry_row, economics_key=economics_key
@@ -643,10 +658,10 @@ def list_scenario_afgrodekoder(
     auto-lock's synthetic "permanent:<afgrode_kode>:100" candidate
     deliberately never appears here even though it never comes from the
     sædskifte library either: that afgrøde isn't in any sædskifte to
-    exclude, the mark it belongs to is never a decision variable in the
-    first place (orchestrator._build_options/_locked_field_contribution),
-    and listing it only invited deselecting a checkbox that could never do
-    anything.
+    exclude, a mark locked to it is never a decision variable
+    (orchestrator._build_options/_locked_field_contribution), an unlocked
+    one keeps it as a choice the exclusion never touches, and listing it
+    only invited deselecting a checkbox that could never do anything.
     """
     with SessionLocal() as session:
         simulation = _get_simulation(session, farm_id, simulation_id, email)

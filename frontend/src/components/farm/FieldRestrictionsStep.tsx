@@ -71,6 +71,10 @@ type FieldRestrictionsStepProps = {
   error: string | null
   onRulesChange: (rules: FieldCropRules) => void
   onSmallFieldRuleChange: (rule: SmallFieldRule | null) => void
+  // Unlocks a field at once, like Lås op under Regler. Absent until the
+  // simulation has fields of its own to unlock.
+  onUnlock?: (field: FieldRecord) => void
+  unlockingFieldId?: string | null
   fullscreen?: boolean
 }
 
@@ -88,6 +92,8 @@ export const FieldRestrictionsStep = ({
   error,
   onRulesChange,
   onSmallFieldRuleChange,
+  onUnlock,
+  unlockingFieldId = null,
   fullscreen = false,
 }: FieldRestrictionsStepProps) => {
   const [selected, setSelected] = useState<string[]>([])
@@ -98,10 +104,14 @@ export const FieldRestrictionsStep = ({
     ids: string[]
   } | null>(null)
 
+  // A permanent crop locks the field at its first run; unlocked, the field
+  // is one like any other.
   const fixedReason = (field: FieldRecord) =>
     isFieldLocked(field)
-      ? 'Låst'
-      : permanentCropOf(field, crops)
+      ? permanentCropOf(field, crops)
+        ? 'Permanent afgrøde'
+        : 'Låst'
+      : field.rotationId === null && permanentCropOf(field, crops)
         ? 'Permanent afgrøde'
         : null
   const selectable = fields.filter((field) => fixedReason(field) === null)
@@ -145,7 +155,11 @@ export const FieldRestrictionsStep = ({
     variants.map((variant) => describeRotation(options, variant)).join(', ')
   const describeField = (field: FieldRecord): string[] => {
     const reason = fixedReason(field)
-    if (reason !== null) return [`${reason}, kan ikke vælges`]
+    if (reason !== null)
+      return [
+        `${reason}, kan ikke vælges`,
+        ...(isFieldLocked(field) && onUnlock ? ['Lås marken op i listen'] : []),
+      ]
     const rule = effective[field.id]
     const forbidden = rule ? forbiddenCropCodes(rule, offeredCodes) : []
     const lines = [
@@ -311,7 +325,7 @@ export const FieldRestrictionsStep = ({
                       </span>
                       {note ? (
                         <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-                          {reason === 'Låst' ? (
+                          {isFieldLocked(field) ? (
                             <Lock className="size-3" aria-hidden="true" />
                           ) : !reason && field.id in effective ? (
                             <RestrictionSwatch state="restricted" />
@@ -320,6 +334,19 @@ export const FieldRestrictionsStep = ({
                         </span>
                       ) : null}
                     </label>
+                    {isFieldLocked(field) && onUnlock ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        className="mr-1.5 shrink-0 text-xs font-semibold text-rules hover:bg-rules/10 hover:text-rules"
+                        loading={unlockingFieldId === field.id}
+                        aria-label={`Lås op ${fieldDisplayName(field)}`}
+                        onClick={() => onUnlock(field)}
+                      >
+                        Lås op
+                      </Button>
+                    ) : null}
                     {exempt || smallIds.has(field.id) ? (
                       <SmallFieldExemptionButton
                         field={field}

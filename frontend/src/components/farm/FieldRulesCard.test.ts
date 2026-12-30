@@ -54,7 +54,6 @@ describe('FieldRulesCard', () => {
           null,
           createElement(FieldRulesCard, {
             active: true,
-            crops: [],
             forbiddenCropsByField: {},
             lockingFieldId: null,
             hoveredFieldId: null,
@@ -95,6 +94,44 @@ describe('FieldRulesCard', () => {
     expect(rowText('8-1')).not.toContain('Optimeringen vælger')
     expect(rowText('9-0')).toContain('Alle i simuleringen')
     expect(rowText('9-0')).toContain('Optimeringen vælger')
+  })
+
+  it('treats a permanent crop as fixed only while the field is locked', async () => {
+    const grass = {
+      cropCode: 252,
+      cropName: 'Permanent græs',
+      undersownCropCode: null,
+      undersownCropName: null,
+    }
+    await renderCard({
+      fields: [
+        {
+          ...field('8-1'),
+          rotationId: 'permanent:252:100',
+          allowedRotationIds: ['permanent:252:100'],
+          cropRotation: [grass],
+        },
+        {
+          ...field('9-0'),
+          rotationId: 'permanent:252:100',
+          cropRotation: [grass],
+        },
+      ],
+      rules: {},
+      allowedRotationsByField: {},
+      blockedFieldIds: [],
+    })
+
+    expect(rowText('8-1')).toContain('Låst')
+    expect(rowText('8-1')).toContain('Lås op')
+    expect(
+      container.querySelector('[aria-label="Udeluk afgrøder på 8-1"]'),
+    ).toBeNull()
+    expect(rowText('9-0')).toContain('Alle i simuleringen')
+    expect(rowText('9-0')).not.toContain('Låst')
+    expect(
+      container.querySelector('[aria-label="Udeluk afgrøder på 9-0"]'),
+    ).not.toBeNull()
   })
 
   it('warns about a free field that can get no rotation', async () => {

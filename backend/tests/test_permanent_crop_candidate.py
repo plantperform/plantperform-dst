@@ -11,6 +11,7 @@ os.environ.setdefault(
 from app.data import repository
 from app.data.simulation_store import split_field
 from app.domain.field import FieldRecord
+from app.domain.optimization import OptimizationInfeasibleError, OptimizationSettings
 from app.domain.rotation_candidate import RotationCandidateRef, RotationPositionOverride
 from app.domain.simulation import GodningSettings, Simulation
 from app.services.scenario import candidate_evaluator
@@ -198,9 +199,8 @@ class PermanentCropCandidateTests(unittest.TestCase):
         ):
             self.assertIsNone(self.preview(variant="ukendt"))
 
-    def prepare_field_locked_to(self, candidate):
-        rotation_id = candidate.ref.to_id()
-        field = FieldRecord(
+    def field(self, rotation_id, allowed_rotation_ids):
+        return FieldRecord(
             id="field",
             farm_id="farm",
             name="1-0",
@@ -209,12 +209,20 @@ class PermanentCropCandidateTests(unittest.TestCase):
             n_load=0,
             leaching=0,
             rotation_id=rotation_id,
-            allowed_rotation_ids=[rotation_id],
+            allowed_rotation_ids=allowed_rotation_ids,
         )
+
+    def prepare_field_locked_to(self, candidate):
+        rotation_id = candidate.ref.to_id()
+        field = self.field(rotation_id, [rotation_id])
         setup = {
             **split_field(field.model_dump(mode="json")),
             "fixed_candidate": candidate.model_dump(mode="json"),
         }
+        snapshot = self.prepare_field(field, setup)
+        return snapshot.fields[0], snapshot.setup_fields["field"]["fixed_candidate"]
+
+    def prepare_field(self, field, setup, settings=None):
         registry = {
             "jbnr": 3,
             "crop_history": {"2026": PERMANENT_GRASS},
@@ -228,16 +236,14 @@ class PermanentCropCandidateTests(unittest.TestCase):
             name="Test",
             created_at="2026-10-30",
             godning=ORGANIC,
+            optimization_settings=settings or OptimizationSettings(),
         )
         with (
             patch.object(repository, "is_permanent_afgrode", return_value=True),
             patch.object(repository, "real_history_lookback", return_value=HISTORY),
             patch.object(repository, "_soil_data_for_context", return_value=None),
         ):
-            snapshot = preparation.prepare(
-                simulation, [field], {"field": setup}, {"field": registry}
-            )
-        return snapshot.fields[0], snapshot.setup_fields["field"]["fixed_candidate"]
+            return preparation.prepare(simulation, [field], {"field": setup}, {"field": registry})
 
     def test_preparing_again_keeps_a_saved_edit_of_a_permanent_field(self) -> None:
         edited = self.preview(
@@ -255,6 +261,49 @@ class PermanentCropCandidateTests(unittest.TestCase):
         self.assertEqual(field.rotation_id, locked.ref.to_id())
         self.assertEqual(field.crop_rotation[0].afgrode_kode, PERMANENT_GRASS)
         self.assertIsNone(candidate["base_ref"])
+
+    def test_a_new_permanent_field_is_locked_on_its_first_preparation(self) -> None:
+        field = self.field(None, [])
+        snapshot = self.prepare_field(field, split_field(field.model_dump(mode="json")))
+        locked_id = self.candidate(ORGANIC).ref.to_id()
+        self.assertEqual(snapshot.fields[0].rotation_id, locked_id)
+        self.assertEqual(snapshot.fields[0].allowed_rotation_ids, [locked_id])
+        self.assertNotIn("permanent_candidate", snapshot.setup_fields["field"])
+
+    def test_an_unlocked_permanent_field_stays_free_with_its_crop_as_one_choice(self) -> None:
+        locked = self.candidate(ORGANIC)
+        rotation_id = locked.ref.to_id()
+        field = self.field(rotation_id, [])
+        # What unlocking leaves behind: the old lock's candidate as a manual one.
+        setup = {
+            **split_field(field.model_dump(mode="json")),
+            "manual_candidate": locked.model_dump(mode="json"),
+        }
+        snapshot = self.prepare_field(field, setup)
+        self.assertEqual(snapshot.fields[0].allowed_rotation_ids, [])
+        self.assertNotIn("fixed", snapshot.setup_fields["field"])
+        [row] = snapshot.candidates
+        self.assertEqual([c.ref.to_id() for c in row.candidates], [rotation_id])
+        stored = snapshot.setup_fields["field"]["permanent_candidate"]
+        self.assertEqual(RotationCandidateRef.model_validate(stored["ref"]).to_id(), rotation_id)
+        winner = preparation._hydrate(snapshot, {"field": row.candidates[0]})
+        self.assertEqual(winner["field"].ref.to_id(), rotation_id)
+        self.assertEqual(winner["field"].avg_db_kr_ha, locked.avg_db_kr_ha)
+
+    def test_a_free_permanent_field_whose_rule_forbids_the_crop_is_an_ordinary_mark(self) -> None:
+        field = self.field(self.candidate(ORGANIC).ref.to_id(), [])
+        settings = OptimizationSettings.model_validate(
+            {"fieldCropRules": {"field": {"mode": "blacklist", "afgrodeKoder": [PERMANENT_GRASS]}}}
+        )
+        # No sædskifter are chosen, so the mark ends with no choice at all -
+        # the ordinary error, not the permanent-afgrøde one, and no lock.
+        with (
+            patch.object(
+                repository, "generate_permanent_crop_candidate", side_effect=AssertionError("lock")
+            ),
+            self.assertRaisesRegex(OptimizationInfeasibleError, "ingen sædskifter"),
+        ):
+            self.prepare_field(field, split_field(field.model_dump(mode="json")), settings)
 
 
 if __name__ == "__main__":

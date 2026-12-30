@@ -29,7 +29,6 @@ import {
 } from '@/lib/field-domain'
 import { compareFields } from '@/lib/field-sort'
 import { cropLabel } from '@/lib/crop-label'
-import { permanentCropOf } from '@/lib/simulation-form'
 import { cn } from '@/lib/utils'
 
 const ROW_GRID_CLASS =
@@ -57,7 +56,6 @@ type FieldRuleRowProps = {
   allowedRotationCount: number | null
   allowedRotations: string[]
   blocked: boolean
-  permanent: boolean
   smallField: 'covered' | 'exempt' | null
   hovered: boolean
   locking: boolean
@@ -78,7 +76,6 @@ const FieldRuleRow = ({
   allowedRotationCount,
   allowedRotations,
   blocked,
-  permanent,
   smallField,
   hovered,
   locking,
@@ -110,9 +107,7 @@ const FieldRuleRow = ({
       )}
     >
       {allowedRotationCount === null
-        ? permanent
-          ? 'Permanent afgrøde'
-          : 'Alle i simuleringen'
+        ? 'Alle i simuleringen'
         : allowedRotationCount === 0
           ? 'Ingen'
           : `${allowedRotationCount} valgt`}
@@ -163,7 +158,7 @@ const FieldRuleRow = ({
           ) : null
         }
       >
-        {locked || readOnly || permanent ? (
+        {locked || readOnly ? (
           allowedRotations.length > 0 ? (
             <span tabIndex={0} className={cn('w-fit', TOOLTIP_TRIGGER_CLASS)}>
               {allowedLabel}
@@ -338,7 +333,6 @@ type FieldRulesCardProps = {
   active: boolean
   fields: FieldRecord[]
   rules: FieldCropRules
-  crops: CropCodeOption[]
   forbiddenCropsByField: Record<string, CropCodeOption[]>
   allowedRotationsByField: Record<string, string[]>
   blockedFieldIds: string[]
@@ -362,7 +356,6 @@ export const FieldRulesCard = ({
   active,
   fields,
   rules,
-  crops,
   forbiddenCropsByField,
   allowedRotationsByField,
   blockedFieldIds,
@@ -457,7 +450,6 @@ export const FieldRulesCard = ({
       }
       allowedRotations={allowedRotationsByField[field.id] ?? NO_ROTATIONS}
       blocked={blockedFieldIds.includes(field.id)}
-      permanent={Boolean(permanentCropOf(field, crops))}
       smallField={
         exemptFieldIds.includes(field.id)
           ? 'exempt'

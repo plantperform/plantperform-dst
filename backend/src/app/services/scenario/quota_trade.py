@@ -127,7 +127,8 @@ def create_trade_simulation(
     for rotation in point.rotations:
         if rotation.base_ref.saedskiftevariant == PERMANENT:
             # A mark with a permanent afgrøde keeps it in every plan. It has no
-            # library rotation to apply, and the run locks it to its afgrøde.
+            # library rotation to apply: a locked mark keeps its lock in the
+            # copy, and a free one has the afgrøde among its choices.
             continue
         target = ids.get(rotation.field_id)
         applied = None

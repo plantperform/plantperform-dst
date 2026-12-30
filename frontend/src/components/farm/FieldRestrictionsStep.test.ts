@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, createElement } from 'react'
+import { act, type ComponentProps, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -52,12 +52,12 @@ describe('FieldRestrictionsStep', () => {
     container.remove()
   })
 
-  const renderStep = (props: {
-    rules: FieldCropRules
-    smallFieldRule?: SmallFieldRule | null
-    onRulesChange?: (rules: FieldCropRules) => void
-    onSmallFieldRuleChange?: (rule: SmallFieldRule | null) => void
-  }) =>
+  const renderStep = (
+    props: Partial<ComponentProps<typeof FieldRestrictionsStep>> & {
+      rules: FieldCropRules
+      smallFieldRule?: SmallFieldRule | null
+    },
+  ) =>
     act(async () =>
       root.render(
         createElement(FieldRestrictionsStep, {
@@ -95,6 +95,89 @@ describe('FieldRestrictionsStep', () => {
         }),
       ),
     )
+
+  it('unlocks a locked field from the list and lets a freed permanent field be chosen', async () => {
+    const onUnlock = vi.fn()
+    const grass = {
+      cropCode: 252,
+      cropName: 'Permanent græs',
+      undersownCropCode: null,
+      undersownCropName: null,
+    }
+    const locked = {
+      ...field('1-0'),
+      rotationId: '12:1:100',
+      allowedRotationIds: ['12:1:100'],
+    }
+    const freed = {
+      ...field('2-0'),
+      rotationId: 'permanent:252:100',
+      cropRotation: [grass],
+    }
+    const lockedPermanent = {
+      ...field('3-0'),
+      rotationId: 'permanent:252:100',
+      allowedRotationIds: ['permanent:252:100'],
+      cropRotation: [grass],
+    }
+    const newPermanent = { ...field('4-0'), cropRotation: [grass] }
+    await renderStep({
+      rules: {},
+      fields: [locked, freed, lockedPermanent, newPermanent],
+      crops: [
+        { code: 1, name: 'Vårbyg', permanent: false },
+        { code: 252, name: 'Permanent græs', permanent: true },
+      ],
+      onUnlock,
+    })
+
+    const row = (name: string) =>
+      [...container.querySelectorAll('ul[aria-label="Marker"] li')].find(
+        (item) => item.textContent?.startsWith(name),
+      )!
+    const checkbox = (name: string) =>
+      row(name).querySelector<HTMLInputElement>('input[type="checkbox"]')!
+    expect(row('1-0').textContent).toContain('Låst')
+    expect(checkbox('1-0').disabled).toBe(true)
+    expect(row('2-0').textContent).not.toContain('Permanent afgrøde')
+    expect(checkbox('2-0').disabled).toBe(false)
+    expect(row('3-0').textContent).toContain('Permanent afgrøde')
+    expect(checkbox('3-0').disabled).toBe(true)
+    expect(row('4-0').textContent).toContain('Permanent afgrøde')
+    expect(checkbox('4-0').disabled).toBe(true)
+    expect(
+      [...container.querySelectorAll('button[aria-label^="Lås op"]')].map(
+        (button) => button.getAttribute('aria-label'),
+      ),
+    ).toEqual(['Lås op 1-0', 'Lås op 3-0'])
+    expect(mapProps.describeField(locked)).toEqual([
+      'Låst, kan ikke vælges',
+      'Lås marken op i listen',
+    ])
+    expect(mapProps.describeField(freed)).toEqual(['Uden begrænsninger'])
+
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>('button[aria-label="Lås op 3-0"]')!
+        .click(),
+    )
+    expect(onUnlock).toHaveBeenCalledWith(lockedPermanent)
+  })
+
+  it('offers no Lås op when the dialog cannot unlock', async () => {
+    await renderStep({
+      rules: {},
+      fields: [
+        {
+          ...field('1-0'),
+          rotationId: '12:1:100',
+          allowedRotationIds: ['12:1:100'],
+        },
+      ],
+    })
+    expect(container.querySelector('button[aria-label^="Lås op"]')).toBeNull()
+    expect(mapProps.describeField(field('1-0'))).toEqual(['Uden begrænsninger'])
+  })
 
   it('describes a field for the hover card on the map', async () => {
     await renderStep({ rules })

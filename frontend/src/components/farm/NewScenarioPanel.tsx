@@ -16,7 +16,11 @@ import {
   useRotationCategories,
   useRotationNNormPercentages,
 } from '@/api/hooks'
-import { createSimulation, updateSimulation } from '@/api/mutations'
+import {
+  createSimulation,
+  updateSimulation,
+  updateSimulationField,
+} from '@/api/mutations'
 import { useOwnRotationDefinitions } from '@/api/own-rotations'
 import {
   useOptimizationRun,
@@ -196,7 +200,7 @@ export const NewScenarioPanel = ({
   const soilTypeNumbers = Array.from(
     new Set(effectiveFields.flatMap((field) => field.soilTypeNumber ?? [])),
   ).sort((left, right) => left - right)
-  const { startRun } = useOptimizationRunActions()
+  const { startRun, markStale } = useOptimizationRunActions()
   const run = useOptimizationRun(source?.id)
   const running =
     run?.status === 'running' ||
@@ -301,19 +305,43 @@ export const NewScenarioPanel = ({
   // Saving the grænser under Regler does not change the revision, so the
   // constraints are part of the key: reopening after such a save starts from
   // the saved grænser instead of the ones the panel held before.
+  const sourceKey =
+    source === null
+      ? null
+      : `${source.id}:${source.name}:${JSON.stringify(source.constraints)}`
   const prefillKey = !open
     ? null
     : source === null
       ? initialRotations
         ? `blank:${initialRotations.farmingSystem}:${initialRotations.rotationVariants.join(',')}`
         : 'blank'
-      : `${source.id}:${source.revision}:${source.name}:${JSON.stringify(source.constraints)}`
+      : `${sourceKey}:${source.revision}`
   const [prefilled, setPrefilled] = useState<{
     key: string
     values: SimulationFormValues | null
     simulation?: Simulation | null
   }>({ key: 'blank', values: null })
-  if (prefillKey !== null && prefillKey !== prefilled.key) {
+  // The prefill key an unlock under Markbegrænsninger was saved under: the
+  // revision it bumps is the panel's own doing, so the other steps' edits
+  // stay instead of starting over.
+  const [unlockedUnder, setUnlockedUnder] = useState<string | null>(null)
+  // Once per opening, after fields load: a yearly cap that is the same in
+  // every year follows the maks. udledning under Regler. Later edits in the
+  // panel keep the two in step themselves.
+  const [yearlySyncedKey, setYearlySyncedKey] = useState<string | null>(null)
+  if (
+    prefillKey !== null &&
+    prefillKey !== prefilled.key &&
+    unlockedUnder !== null &&
+    unlockedUnder === prefilled.key &&
+    sourceKey !== null &&
+    prefilled.key.startsWith(`${sourceKey}:`)
+  ) {
+    setPrefilled({ key: prefillKey, values: null, simulation: source })
+    setYearlySyncedKey(prefillKey)
+    setUnlockedUnder(null)
+  } else if (prefillKey !== null && prefillKey !== prefilled.key) {
+    if (unlockedUnder !== null) setUnlockedUnder(null)
     setOptimizationSettings(
       optimizationSettingsInput(
         source?.optimizationSettings ?? DEFAULT_OPTIMIZATION_SETTINGS,
@@ -349,10 +377,6 @@ export const NewScenarioPanel = ({
     setQuotaTradeTouched(false)
     setSettingsEdited(false)
   }
-  // Once per opening, after fields load: a yearly cap that is the same in
-  // every year follows the maks. udledning under Regler. Later edits in the
-  // panel keep the two in step themselves.
-  const [yearlySyncedKey, setYearlySyncedKey] = useState<string | null>(null)
   if (
     open &&
     prefillKey === prefilled.key &&
@@ -368,6 +392,32 @@ export const NewScenarioPanel = ({
       constraints.maxNLoadByCatchment,
     )
     if (synced !== optimizationSettings) setOptimizationSettings(synced)
+  }
+  const [unlockingFieldId, setUnlockingFieldId] = useState<string | null>(null)
+  // Saved at once, like Lås op under Regler, so the lock is gone whether or
+  // not the rest of the dialog is saved. Only a simulation with fields of its
+  // own has locks; a new one takes the farm's fields, which have none.
+  const canUnlock = source !== null && !usesFarmFields && !running
+  const unlockField = async (field: FieldRecord) => {
+    if (source === null) return
+    setUnlockingFieldId(field.id)
+    setUnlockedUnder(prefilled.key)
+    try {
+      await updateSimulationField(farmId, source.id, field.id, {
+        allowedRotationIds: [],
+      })
+      await Promise.all([
+        mutate(simulationViewKey(farmId, source.id)),
+        needsStoredFields ? storedFields.mutate() : Promise.resolve(),
+      ])
+      markStale(source.id)
+      onError(null)
+    } catch {
+      setUnlockedUnder(null)
+      onError('Kunne ikke låse marken op.')
+    } finally {
+      setUnlockingFieldId(null)
+    }
   }
   const fertiliserSettings = fertiliserSettingsOf(values)
   const limitsError = simulationLimitsError(
@@ -391,10 +441,8 @@ export const NewScenarioPanel = ({
     ),
   }
   useEffect(() => {
-    if (prefilled.values) {
-      reset(prefilled.values)
-      savedSimulation.current = prefilled.simulation ?? null
-    }
+    if (prefilled.values) reset(prefilled.values)
+    savedSimulation.current = prefilled.simulation ?? null
   }, [prefilled, reset])
   const missingCrops =
     categories.length > 0 &&
@@ -1574,6 +1622,10 @@ export const NewScenarioPanel = ({
               }))
               setSettingsEdited(true)
             }}
+            onUnlock={
+              canUnlock ? (field) => void unlockField(field) : undefined
+            }
+            unlockingFieldId={unlockingFieldId}
             fullscreen={fullscreen}
           />
         ) : null}

@@ -1,3 +1,4 @@
+import { Lock } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
@@ -33,8 +34,10 @@ import {
   firstCalendarYear,
   formatNumber,
   formatQuotaAmount,
+  fieldDisplayName,
   getFieldQuotaStatus,
   isFieldCalculated,
+  isFieldLocked,
   QUOTA_STATUS_STYLES,
   type PerHaFigure,
   type QuotaStatus,
@@ -145,6 +148,10 @@ type FieldPanelProps = {
   yearValuesLoading?: boolean
   isDetaching: boolean
   onRequestDetach?: () => void
+  // Unlocks a locked field of the simulation at once, like Lås op under
+  // Regler.
+  locking?: boolean
+  onToggleLock?: (field: FieldRecord) => void
   onCalcOpenChange?: (open: boolean) => void
   onError: (message: string | null) => void
 }
@@ -162,6 +169,8 @@ export const FieldPanel = ({
   yearValuesLoading = false,
   isDetaching,
   onRequestDetach,
+  locking = false,
+  onToggleLock,
   onCalcOpenChange,
   onError,
 }: FieldPanelProps) => {
@@ -251,6 +260,28 @@ export const FieldPanel = ({
                 </span>
               ))}
             </div>
+            {isSimulationView && isFieldLocked(field) ? (
+              <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                <Lock
+                  className="size-3 shrink-0 text-locked"
+                  aria-hidden="true"
+                />
+                <span>Låst til sædskiftet, så Optimér ændrer det ikke.</span>
+                {onToggleLock && !readOnly ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    className="text-xs font-semibold text-rules hover:bg-rules/10 hover:text-rules"
+                    loading={locking}
+                    aria-label={`Lås op ${fieldDisplayName(field)}`}
+                    onClick={() => onToggleLock(field)}
+                  >
+                    Lås op
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
           </div>
           <QuotaStatusPill
             status={quotaStatus}
