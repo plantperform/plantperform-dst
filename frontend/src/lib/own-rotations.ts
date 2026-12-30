@@ -52,9 +52,15 @@ export const copyableLibraryRotationsOf = (
 export const libraryCropOptions = (
   crops: CropCodeOption[],
   library: RotationDefinition[],
+  farmingSystem?: FarmingSystem,
 ): CropCodeOption[] => {
   const libraryCodes = new Set(
     library
+      .filter(
+        (definition) =>
+          farmingSystem === undefined ||
+          definition.farmingSystem === farmingSystem,
+      )
       .flatMap((definition) => definition.variants)
       .flatMap((variant) =>
         variant.positions.map((position) => position.cropCode),

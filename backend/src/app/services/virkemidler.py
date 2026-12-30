@@ -17,7 +17,9 @@ def praecisionsgoedskning_tilladt(afgrode_kode: int | None) -> bool:
 
 
 # The rotation lookup's virkemiddel markers in the udlæg column.
-MELLEMAFGROEDE_KODER = frozenset({9682, 9684})
+MELLEMAFGROEDE_KODE = 9682
+MELLEMAFGROEDE_E_FROEGRAES_KODE = 9684
+MELLEMAFGROEDE_KODER = frozenset({MELLEMAFGROEDE_KODE, MELLEMAFGROEDE_E_FROEGRAES_KODE})
 TIDLIG_SAANING_KODE = 9683
 
 # The udlægskoder that are an efterafgrøde. 9680 (efterafgrøde e. frøgræs) is

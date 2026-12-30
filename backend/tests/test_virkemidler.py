@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from app.services.scenario.candidate_evaluator import _strip_disabled_virkemidler
+from app.services.scenario.candidate_evaluator import _replace_disabled_virkemidler
 from app.services.virkemidler import (
     fravalgte_udlaeg_koder,
     praecisionsgoedskning_tilladt,
@@ -75,6 +75,7 @@ class PraecisionsgoedskningTilladtTests(unittest.TestCase):
             self.assertFalse(praecisionsgoedskning_tilladt(code))
 
 
+@patch("app.services.virkemidler.afgroede_normer.lookup_crop_params", _lookup)
 class FravalgteUdlaegTests(unittest.TestCase):
     # One position per udlæg a rotation can carry, all on the same hovedafgrøde.
     ROTATION = [
@@ -83,7 +84,7 @@ class FravalgteUdlaegTests(unittest.TestCase):
     ]
 
     def remaining(self, **choices):
-        rotation = _strip_disabled_virkemidler(
+        rotation = _replace_disabled_virkemidler(
             self.ROTATION,
             choices.get("tidlig_saaning", True),
             choices.get("mellemafgrode", True),
@@ -100,23 +101,81 @@ class FravalgteUdlaegTests(unittest.TestCase):
             self.remaining(efterafgrode=False), {9680, 9682, 9683, 9684, 2000}
         )
 
-    def test_early_sowing_off_removes_only_tidlig_saaning(self) -> None:
-        self.assertEqual(
-            self.remaining(tidlig_saaning=False),
-            {950, 951, 952, 953, 954, 968, 970, 9680, 9682, 9684, 2000},
-        )
-
-    def test_intermediate_crop_off_removes_only_mellemafgroeder(self) -> None:
-        self.assertEqual(
-            self.remaining(mellemafgrode=False),
-            {950, 951, 952, 953, 954, 968, 970, 9680, 9683, 2000},
-        )
-
     def test_efterafgroede_e_froegraes_stays_with_everything_off(self) -> None:
         self.assertEqual(
             self.remaining(tidlig_saaning=False, mellemafgrode=False, efterafgrode=False),
             {9680, 2000},
         )
+
+    def replaced(self, rotation, **choices):
+        return _replace_disabled_virkemidler(
+            rotation,
+            choices.get("tidlig_saaning", True),
+            choices.get("mellemafgrode", True),
+            choices.get("efterafgrode", True),
+            standard=choices.get("standard", True),
+        )
+
+    def test_early_sowing_off_replaces_tidlig_saaning_with_mellemafgroede(self) -> None:
+        self.assertEqual(
+            self.replaced([(VINTERHVEDE, TIDLIG_SAANING, "Tidlig såning")], tidlig_saaning=False),
+            [(VINTERHVEDE, MELLEMAFGROEDE, "Mellemafgrøde")],
+        )
+
+    def test_intermediate_crop_off_replaces_mellemafgroeder_with_tidlig_saaning(self) -> None:
+        self.assertEqual(
+            self.replaced(
+                [
+                    (VINTERHVEDE, MELLEMAFGROEDE, "Mellemafgrøde"),
+                    (RAJGRAESFROE, MELLEMAFGROEDE_E_FROEGRAES, "Mellemafgrøde e frøgræs"),
+                ],
+                mellemafgrode=False,
+            ),
+            [
+                (VINTERHVEDE, TIDLIG_SAANING, "Tidlig såning"),
+                (RAJGRAESFROE, TIDLIG_SAANING, "Tidlig såning"),
+            ],
+        )
+
+    def test_a_replacement_the_hovedafgroede_rules_out_is_removed(self) -> None:
+        # Kløvergræs allows tidlig såning, but no mellemafgrøde.
+        self.assertEqual(
+            self.replaced([(KLOEVERGRAES, TIDLIG_SAANING, "Tidlig såning")], tidlig_saaning=False),
+            [(KLOEVERGRAES, None, None)],
+        )
+
+    def test_both_off_removes_both(self) -> None:
+        self.assertEqual(
+            self.replaced(
+                [
+                    (VINTERHVEDE, TIDLIG_SAANING, "Tidlig såning"),
+                    (VINTERHVEDE, MELLEMAFGROEDE, "Mellemafgrøde"),
+                    (RAJGRAESFROE, MELLEMAFGROEDE_E_FROEGRAES, "Mellemafgrøde e frøgræs"),
+                ],
+                tidlig_saaning=False,
+                mellemafgrode=False,
+            ),
+            [(VINTERHVEDE, None, None), (VINTERHVEDE, None, None), (RAJGRAESFROE, None, None)],
+        )
+
+    def test_an_eget_saedskifte_only_loses_the_virkemiddel(self) -> None:
+        rotation = [
+            (VINTERHVEDE, TIDLIG_SAANING, "Tidlig såning"),
+            (VINTERHVEDE, MELLEMAFGROEDE, "Mellemafgrøde"),
+        ]
+        self.assertEqual(
+            self.replaced(rotation, tidlig_saaning=False, standard=False),
+            [(VINTERHVEDE, None, None), (VINTERHVEDE, MELLEMAFGROEDE, "Mellemafgrøde")],
+        )
+        self.assertEqual(
+            self.replaced(rotation, mellemafgrode=False, standard=False),
+            [(VINTERHVEDE, TIDLIG_SAANING, "Tidlig såning"), (VINTERHVEDE, None, None)],
+        )
+
+    def test_a_position_without_a_virkemiddel_never_gets_one(self) -> None:
+        rotation = [(VINTERHVEDE, None, None), (VINTERHVEDE, 968, "Efterafgrøde")]
+        self.assertEqual(self.replaced(rotation, tidlig_saaning=False), rotation)
+        self.assertEqual(self.replaced(rotation, mellemafgrode=False), rotation)
 
 
 if __name__ == "__main__":
