@@ -86,6 +86,41 @@ describe('libraryCropOptions', () => {
       ),
     ).toEqual([{ code: SPRING_BARLEY, name: 'Vårbyg', permanent: false }])
   })
+
+  it('offers only the crops of the rotations in the given driftsform', () => {
+    const conventional = definition({
+      id: '12',
+      isStandard: true,
+      farmingSystem: 'Konventionel',
+      variants: [
+        {
+          id: 'a',
+          positions: [
+            { cropCode: SPRING_BARLEY, allowedUndersownCropCodes: [] },
+          ],
+        },
+      ],
+    })
+    const organic = definition({
+      id: '13',
+      isStandard: true,
+      farmingSystem: 'Økologisk',
+      variants: [
+        {
+          id: 'a',
+          positions: [{ cropCode: SPRING_OATS, allowedUndersownCropCodes: [] }],
+        },
+      ],
+    })
+    const crops = [
+      { code: SPRING_BARLEY, name: 'Vårbyg', permanent: false },
+      { code: SPRING_OATS, name: 'Vårhavre', permanent: false },
+    ]
+    expect(
+      libraryCropOptions(crops, [conventional, organic], 'Økologisk'),
+    ).toEqual([{ code: SPRING_OATS, name: 'Vårhavre', permanent: false }])
+    expect(libraryCropOptions(crops, [conventional, organic])).toEqual(crops)
+  })
 })
 
 describe('libraryUndersownDefaults', () => {

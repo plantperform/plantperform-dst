@@ -13,6 +13,7 @@ import {
 } from '@/api/hooks'
 import { applyFieldRotation, previewFieldRotation } from '@/api/mutations'
 import { useOptimizationRunActions } from '@/api/optimization-runs'
+import { useLibraryRotationDefinitions } from '@/api/own-rotations'
 import type {
   CropCodeOption,
   FieldRecord,
@@ -20,6 +21,7 @@ import type {
   RotationCandidateOption,
   RotationCandidateRef,
   RotationCategoryOption,
+  RotationDefinition,
   RotationPositionOverride,
   Simulation,
 } from '@/api/types'
@@ -60,6 +62,7 @@ import {
 import { nNormLevelNote, nNormLevelOf } from '@/lib/n-norm-level'
 import {
   allowedUndersownAt,
+  libraryCropOptions,
   ownRotationErrorText,
   ownVariantOf,
   ownVariantToken,
@@ -104,6 +107,7 @@ const NO_UNDERSOWN_CROP_KEY = 'none'
 const NO_CATEGORIES: RotationCategoryOption[] = []
 const NO_CANDIDATE_OPTIONS: RotationCandidateOption[] = []
 const NO_CROP_CODES: CropCodeOption[] = []
+const NO_LIBRARY: RotationDefinition[] = []
 
 const MAIZE_CATCH_CROP_CODES = new Set([953, 954])
 
@@ -150,6 +154,13 @@ export const ManualRotationEditor = ({
     error: cropCodesError,
     mutate: retryCropCodes,
   } = useCropCodes(farmId)
+  const {
+    data: library = NO_LIBRARY,
+    isLoading: isLoadingLibrary,
+    isValidating: isValidatingLibrary,
+    error: libraryError,
+    mutate: retryLibrary,
+  } = useLibraryRotationDefinitions()
   const { data: view } = useSimulationView(farmId, simulationId)
   const rotationGroups = {
     ...view?.data?.savedResult?.rotationGroups,
@@ -163,19 +174,26 @@ export const ManualRotationEditor = ({
     isLoadingCurrent ||
     isLoadingCategories ||
     isLoadingAllRefs ||
-    isLoadingCropCodes
+    isLoadingCropCodes ||
+    isLoadingLibrary
   const candidatesError =
-    currentError ?? categoriesError ?? allRefsError ?? cropCodesError
+    currentError ??
+    categoriesError ??
+    allRefsError ??
+    cropCodesError ??
+    libraryError
   const isRetryingCandidates =
     isValidatingCurrent ||
     isValidatingCategories ||
     isValidatingAllRefs ||
-    isValidatingCropCodes
+    isValidatingCropCodes ||
+    isValidatingLibrary
   const retryCandidates = () => {
     if (currentError) void retryCurrent()
     if (categoriesError) void retryCategories()
     if (allRefsError) void retryAllRefs()
     if (cropCodesError) void retryCropCodes()
+    if (libraryError) void retryLibrary()
   }
 
   const [baseRef, setBaseRef] = useState<RotationCandidateRef | null>(null)
@@ -250,12 +268,28 @@ export const ManualRotationEditor = ({
     meta: `${s.cropSequence.length} år`,
   }))
 
-  const cropPickerItems = cropCodes.map((a) => ({
-    key: String(a.code),
-    label: cropLabel(a.code, a.name),
-    title: cropLabel(a.code, a.name),
-    colors: [cropGroupColor(a.code, a.name)],
-  }))
+  // A year gets only the crops of the library's sædskifter in the
+  // simulation's driftsform, plus the crop it has now, so an earlier choice
+  // outside them is still shown.
+  const pickableCrops = libraryCropOptions(
+    cropCodes,
+    library,
+    simulation.fertiliser.farmingSystem,
+  )
+  const cropPickerItemsFor = (currentCropCode: number | undefined) =>
+    [
+      ...pickableCrops,
+      ...cropCodes.filter(
+        (a) =>
+          a.code === currentCropCode &&
+          !pickableCrops.some((crop) => crop.code === a.code),
+      ),
+    ].map((a) => ({
+      key: String(a.code),
+      label: cropLabel(a.code, a.name),
+      title: cropLabel(a.code, a.name),
+      colors: [cropGroupColor(a.code, a.name)],
+    }))
 
   const variantsForRotation = baseRef
     ? Array.from(
@@ -909,7 +943,7 @@ export const ManualRotationEditor = ({
                         {activeYearIndex !== null && activeYear ? (
                           <SearchableCropPickerList
                             key={activeYearIndex}
-                            items={cropPickerItems}
+                            items={cropPickerItemsFor(activeYear.year.cropCode)}
                             selectedKey={String(activeYear.year.cropCode)}
                             onSelect={(key) =>
                               setPositionOverride(activeYearIndex, Number(key))
