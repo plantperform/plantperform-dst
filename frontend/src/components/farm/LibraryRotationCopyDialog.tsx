@@ -72,9 +72,8 @@ export const LibraryRotationCopyDialog = ({
         <DialogHeader>
           <DialogTitle>Kopier et sædskifte fra biblioteket</DialogTitle>
           <DialogDescription>
-            Du kan kopiere de sædskifter fra biblioteket, der er valgt i en
-            simulering på en af dine bedrifter. Kopien bliver dit eget
-            sædskifte, som du kan rette i.
+            Du kan kopiere et hvilket som helst sædskifte fra biblioteket.
+            Kopien bliver dit eget sædskifte, som du kan rette i.
           </DialogDescription>
         </DialogHeader>
         {definitions.data === undefined ? (
@@ -87,8 +86,7 @@ export const LibraryRotationCopyDialog = ({
           />
         ) : library.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            Ingen af dine simuleringer har valgt sædskifter fra biblioteket
-            endnu.
+            Biblioteket har ingen sædskifter.
           </p>
         ) : (
           <div className="min-w-0 space-y-3">
@@ -112,7 +110,7 @@ export const LibraryRotationCopyDialog = ({
             {shown.length === 0 ? (
               <p className="py-4 text-center text-sm text-muted-foreground">
                 {search === ''
-                  ? `Ingen ${farmingSystem === 'Økologisk' ? 'økologiske' : 'konventionelle'} sædskifter fra biblioteket er valgt i dine simuleringer.`
+                  ? `Biblioteket har ingen ${farmingSystem === 'Økologisk' ? 'økologiske' : 'konventionelle'} sædskifter.`
                   : 'Ingen sædskifter matcher søgningen.'}
               </p>
             ) : (

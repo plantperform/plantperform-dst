@@ -1,4 +1,4 @@
-"""Shared rotation definitions and access through current simulation selections."""
+"""Shared rotation definitions; library rotations are readable and copyable by everyone."""
 
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
@@ -21,10 +21,6 @@ from app.domain.saedskifte import (
     RotationVariant,
 )
 from app.services.rotations import custom, saedskifte_library
-
-
-def selected_by_user(session, email):
-    return set(session.scalars(membership.rotations.selected_ids(email)))
 
 
 def _row(session, group_id, email, *, lock=False):
@@ -58,6 +54,7 @@ def _standard(group_id):
         name=f"Sædskifte {group_id}",
         variants=variants,
         is_standard=True,
+        can_copy=True,
         driftsform=form if form in ("Konventionel", "Økologisk") else None,
     )
 
@@ -70,11 +67,7 @@ def list_groups(email, standard=None):
     with repository.SessionLocal() as session:
         standards = []
         if standard is not False:
-            allowed = selected_by_user(session, email)
-            standards = [
-                _standard(group_id).model_copy(update={"can_copy": group_id in allowed})
-                for group_id in saedskifte_library.list_saedskifter()
-            ]
+            standards = [_standard(group_id) for group_id in saedskifte_library.list_saedskifter()]
         if standard:
             return standards
         rows = session.execute(
@@ -84,11 +77,9 @@ def list_groups(email, standard=None):
 
 
 def get_group(group_id, email):
+    if not custom.is_custom(group_id):
+        return _standard(group_id)
     with repository.SessionLocal() as session:
-        if not custom.is_custom(group_id):
-            return _standard(group_id).model_copy(
-                update={"can_copy": group_id in selected_by_user(session, email)}
-            )
         return _model(_row(session, group_id, email))
 
 
@@ -149,8 +140,6 @@ def duplicate_group(group_id, email, name=None):
         if custom.is_custom(group_id):
             source = _model(_row(session, group_id, email))
         else:
-            if group_id not in selected_by_user(session, email):
-                raise RotationGroupNotFoundError
             source = _standard(group_id)
         variants = [
             variant.model_copy(update={"id": uuid4()}, deep=True) for variant in source.variants
@@ -207,7 +196,7 @@ def available_for_farm(farm_id, email):
             row.id: RotationGroupSnapshot.model_validate(row._mapping)
             for row in session.execute(membership.rotations.visible(email))
         }
-        return groups_by_id, groups_by_id.keys() | selected_by_user(session, email)
+        return groups_by_id, groups_by_id.keys() | set(saedskifte_library.list_saedskifter())
 
 
 def snapshots_outdated(session, snapshots):
