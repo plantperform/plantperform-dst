@@ -48,6 +48,12 @@ const glossary = {
       'Kvælstof udbragt efter 1. august. Det tæller med i normen for afgrøden, der høstes året efter, men i udvaskningen for det år, det udbringes.\n\n' +
       'Mineralsk N vægter mere om efteråret end om foråret. Den organiske del af husdyrgødning vægter det samme og lægges i det år, gødningen udbringes.',
   },
+  permanentCropN: {
+    title: 'Kvælstof til permanente afgrøder',
+    description:
+      'En permanent afgrøde (juletræer, frugt, permanent græs …) har ingen udbyttekurve, så N-norm%-niveauerne rører den ikke, og den gødes med normen. Her sættes mængden selv, op til 100 kg N/ha over normen.\n\n' +
+      'Mængden gælder alle marker med afgrøden, låste såvel som i et valgt sædskifte, og tæller med i udvaskningen og gødningsregnskabet. Gødningsomkostningen følger kun med for afgrøder, der har en økonomi i forvejen. Udbyttenormen ændres ikke.',
+  },
   nContentPerTon: {
     title: 'Mineralsk N-indhold',
     description:

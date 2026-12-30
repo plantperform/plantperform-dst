@@ -15,6 +15,11 @@ export class ApiError extends Error {
   }
 }
 
+export const saveErrorMessage = (caught: unknown, fallback: string) =>
+  caught instanceof ApiError && (caught.status === 409 || caught.status === 422)
+    ? caught.message
+    : fallback
+
 type FastApiValidationError = {
   loc?: (string | number)[]
   msg?: string

@@ -26,6 +26,7 @@ def sequences(simulation, saedskiftevarianter=None):
         simulation.rotation_n_norm_procenter,
         simulation.tidlig_saaning,
         simulation.mellemafgrode,
+        simulation.efterafgrode,
     ):
         years = [
             SimpleNamespace(

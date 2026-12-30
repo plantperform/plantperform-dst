@@ -72,6 +72,7 @@ vi.mock('@/api/hooks', () => ({
   useRotationNNormPercentages: () => queries.reference,
   useFertiliserPresets: () => queries.reference,
   useAutumnCrops: () => ({ data: [], isLoading: false }),
+  usePermanentCrops: () => ({ data: [], isLoading: false }),
   useCropCodes: () => queries.reference,
   useRotationCandidateOptions: () => queries.reference,
   useCropsInRotations: () => ({
@@ -222,6 +223,7 @@ const source: Simulation = {
   precisionFarming: false,
   earlySowing: false,
   intermediateCrop: false,
+  catchCrop: false,
 }
 
 const render = (simulation = source, fields: FieldRecord[] = []) =>
@@ -744,6 +746,22 @@ describe('simulation wizard steps', () => {
         maxNLoadByYear: { 2027: 70, 2028: 70, 2029: 70, 2030: 70, 2034: 50 },
       }],
     })
+  })
+
+  it('greys out the sowing date while efterafgrøde is not allowed', async () => {
+    await mount()
+    await click('Dyrkningspraksis')
+    const sowing = [...container.querySelectorAll('fieldset')]
+      .filter((entry) => entry.textContent?.includes('Efterafgrøde-etablering'))
+      .at(-1)
+    expect(sowing?.disabled).toBe(true)
+    expect(sowing?.textContent).toContain('Tillad efterafgrøde ikke er valgt')
+    const allow = [...container.querySelectorAll('label')]
+      .find((entry) => entry.textContent === 'Tillad efterafgrøde')
+      ?.querySelector('input')
+    await act(async () => allow!.click())
+    expect(sowing?.disabled).toBe(false)
+    expect(sowing?.textContent).not.toContain('ikke er valgt')
   })
 
   it('creates a new simulation through all ten steps', async () => {

@@ -1,7 +1,7 @@
 import { AlertTriangle, ChevronDown, Pencil, Trash2, Undo2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 
-import { ApiError } from '@/api/client'
+import { saveErrorMessage } from '@/api/client'
 import type {
   CropCodeOption,
   FieldCropRule,
@@ -124,12 +124,7 @@ const RestrictionDialog = ({
     try {
       await onSave()
     } catch (caught) {
-      setError(
-        caught instanceof ApiError &&
-          (caught.status === 409 || caught.status === 422)
-          ? caught.message
-          : SAVE_FAILED_MESSAGE,
-      )
+      setError(saveErrorMessage(caught, SAVE_FAILED_MESSAGE))
       setSaving(false)
     }
   }
@@ -405,6 +400,36 @@ const RESTRICTION_KIND_LABELS: Record<RestrictionKind, string> = {
   rotations: 'Tilladte sædskifter',
 }
 const ACTION_CLASS = 'h-6 gap-1 px-1.5 text-xs'
+
+export const SmallFieldExemptionButton = ({
+  field,
+  exempt,
+  loading = false,
+  className,
+  onToggle,
+}: {
+  field: FieldRecord
+  exempt: boolean
+  loading?: boolean
+  className?: string
+  onToggle: (exempt: boolean) => void
+}) => (
+  <Button
+    type="button"
+    variant="ghost"
+    size="xs"
+    className={cn(ACTION_CLASS, 'shrink-0 font-semibold', className)}
+    loading={loading}
+    aria-label={
+      exempt
+        ? `Medtag ${fieldDisplayName(field)} i reglen for små marker`
+        : `Undlad reglen for små marker på ${fieldDisplayName(field)}`
+    }
+    onClick={() => onToggle(!exempt)}
+  >
+    {exempt ? 'Medtag' : 'Undlad'}
+  </Button>
+)
 
 export const RestrictionActions = ({
   target,

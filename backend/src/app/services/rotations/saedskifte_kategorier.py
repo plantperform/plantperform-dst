@@ -19,11 +19,15 @@ selection from sædskifte selection; see GodningSettings.
 The two consolidated categories ("Konv. svin samlet", "Øko samlet") have lost
 their previous level subdivision in the source data itself. The Husdyr-gødning
 kg N/ha column is empty for every consolidated row (verified 2026-09-02), so no
-source value remains to choose between. The previous HIGHEST level in each pair
-is used as the preset default (150 for pigs, 107 for økologisk), because the lower
-level is effectively available through the scenarie's own N-norm% selector.
-For example, økologisk 65N ≈ 107N × 61%, close to the existing 60% N-norm% value.
-This is an intentional simplification, not a new source value.
+source value remains to choose between. "Øko samlet" uses the previous HIGHEST
+level as the preset default (107), because the lower level is effectively
+available through the scenarie's own N-norm% selector. For example, økologisk
+65N ≈ 107N × 61%, close to the existing 60% N-norm% value. This is an
+intentional simplification, not a new source value.
+
+The two konventionelle gylle presets cap utilized N at what 170 kg total-N/ha
+gives at the preset's own mineralsk andel: 170 × 75% = 127.5 for svinegylle and
+170 × 70% = 119 for kvæggylle.
 
 The svinegylle/kvæggylle utilization percentages for the konventionelle gylle
 categories remain absent from every source file. The same official Danish
@@ -67,11 +71,11 @@ KATEGORI_GODNING: dict[str, dict] = {
         "only_organic": False, "dyrkningssystem": KONVENTIONEL,
     },
     KONV_SVIN_SAMLET: {
-        "org_mineral_n": 150.0, "mineralsk_andel_pct": 75.0,
+        "org_mineral_n": 127.5, "mineralsk_andel_pct": 75.0,
         "only_organic": False, "dyrkningssystem": KONVENTIONEL,
     },
     KONV_KVAEG: {
-        "org_mineral_n": 170.0, "mineralsk_andel_pct": 70.0,
+        "org_mineral_n": 119.0, "mineralsk_andel_pct": 70.0,
         "only_organic": False, "dyrkningssystem": KONVENTIONEL,
     },
     OEKO_SAMLET: {

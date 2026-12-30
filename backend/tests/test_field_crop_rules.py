@@ -190,6 +190,16 @@ class FieldCropRuleTests(unittest.TestCase):
                         "saedskiftevarianter": ["1", "2"],
                     },
                     "narrow": {"mode": "whitelist", "afgrodeKoder": [1, 2]},
+                    "exempt": {
+                        "mode": "blacklist",
+                        "afgrodeKoder": [],
+                        "exemptFromSmallFieldRule": True,
+                    },
+                    "exempt-narrow": {
+                        "mode": "blacklist",
+                        "afgrodeKoder": [3],
+                        "exemptFromSmallFieldRule": True,
+                    },
                 },
                 "smallFieldRule": {
                     "areaBelowHa": 2.5,
@@ -214,6 +224,8 @@ class FieldCropRuleTests(unittest.TestCase):
         self.assertEqual(rule_for("small"), ("blacklist", {2, 3}, {"2"}))
         self.assertEqual(rule_for("narrow"), ("whitelist", {1}, {"2", "3"}))
         self.assertEqual(rule_for("small", area=2.5), ("blacklist", {3}, {"1", "2"}))
+        self.assertEqual(rule_for("exempt"), ("blacklist", set(), None))
+        self.assertEqual(rule_for("exempt-narrow"), ("blacklist", {3}, None))
         self.assertIsNone(rule_for("free", locks=["1:2:100"]))
         self.assertIsNone(rule_for("free", permanent=True))
         self.assertIsNone(rule_for("free", rotation="permanent:252:100"))

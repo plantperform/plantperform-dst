@@ -1,8 +1,10 @@
 import { AlertTriangle, Lock, LockOpen, Pencil, Search } from 'lucide-react'
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
 
+import { saveErrorMessage } from '@/api/client'
 import type { CropCodeOption, FieldCropRules, FieldRecord } from '@/api/types'
 import { useFarmReadOnly } from '@/components/farm/farm-access-context'
+import { SmallFieldExemptionButton } from '@/components/farm/FieldRestrictionDialogs'
 import {
   DEFAULT_FIELDS_SORT,
   type FieldsSortKey,
@@ -15,6 +17,7 @@ import {
 import { SortHeaderButton } from '@/components/farm/SortableColumnHeaderContent'
 import { AppTooltip } from '@/components/ui/app-tooltip'
 import { Button } from '@/components/ui/button'
+import { FieldError } from '@/components/ui/field-error'
 import { Input } from '@/components/ui/input'
 import {
   compactCropSequenceLabel,
@@ -55,12 +58,15 @@ type FieldRuleRowProps = {
   allowedRotations: string[]
   blocked: boolean
   permanent: boolean
+  smallField: 'covered' | 'exempt' | null
   hovered: boolean
   locking: boolean
+  exempting: boolean
   actionsDisabled: boolean
   registerRow: (fieldId: string, element: HTMLDivElement | null) => void
   onHoveredFieldChange: (fieldId: string | null) => void
   onToggleLock: (field: FieldRecord) => void
+  onToggleExemption: (fieldId: string, exempt: boolean) => void
   onBindRotation: (field: FieldRecord) => void
   onEditCropRule: (field: FieldRecord) => void
   onEditAllowedRotations: (field: FieldRecord) => void
@@ -73,12 +79,15 @@ const FieldRuleRow = ({
   allowedRotations,
   blocked,
   permanent,
+  smallField,
   hovered,
   locking,
+  exempting,
   actionsDisabled,
   registerRow,
   onHoveredFieldChange,
   onToggleLock,
+  onToggleExemption,
   onBindRotation,
   onEditCropRule,
   onEditAllowedRotations,
@@ -246,6 +255,23 @@ const FieldRuleRow = ({
             </span>
           </AppTooltip>
         ) : null}
+        {smallField ? (
+          <span className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+            <span className="truncate">
+              {smallField === 'exempt'
+                ? 'Regel for små marker undladt'
+                : 'Regel for små marker'}
+            </span>
+            {readOnly ? null : (
+              <SmallFieldExemptionButton
+                field={field}
+                exempt={smallField === 'exempt'}
+                loading={exempting}
+                onToggle={(exempt) => onToggleExemption(field.id, exempt)}
+              />
+            )}
+          </span>
+        ) : null}
       </span>
       {readOnly ? null : (
         <span className="flex justify-end gap-0.5">
@@ -316,11 +342,17 @@ type FieldRulesCardProps = {
   forbiddenCropsByField: Record<string, CropCodeOption[]>
   allowedRotationsByField: Record<string, string[]>
   blockedFieldIds: string[]
+  smallFieldIds: string[]
+  exemptFieldIds: string[]
   lockingFieldId: string | null
   hoveredFieldId: string | null
   focusRequest?: { fieldId: string; nonce: number }
   onHoveredFieldChange: (fieldId: string | null) => void
   onToggleLock: (field: FieldRecord) => void
+  onSmallFieldExemptionChange: (
+    fieldId: string,
+    exempt: boolean,
+  ) => Promise<void>
   onBindRotation: (field: FieldRecord) => void
   onEditCropRule: (field: FieldRecord) => void
   onEditAllowedRotations: (field: FieldRecord) => void
@@ -334,11 +366,14 @@ export const FieldRulesCard = ({
   forbiddenCropsByField,
   allowedRotationsByField,
   blockedFieldIds,
+  smallFieldIds,
+  exemptFieldIds,
   lockingFieldId,
   hoveredFieldId,
   focusRequest,
   onHoveredFieldChange,
   onToggleLock,
+  onSmallFieldExemptionChange,
   onBindRotation,
   onEditCropRule,
   onEditAllowedRotations,
@@ -348,6 +383,8 @@ export const FieldRulesCard = ({
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<FieldsSortState>(DEFAULT_FIELDS_SORT)
   const rowElements = useRef(new Map<string, HTMLDivElement>())
+  const [exemptingFieldId, setExemptingFieldId] = useState<string | null>(null)
+  const [exemptionError, setExemptionError] = useState<string | null>(null)
   const focusedNonce = useRef(focusRequest?.nonce ?? null)
 
   useEffect(() => {
@@ -359,6 +396,22 @@ export const FieldRulesCard = ({
     row.focus({ preventScroll: true })
     row.scrollIntoView({ block: 'nearest' })
   }, [active, focusRequest])
+
+  const toggleExemption = async (fieldId: string, exempt: boolean) => {
+    setExemptingFieldId(fieldId)
+    setExemptionError(null)
+    try {
+      await onSmallFieldExemptionChange(fieldId, exempt)
+    } catch (caught) {
+      setExemptionError(
+        saveErrorMessage(
+          caught,
+          'Kunne ikke ændre reglen for små marker på marken.',
+        ),
+      )
+    }
+    setExemptingFieldId(null)
+  }
 
   const registerRow = (fieldId: string, element: HTMLDivElement | null) => {
     if (element) rowElements.current.set(fieldId, element)
@@ -405,12 +458,23 @@ export const FieldRulesCard = ({
       allowedRotations={allowedRotationsByField[field.id] ?? NO_ROTATIONS}
       blocked={blockedFieldIds.includes(field.id)}
       permanent={Boolean(permanentCropOf(field, crops))}
+      smallField={
+        exemptFieldIds.includes(field.id)
+          ? 'exempt'
+          : smallFieldIds.includes(field.id)
+            ? 'covered'
+            : null
+      }
       hovered={hoveredFieldId === field.id}
       locking={lockingFieldId === field.id}
+      exempting={exemptingFieldId === field.id}
       actionsDisabled={!hasRun}
       registerRow={registerRow}
       onHoveredFieldChange={onHoveredFieldChange}
       onToggleLock={onToggleLock}
+      onToggleExemption={(fieldId, exempt) =>
+        void toggleExemption(fieldId, exempt)
+      }
       onBindRotation={onBindRotation}
       onEditCropRule={onEditCropRule}
       onEditAllowedRotations={onEditAllowedRotations}
@@ -445,6 +509,7 @@ export const FieldRulesCard = ({
               kan du vælge allerede nu.
             </p>
           )}
+          <FieldError id={`${id}-exemption-error`} message={exemptionError} />
         </div>
         <div className="relative w-55 shrink-0">
           <label htmlFor={`${id}-search`} className="sr-only">

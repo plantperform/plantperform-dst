@@ -9,6 +9,7 @@ import {
   simulationViewKey,
   useAutumnCrops,
   useCropCodes,
+  usePermanentCrops,
   useCropsInRotations,
   useFarmFields,
   useStoredSimulationFields,
@@ -64,8 +65,11 @@ import { Label } from '@/components/ui/label'
 import { LoadError } from '@/components/ui/load-error'
 import { StepDialog, type StepDialogStep } from '@/components/ui/step-dialog'
 import { AutumnAllocationFields } from '@/components/farm/AutumnAllocationFields'
+import { PermanentCropNFields } from '@/components/farm/PermanentCropNFields'
 import { STANDARD_PROFILE } from '@/lib/economics-profiles'
 import { formatNumber, formatWholeNumber } from '@/lib/field-domain'
+import { storableManureTonLimits } from '@/lib/manure-ton-limits'
+import { storableMeasureAreaLimits } from '@/lib/measure-area-limits'
 import {
   MAIZE_HARVEST_INTERVALS,
   SOWING_DATE_OPTIONS,
@@ -93,13 +97,16 @@ import {
   isStepValid,
   keepListedAutumnDrafts,
   listedAutumnCrops,
+  permanentCropCodesFor,
   offersNoFertiliser,
   organicFertiliserChoice,
   rotationsIncludeMaize,
+  syncPermanentCropNDrafts,
   selectableRotationCategories,
   selectableRotationVariants,
   selectedRotations,
   simulationFormSchema,
+  fertiliserSettingsOf,
   simulationToFormValues,
   stepFields,
   stepIndexOf,
@@ -366,7 +373,13 @@ export const NewScenarioPanel = ({
     )
     if (synced !== optimizationSettings) setOptimizationSettings(synced)
   }
-  const limitsError = simulationLimitsError(optimizationSettings, constraints)
+  const fertiliserSettings = fertiliserSettingsOf(values)
+  const limitsError = simulationLimitsError(
+    optimizationSettings,
+    constraints,
+    values,
+    fertiliserSettings,
+  )
   const quotaTradeStepError = quotaTradeError(
     quotaTradeDraft,
     optimizationSettings,
@@ -434,6 +447,40 @@ export const NewScenarioPanel = ({
           restrictionRotations,
           optimizationSettings.excludedCropCodes,
         )
+  const permanentCropCodes = permanentCropCodesFor(
+    effectiveFields,
+    cropCodes,
+    categories,
+    values.rotationVariants,
+  )
+  const permanentCrops = usePermanentCrops(
+    farmId,
+    permanentCropCodes,
+    soilTypeNumbers,
+    values.farmingSystem === 'Økologisk' || values.onlyOrganic,
+    values.farmingSystem === 'Økologisk',
+  )
+  // The drafts follow the crops that can be set once the fields and crop
+  // codes are known: a crop that is no longer listed takes its amount with
+  // it, and the most each may get follows the loaded crops. Before that a
+  // saved amount would be dropped for nothing.
+  const permanentCropsKnown = cropCodes !== NO_CROP_CODES && !fieldsLoading
+  useEffect(() => {
+    if (!permanentCropsKnown) return
+    const drafts = getValues('permanentCropN')
+    const next = syncPermanentCropNDrafts(
+      drafts,
+      permanentCropCodes,
+      permanentCrops.data,
+    )
+    if (next !== drafts) setValue('permanentCropN', next)
+  }, [
+    permanentCropsKnown,
+    permanentCropCodes,
+    permanentCrops.data,
+    getValues,
+    setValue,
+  ])
   const irrigationCrops = irrigatedCropOptions(
     rotationCrops.crops,
     cropCodes,
@@ -580,7 +627,13 @@ export const NewScenarioPanel = ({
     const economicsModuleId = getValues().economicsProfileId
     const inputFor = (target: Simulation | null) => ({
       ...toCreateSimulationInput(getValues()),
-      constraints,
+      constraints: {
+        ...constraints,
+        ...storableManureTonLimits(constraints),
+        measureAreaLimits: storableMeasureAreaLimits(
+          constraints.measureAreaLimits,
+        ),
+      },
       optimizationSettings: optimizationSettingsInput(settingsWithTrades),
       ...(target &&
       economicsProfiles.profileForSimulation(target).id === economicsModuleId
@@ -1130,6 +1183,7 @@ export const NewScenarioPanel = ({
                       <Input
                         type="number"
                         min="0"
+                        step="any"
                         aria-invalid={Boolean(errors.orgMineralN)}
                         aria-describedby={
                           errors.orgMineralN
@@ -1337,17 +1391,41 @@ export const NewScenarioPanel = ({
                 updateValue('autumnAllocations', next)
               }
             />
+
+            <PermanentCropNFields
+              crops={permanentCrops.data ?? []}
+              loading={permanentCropCodes.length > 0 && permanentCrops.isLoading}
+              loadFailed={Boolean(permanentCrops.error)}
+              enabled={values.permanentCropNEnabled}
+              drafts={values.permanentCropN}
+              error={errors.permanentCropN?.message}
+              onEnabledChange={(enabled) =>
+                updateValue('permanentCropNEnabled', enabled)
+              }
+              onDraftsChange={(next) => updateValue('permanentCropN', next)}
+            />
           </div>
         ) : null}
 
         {!referenceBlocked && stepId === 'practice' ? (
           <div className="space-y-6">
-            <div className="space-y-2">
+            <fieldset
+              disabled={!values.catchCrop}
+              className={cn(
+                'min-w-0 space-y-2',
+                !values.catchCrop && 'opacity-60',
+              )}
+            >
               <Label>Efterafgrøde-etablering</Label>
               <p className="text-xs text-muted-foreground">
                 Sådato/etableringsinterval for efterafgrøde (EEA) - gælder for
                 alle år med efterafgrøde på tværs af simuleringens marker.
               </p>
+              {values.catchCrop ? null : (
+                <p className="text-xs text-muted-foreground">
+                  Slået fra, fordi Tillad efterafgrøde ikke er valgt.
+                </p>
+              )}
               <label className="flex items-start gap-3 rounded-md border bg-background p-3 text-sm">
                 <input
                   type="checkbox"
@@ -1401,7 +1479,7 @@ export const NewScenarioPanel = ({
                   : 'trappesats, §37'}
                 )
               </p>
-            </div>
+            </fieldset>
 
             <div className="space-y-2">
               <Label>Høstdato for majs</Label>
@@ -1448,12 +1526,16 @@ export const NewScenarioPanel = ({
             </div>
 
             <div className="space-y-2">
-              <Label>Tidlig såning og mellemafgrøde</Label>
+              <Label>Efterafgrøde, tidlig såning og mellemafgrøde</Label>
               <p className="text-xs text-muted-foreground">
-                Slået til som udgangspunkt. Når en mulighed slås fra, fjernes
-                kun den udlægstype fra rotationerne. Efterafgrøder påvirkes
-                ikke.
+                Når en mulighed slås fra, fjernes kun det virkemiddel fra
+                rotationerne. Efterafgrøde e. frøgræs er selve frøgræsset og
+                fjernes ikke.
               </p>
+              <label className="flex items-center gap-3 rounded-md border bg-background p-3 text-sm">
+                <input type="checkbox" {...register('catchCrop')} />
+                <span className="font-medium">Tillad efterafgrøde</span>
+              </label>
               <label className="flex items-center gap-3 rounded-md border bg-background p-3 text-sm">
                 <input type="checkbox" {...register('earlySowing')} />
                 <span className="font-medium">Tillad tidlig såning</span>
@@ -1503,6 +1585,8 @@ export const NewScenarioPanel = ({
               nNormPercentages={values.nNormPercentages}
               settings={optimizationSettings}
               constraints={constraints}
+              measureChoices={values}
+              fertiliser={fertiliserSettings}
               onSettingsChange={(next) => {
                 setOptimizationSettings(next)
                 setSettingsEdited(true)

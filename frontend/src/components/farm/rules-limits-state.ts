@@ -13,7 +13,12 @@ import {
   useOptimizationRun,
   useOptimizationRunActions,
 } from '@/api/optimization-runs'
-import type { CatchmentNLoadCap, FieldRecord, Simulation } from '@/api/types'
+import type {
+  CatchmentNLoadCap,
+  FieldRecord,
+  MeasureType,
+  Simulation,
+} from '@/api/types'
 import {
   catchmentKey,
   effectiveMaxNLoadByCatchment,
@@ -32,6 +37,23 @@ import {
   type CropAreaLimitInput,
 } from '@/lib/crop-area-limits'
 import { distinctRotationLimitError } from '@/lib/simulation-settings'
+import {
+  manureTonLimitsError,
+  storableManureTonLimits,
+  usesManure,
+  type ManureTonBound,
+  type ManureTonLimits,
+} from '@/lib/manure-ton-limits'
+import {
+  inputsFromMeasureAreaLimits,
+  isEmptyMeasureAreaInput,
+  measureAreaDraft,
+  MEASURE_LIMITS_TITLE,
+  measureAreaLimitsFromInputs,
+  MEASURES,
+  sameMeasureAreaLimits,
+  type MeasureAreaInput,
+} from '@/lib/measure-area-limits'
 
 type SaveState =
   | { kind: 'idle' }
@@ -87,6 +109,13 @@ export const useRulesLimits = (
   const [maxDistinctRotations, setMaxDistinctRotations] = useState(
     constraints.maxDistinctRotations ?? null,
   )
+  const [manureTonLimits, setManureTonLimits] = useState<ManureTonLimits>(
+    () => ({
+      minManureTons: constraints.minManureTons,
+      maxManureTons: constraints.maxManureTons,
+    }),
+  )
+  const [showManureTonErrors, setShowManureTonErrors] = useState(false)
   const [maxNLoadInputs, setMaxNLoadInputs] = useState(() =>
     buildMaxNLoadInputs(catchmentKeys, savedMaxNLoad),
   )
@@ -94,6 +123,10 @@ export const useRulesLimits = (
     constraints.cropAreaLimits.map(inputFromCropAreaLimit),
   )
   const [showCropAreaErrors, setShowCropAreaErrors] = useState(false)
+  const [measureInputs, setMeasureInputs] = useState(() =>
+    inputsFromMeasureAreaLimits(constraints.measureAreaLimits),
+  )
+  const [showMeasureAreaErrors, setShowMeasureAreaErrors] = useState(false)
   const [saveState, setSaveState] = useState<SaveState>({ kind: 'idle' })
 
   const maxNLoadByCatchment: CatchmentNLoadCap[] = catchments.map(
@@ -128,13 +161,31 @@ export const useRulesLimits = (
       cropAreaRangeError(draft, rangeByCode.get(draft.cropCode)) !== null,
   )
 
+  const measureAreaLimits = measureAreaLimitsFromInputs(measureInputs)
+  const hasMeasureAreaLimitErrors = MEASURES.some(
+    ({ type }) =>
+      !isEmptyMeasureAreaInput(measureInputs[type]) &&
+      cropAreaLimitError(measureAreaDraft(measureInputs[type])) !== null,
+  )
+
+  const manureTonLimitsChanged =
+    manureTonLimits.minManureTons !== constraints.minManureTons ||
+    manureTonLimits.maxManureTons !== constraints.maxManureTons
+  const hasManureTonLimitErrors =
+    usesManure(simulation.fertiliser) &&
+    manureTonLimitsError(manureTonLimits) !== null
+
   const changedSections = [
     nLoadChangedKeys.size > 0 ? 'Udledning' : null,
     minFeedUnitsChanged || maxFeedUnitsChanged ? 'Foderenheder' : null,
+    manureTonLimitsChanged ? 'Ton gylle' : null,
     rotationLimitChanged ? 'Sædskifter' : null,
     sameCropAreaLimits(cropAreaLimits, constraints.cropAreaLimits)
       ? null
       : 'Afgrøder',
+    sameMeasureAreaLimits(measureAreaLimits, constraints.measureAreaLimits)
+      ? null
+      : MEASURE_LIMITS_TITLE,
   ].filter((section): section is string => section !== null)
   const isDirty = changedSections.length > 0
   const isSaving = saveState.kind === 'saving'
@@ -158,6 +209,11 @@ export const useRulesLimits = (
     setMaxFeedUnits(value)
   }
 
+  const editManureTonLimit = (bound: ManureTonBound, value: number | null) => {
+    edited()
+    setManureTonLimits((current) => ({ ...current, [bound]: value }))
+  }
+
   const editCropInputs = (inputs: CropAreaLimitInput[]) => {
     edited()
     setCropInputs(inputs)
@@ -168,13 +224,30 @@ export const useRulesLimits = (
     setMaxDistinctRotations(value)
   }
 
+  const editMeasureInput = (
+    measureType: MeasureType,
+    input: MeasureAreaInput,
+  ) => {
+    edited()
+    setMeasureInputs((current) => ({ ...current, [measureType]: input }))
+  }
+
   const discard = () => {
     setMinFeedUnits(constraints.minFeedUnits)
     setMaxFeedUnits(constraints.maxFeedUnits)
     setMaxDistinctRotations(constraints.maxDistinctRotations ?? null)
+    setManureTonLimits({
+      minManureTons: constraints.minManureTons,
+      maxManureTons: constraints.maxManureTons,
+    })
+    setShowManureTonErrors(false)
     setMaxNLoadInputs(buildMaxNLoadInputs(catchmentKeys, savedMaxNLoad))
     setCropInputs(constraints.cropAreaLimits.map(inputFromCropAreaLimit))
     setShowCropAreaErrors(false)
+    setMeasureInputs(
+      inputsFromMeasureAreaLimits(constraints.measureAreaLimits),
+    )
+    setShowMeasureAreaErrors(false)
     setSaveState({ kind: 'idle' })
   }
 
@@ -185,12 +258,23 @@ export const useRulesLimits = (
       setSaveState({ kind: 'error', message: rotationError })
       return false
     }
-    if (hasCropAreaLimitErrors) {
+    if (
+      hasManureTonLimitErrors ||
+      hasCropAreaLimitErrors ||
+      hasMeasureAreaLimitErrors
+    ) {
+      setShowManureTonErrors(true)
       setShowCropAreaErrors(true)
+      setShowMeasureAreaErrors(true)
       setEditing(true)
+      const failing = [
+        hasManureTonLimitErrors ? 'Ton gylle' : null,
+        hasCropAreaLimitErrors ? 'Afgrøder' : null,
+        hasMeasureAreaLimitErrors ? MEASURE_LIMITS_TITLE : null,
+      ].filter((section): section is string => section !== null)
       setSaveState({
         kind: 'error',
-        message: 'Ret kravene under Afgrøder, før du gemmer.',
+        message: `Ret kravene under ${sectionList.format(failing)}, før du gemmer.`,
       })
       return false
     }
@@ -201,8 +285,10 @@ export const useRulesLimits = (
         minFeedUnits,
         maxFeedUnits,
         maxDistinctRotations,
+        ...storableManureTonLimits(manureTonLimits),
         maxNLoadByCatchment,
         cropAreaLimits,
+        measureAreaLimits,
       })
       await mutate(simulationsKey(farmId), replaceSimulation(updated), {
         revalidate: false,
@@ -210,6 +296,11 @@ export const useRulesLimits = (
       setMinFeedUnits(updated.constraints.minFeedUnits)
       setMaxFeedUnits(updated.constraints.maxFeedUnits)
       setMaxDistinctRotations(updated.constraints.maxDistinctRotations ?? null)
+      setManureTonLimits({
+        minManureTons: updated.constraints.minManureTons,
+        maxManureTons: updated.constraints.maxManureTons,
+      })
+      setShowManureTonErrors(false)
       setMaxNLoadInputs(
         buildMaxNLoadInputs(
           catchmentKeys,
@@ -226,7 +317,18 @@ export const useRulesLimits = (
           updated.constraints.cropAreaLimits.map(inputFromCropAreaLimit),
         )
       }
+      if (
+        !sameMeasureAreaLimits(
+          measureAreaLimits,
+          updated.constraints.measureAreaLimits,
+        )
+      ) {
+        setMeasureInputs(
+          inputsFromMeasureAreaLimits(updated.constraints.measureAreaLimits),
+        )
+      }
       setShowCropAreaErrors(false)
+      setShowMeasureAreaErrors(false)
       setSaveState({ kind: 'saved' })
       markStale(simulation.id)
       return true
@@ -250,6 +352,14 @@ export const useRulesLimits = (
     cropAreaRanges,
     cropAreaViolations,
     savedCropAreaLimits: constraints.cropAreaLimits,
+    measureInputs,
+    savedMeasureAreaLimits: constraints.measureAreaLimits,
+    measureChoices: {
+      catchCrop: simulation.catchCrop,
+      intermediateCrop: simulation.intermediateCrop,
+      earlySowing: simulation.earlySowing,
+    },
+    showMeasureAreaErrors,
     editing,
     setEditing,
     cropPickerOpen,
@@ -259,6 +369,10 @@ export const useRulesLimits = (
     maxDistinctRotations,
     rotationLimitChanged,
     editMaxDistinctRotations,
+    manureTonLimits,
+    savedManureTonLimits: constraints,
+    fertiliser: simulation.fertiliser,
+    showManureTonErrors,
     maxNLoadInputs,
     cropInputs,
     showCropAreaErrors,
@@ -274,7 +388,9 @@ export const useRulesLimits = (
     editMaxNLoadInput,
     editMinFeedUnits,
     editMaxFeedUnits,
+    editManureTonLimit,
     editCropInputs,
+    editMeasureInput,
     discard,
     save,
   }

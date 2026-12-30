@@ -45,6 +45,7 @@ const buildCopyInput = (
   precisionFarming: simulation.precisionFarming,
   earlySowing: simulation.earlySowing,
   intermediateCrop: simulation.intermediateCrop,
+  catchCrop: simulation.catchCrop,
   irrigation: simulation.irrigation,
   economicsModuleId: simulation.economicsModuleId ?? STANDARD_PROFILE_ID,
   allowedRotationVariants: simulation.rotationVariants,

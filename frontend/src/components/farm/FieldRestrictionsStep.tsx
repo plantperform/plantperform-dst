@@ -13,6 +13,7 @@ import {
   AllowedRotationsDialog,
   ForbiddenCropsDialog,
   RestrictionActions,
+  SmallFieldExemptionButton,
 } from '@/components/farm/FieldRestrictionDialogs'
 import {
   FieldRestrictionsLegend,
@@ -31,15 +32,18 @@ import {
   coveringSmallFieldRule,
   describeRotation,
   effectiveRules,
+  exemptSmallFields,
   fieldsByRule,
   fieldsWithoutRotations,
   forbiddenCropCodes,
+  hasRestrictions,
   offeredCropCodes,
   smallFieldRuleNote,
   smallFields,
   withAllowedRotations,
   withForbiddenCrops,
   withoutRules,
+  withSmallFieldExemption,
   type RotationCrops,
 } from '@/lib/field-crop-rules'
 import {
@@ -124,6 +128,17 @@ export const FieldRestrictionsStep = ({
     setSelected((current) => toggleValue(current, fieldId))
   }
 
+  const smallIds = new Set(
+    smallFields(fields, smallFieldRule?.areaBelowHa, crops, rules).map(
+      (field) => field.id,
+    ),
+  )
+  const exemptIds = new Set(
+    exemptSmallFields(fields, smallFieldRule?.areaBelowHa, crops, rules).map(
+      (field) => field.id,
+    ),
+  )
+
   const cropNames = (codes: number[]) =>
     codes.map((code) => cropNameByCode(code, crops)).join(', ')
   const rotationNames = (variants: string[]) =>
@@ -142,17 +157,13 @@ export const FieldRestrictionsStep = ({
             `Tilladte sædskifter: ${rotationNames(rule.allowedRotationVariants)}`,
           ]
         : []),
+      ...(exemptIds.has(field.id) ? ['Reglen for små marker er undladt'] : []),
     ]
     if (lines.length > 0) return lines
     return [rule ? 'Har begrænsninger' : 'Uden begrænsninger']
   }
 
   const groups = fieldsByRule(fields, rules)
-  const smallIds = new Set(
-    smallFields(fields, smallFieldRule?.areaBelowHa, crops).map(
-      (field) => field.id,
-    ),
-  )
   const totalHa = selectedFields.reduce((sum, field) => sum + field.areaHa, 0)
 
   const selectedIds = selectedFields.map((field) => field.id)
@@ -168,8 +179,8 @@ export const FieldRestrictionsStep = ({
     rules,
     rotations,
     excludedCodes,
-    note: smallFieldRuleNote(dialogFields, smallFieldRule, crops),
-    general: coveringSmallFieldRule(dialogFields, smallFieldRule, crops),
+    note: smallFieldRuleNote(dialogFields, smallFieldRule, rules, crops),
+    general: coveringSmallFieldRule(dialogFields, smallFieldRule, rules, crops),
     resolve: (next: FieldCropRules) =>
       effectiveRules(fields, next, smallFieldRule, crops),
     onClose: () => setDialog(null),
@@ -254,24 +265,34 @@ export const FieldRestrictionsStep = ({
             ) : (
               shown.map((field) => {
                 const reason = fixedReason(field)
+                const own = rules[field.id]
+                const exempt = exemptIds.has(field.id)
                 const note =
                   reason ??
-                  (field.id in rules
+                  (own && hasRestrictions(own)
                     ? 'Begrænset'
-                    : smallIds.has(field.id)
-                      ? 'Små marker'
-                      : null)
+                    : exempt
+                      ? 'Undladt'
+                      : smallIds.has(field.id)
+                        ? 'Små marker'
+                        : null)
                 const isSelected =
                   reason === null && selected.includes(field.id)
                 return (
-                  <li key={field.id} className="border-b last:border-b-0">
+                  <li
+                    key={field.id}
+                    className={cn(
+                      'flex items-center border-b last:border-b-0',
+                      reason === null && 'hover:bg-muted/40',
+                      isSelected && 'bg-primary/10',
+                    )}
+                  >
                     <label
                       className={cn(
-                        'flex items-center gap-2.5 px-3 py-1.5 text-sm',
+                        'flex min-w-0 flex-1 items-center gap-2.5 px-3 py-1.5 text-sm',
                         reason === null
-                          ? 'cursor-pointer hover:bg-muted/40'
+                          ? 'cursor-pointer'
                           : 'cursor-default text-muted-foreground',
-                        isSelected && 'bg-primary/10',
                       )}
                     >
                       <input
@@ -292,13 +313,25 @@ export const FieldRestrictionsStep = ({
                         <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
                           {reason === 'Låst' ? (
                             <Lock className="size-3" aria-hidden="true" />
-                          ) : reason ? null : (
+                          ) : !reason && field.id in effective ? (
                             <RestrictionSwatch state="restricted" />
-                          )}
+                          ) : null}
                           {note}
                         </span>
                       ) : null}
                     </label>
+                    {exempt || smallIds.has(field.id) ? (
+                      <SmallFieldExemptionButton
+                        field={field}
+                        exempt={exempt}
+                        className="mr-1.5"
+                        onToggle={(next) =>
+                          onRulesChange(
+                            withSmallFieldExemption(rules, [field.id], next),
+                          )
+                        }
+                      />
+                    ) : null}
                   </li>
                 )
               })

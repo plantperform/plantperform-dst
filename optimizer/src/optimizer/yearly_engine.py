@@ -14,7 +14,7 @@ from collections.abc import Mapping
 from ortools.sat.python import cp_model
 
 from app.domain.optimization import START_CALENDAR_YEAR
-from optimizer.crop_area import add_crop_area_limits
+from optimizer.crop_area import add_crop_area_limits, add_udlaeg_area_limits
 from optimizer.deadline import OptimizationDeadlineError, solver_time_limit
 from optimizer.feed_allocation import fractional_feed_hint
 from optimizer.infeasibility import catchment_label, number
@@ -255,6 +255,7 @@ class YearlyModel:
 
         add_crop_area_limits(model, input, choice_vars)
         self.rotation_groups = add_rotation_limit(model, input, choice_vars)
+        add_udlaeg_area_limits(model, input, choice_vars)
 
         kvote_by_kystvand = constraints.kvote_by_kystvandopland
         self.trades = trades = {trade.kystvand_id: trade for trade in constraints.quota_trades}
@@ -359,6 +360,29 @@ class YearlyModel:
                 model.Add(total_fen_by_year[y] <= _scale(constraints.max_fen)).with_name(
                     f"højst {number(constraints.max_fen)} foderenheder i {START_CALENDAR_YEAR + y}"
                 )
+
+        # The farm's husdyrgødning is bound by what its animals produce and what
+        # it can take in each year, so the tonnes hold in every calendar year too.
+        min_ton, max_ton = constraints.min_husdyrgodning_ton, constraints.max_husdyrgodning_ton
+        if min_ton is not None or max_ton is not None:
+            for y in range(input.planning_years):
+                chosen_ton = sum(
+                    _scale(option.husdyrgodning_ton_by_year[y])
+                    * choice_vars[(field.id, option.key)]
+                    for field in input.fields
+                    for option in field.options
+                )
+                total_ton = chosen_ton + sum(
+                    _scale(fixed.husdyrgodning_ton_by_year[y]) for fixed in input.fixed_fields
+                )
+                if min_ton is not None:
+                    model.Add(total_ton >= _scale(min_ton)).with_name(
+                        f"mindst {number(min_ton)} ton gylle i {START_CALENDAR_YEAR + y}"
+                    )
+                if max_ton is not None:
+                    model.Add(total_ton <= _scale(max_ton)).with_name(
+                        f"højst {number(max_ton)} ton gylle i {START_CALENDAR_YEAR + y}"
+                    )
 
         # total_db2 adds up all planning years, and each year's trade is paid in
         # that year. The swing limit above stays on the crops' DB2, also when the

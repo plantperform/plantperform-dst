@@ -13,6 +13,7 @@ import { configuredCalendarYears } from '@/lib/simulation-settings'
 import {
   autumnAllocationLabel,
   catchCropSowingLabel,
+  permanentCropNLabel,
   irrigationLabel,
   nNormPercentagesLabel,
   organicFertiliserNLabel,
@@ -83,12 +84,21 @@ const basisValues = (
       ),
     },
     {
+      label: 'Permanente afgrøder',
+      term: 'permanentCropN',
+      value: permanentCropNLabel(fertiliser.permanentCropN ?? [], (code) =>
+        cropLabelByCode(code, cropCodes),
+      ),
+    },
+    {
       label: 'Efterafgrøde',
       term: 'catchCrop',
-      value: catchCropSowingLabel(
-        simulation.catchCropSowingDate,
-        simulation.catchCropDailyBasis,
-      ),
+      value: simulation.catchCrop
+        ? catchCropSowingLabel(
+            simulation.catchCropSowingDate,
+            simulation.catchCropDailyBasis,
+          )
+        : 'Nej',
     },
     {
       label: 'Høstdato for majs',

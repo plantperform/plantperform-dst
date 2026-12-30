@@ -285,6 +285,18 @@ class RotationDefinitionTests(unittest.TestCase):
 
         self.assertEqual(len(prepared), 1)
 
+    def test_disabled_catch_crop_leaves_the_position_without_udlaeg(self):
+        value = snapshot(variants=[variant(measures=(968,))])
+
+        with custom.rotation_scope({value.id: value}):
+            allowed = candidate_evaluator.prepare_candidates([value.id], ["100"])
+            disabled = candidate_evaluator.prepare_candidates(
+                [value.id], ["100"], efterafgrode=False
+            )
+
+        self.assertEqual({code for _, code, _ in allowed[0].rotation}, {968})
+        self.assertEqual({code for _, code, _ in disabled[0].rotation}, {None})
+
     def test_scope_does_not_leak_to_later_requests(self):
         value = snapshot()
         with custom.rotation_scope({value.id: value}):

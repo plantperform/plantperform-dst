@@ -336,6 +336,9 @@ export const SimulationRulesPanel = ({
             forbiddenCropsByField={cropRules.forbiddenCropsByField}
             allowedRotationsByField={cropRules.allowedRotationsByField}
             blockedFieldIds={cropRules.blockedFieldIds}
+            smallFieldIds={cropRules.smallFieldIds}
+            exemptFieldIds={cropRules.exemptFieldIds}
+            onSmallFieldExemptionChange={cropRules.saveSmallFieldExemption}
             lockingFieldId={lockingFieldId}
             hoveredFieldId={hoveredFieldId}
             focusRequest={focusRequest}
@@ -372,11 +375,13 @@ export const SimulationRulesPanel = ({
           note={smallFieldRuleNote(
             [cropRuleField],
             cropRules.smallFieldRule,
+            cropRules.rules,
             cropRules.crops,
           )}
           general={coveringSmallFieldRule(
             [cropRuleField],
             cropRules.smallFieldRule,
+            cropRules.rules,
             cropRules.crops,
           )}
           crops={cropRules.crops}
@@ -396,12 +401,14 @@ export const SimulationRulesPanel = ({
           note={smallFieldRuleNote(
             [allowedRotationsField],
             cropRules.smallFieldRule,
+            cropRules.rules,
             cropRules.crops,
           )}
           options={cropRules.rotationChoices}
           general={coveringSmallFieldRule(
             [allowedRotationsField],
             cropRules.smallFieldRule,
+            cropRules.rules,
             cropRules.crops,
           )}
           onApply={async (allowed) => {

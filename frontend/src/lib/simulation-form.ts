@@ -13,6 +13,8 @@ import type {
   Irrigation,
   IrrigationException,
   OrganicNCeiling,
+  PermanentCropN,
+  PermanentCropOption,
   RotationCategoryOption,
   RotationOption,
   Simulation,
@@ -81,6 +83,21 @@ export type AutumnAllocationDraft = {
   fertiliserType: AutumnFertiliser
 }
 
+// An empty amount keeps the crop at its norm. maxKgNHa is the most the crop
+// may get, known once the crop list has loaded.
+export type PermanentCropNDraft = {
+  cropCode: number
+  kgNHa: string
+  maxKgNHa?: number
+}
+
+// Permanent græs, meget lavt udbytte: the one permanent crop a rotation grows
+// whose N may be set like the permanent crops on the locked fields.
+export const PERMANENT_GRASS_VERY_LOW_YIELD = 250
+
+// How far above its norm a permanent crop may be fertilised, like the backend.
+export const PERMANENT_CROP_N_ABOVE_NORM = 100
+
 // The basic støtte's ceiling is what an økologisk simulation starts from.
 export const DEFAULT_ORGANIC_N_CEILING: OrganicNCeiling = 107
 
@@ -107,6 +124,8 @@ export type SimulationFormValues = {
   includePrecedingCropValue: boolean
   autumnAllocationEnabled: boolean
   autumnAllocations: AutumnAllocationDraft[]
+  permanentCropNEnabled: boolean
+  permanentCropN: PermanentCropNDraft[]
   catchCropDailyBasis: boolean
   catchCropSowingInterval: string
   catchCropSowingDate: string
@@ -114,6 +133,7 @@ export type SimulationFormValues = {
   precisionFarming: boolean
   earlySowing: boolean
   intermediateCrop: boolean
+  catchCrop: boolean
   irrigatedImkIds: number[]
   irrigatedCropCodes: number[]
   irrigationExceptions: IrrigationException[]
@@ -135,6 +155,8 @@ export const DEFAULT_SIMULATION_FORM_VALUES: SimulationFormValues = {
   includePrecedingCropValue: true,
   autumnAllocationEnabled: false,
   autumnAllocations: [],
+  permanentCropNEnabled: false,
+  permanentCropN: [],
   catchCropDailyBasis: false,
   catchCropSowingInterval: SOWING_DATE_INTERVALS[0].date,
   catchCropSowingDate: '20/8',
@@ -142,6 +164,7 @@ export const DEFAULT_SIMULATION_FORM_VALUES: SimulationFormValues = {
   precisionFarming: false,
   earlySowing: true,
   intermediateCrop: true,
+  catchCrop: true,
   irrigatedImkIds: [],
   irrigatedCropCodes: [],
   irrigationExceptions: [],
@@ -368,6 +391,14 @@ const nitrogenSchema = z
         fertiliserType: z.enum(['mineral', 'manure']),
       }),
     ),
+    permanentCropNEnabled: z.boolean(),
+    permanentCropN: z.array(
+      z.object({
+        cropCode: z.number(),
+        kgNHa: z.string(),
+        maxKgNHa: z.number().optional(),
+      }),
+    ),
   })
   .superRefine((values, ctx) => {
     if (
@@ -378,6 +409,16 @@ const nitrogenSchema = z
         code: 'custom',
         path: ['autumnAllocations'],
         message: 'Angiv 0 eller mere for hver afgrøde',
+      })
+    }
+    if (
+      values.permanentCropNEnabled &&
+      values.permanentCropN.some((draft) => !permanentCropNDraftValid(draft))
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['permanentCropN'],
+        message: `Angiv fra 0 til højst ${PERMANENT_CROP_N_ABOVE_NORM} kg N/ha over normen for hver afgrøde`,
       })
     }
     const organic = values.farmingSystem === 'Økologisk'
@@ -458,6 +499,7 @@ export const SIMULATION_FORM_STEPS = [
       precisionFarming: z.boolean(),
       earlySowing: z.boolean(),
       intermediateCrop: z.boolean(),
+      catchCrop: z.boolean(),
     }),
   },
   {
@@ -856,15 +898,6 @@ export const selectedRotations = (
   return rotationVariants.flatMap((variant) => byVariant.get(variant) ?? [])
 }
 
-// Rotations x N-norm levels x fields. The backend also crosses each rotation
-// with all of its variants and drops duplicates, which the frontend cannot
-// see, so this is not the exact number of candidates.
-export const combinationCount = (
-  values: Pick<SimulationFormValues, 'rotationVariants' | 'nNormPercentages'>,
-  fieldCount: number,
-): number =>
-  values.rotationVariants.length * values.nNormPercentages.length * fieldCount
-
 const OTHER_SYSTEM_PLURAL: Record<FarmingSystem, string> = {
   Konventionel: 'økologiske',
   Økologisk: 'konventionelle',
@@ -1034,6 +1067,107 @@ export const keepListedAutumnDrafts = (
     listed.some((crop) => crop.cropCode === draft.cropCode),
   )
 
+// The permanent crops whose N the simulation may set: those the farm's
+// fields are locked to, and Permanent græs, meget lavt udbytte when a chosen
+// rotation grows it. Sorted so the request key is stable.
+export const permanentCropCodesFor = (
+  fields: FieldRecord[],
+  crops: CropCodeOption[],
+  categories: RotationCategoryOption[],
+  rotationVariants: string[],
+): number[] => {
+  const codes = new Set(
+    fields.flatMap((field) => permanentCropOf(field, crops)?.code ?? []),
+  )
+  const grass = crops.find(
+    (crop) => crop.code === PERMANENT_GRASS_VERY_LOW_YIELD,
+  )
+  if (
+    grass &&
+    selectedRotations(categories, rotationVariants)
+      .flatMap(rotationCrops)
+      .includes(grass.name)
+  ) {
+    codes.add(PERMANENT_GRASS_VERY_LOW_YIELD)
+  }
+  return Array.from(codes).sort((left, right) => left - right)
+}
+
+export const permanentCropNDraftFor = (
+  drafts: PermanentCropNDraft[],
+  crop: PermanentCropOption,
+): PermanentCropNDraft => ({
+  ...(drafts.find((draft) => draft.cropCode === crop.cropCode) ?? {
+    cropCode: crop.cropCode,
+    kgNHa: '',
+  }),
+  maxKgNHa: crop.maxKgNHa,
+})
+
+export const withPermanentCropNDraft = (
+  drafts: PermanentCropNDraft[],
+  next: PermanentCropNDraft,
+): PermanentCropNDraft[] => [
+  ...drafts.filter((draft) => draft.cropCode !== next.cropCode),
+  next,
+]
+
+// Keeps the drafts in step with the crops that can be set: a crop that is
+// no longer on the farm or in the chosen rotations takes its amount with it,
+// and the most each crop may get follows the loaded crops. The same array
+// comes back when nothing changes.
+export const syncPermanentCropNDrafts = (
+  drafts: PermanentCropNDraft[],
+  cropCodes: number[],
+  crops: PermanentCropOption[] = [],
+): PermanentCropNDraft[] => {
+  const next = drafts
+    .filter((draft) => cropCodes.includes(draft.cropCode))
+    .map((draft) => {
+      const max = crops.find(
+        (crop) => crop.cropCode === draft.cropCode,
+      )?.maxKgNHa
+      return max === undefined || max === draft.maxKgNHa
+        ? draft
+        : { ...draft, maxKgNHa: max }
+    })
+  return next.length === drafts.length &&
+    next.every((draft, index) => draft === drafts[index])
+    ? drafts
+    : next
+}
+
+// Empty keeps the norm; otherwise a number from 0 up to the crop's most,
+// when that is known.
+const permanentCropNDraftValid = ({
+  kgNHa,
+  maxKgNHa,
+}: PermanentCropNDraft): boolean => {
+  if (kgNHa.trim() === '') return true
+  const amount = Number(kgNHa)
+  return amount >= 0 && (maxKgNHa === undefined || amount <= maxKgNHa)
+}
+
+const permanentCropNOf = (values: SimulationFormValues): PermanentCropN[] => {
+  if (!values.permanentCropNEnabled) return []
+  return values.permanentCropN
+    .filter((draft) => draft.kgNHa.trim() !== '' && Number(draft.kgNHa) >= 0)
+    .map((draft) => ({ cropCode: draft.cropCode, kgNHa: Number(draft.kgNHa) }))
+}
+
+export const permanentCropNLabel = (
+  entries: PermanentCropN[],
+  cropLabelFor: (cropCode: number) => string,
+): string =>
+  entries.length === 0
+    ? 'Normen'
+    : entries
+        .map(
+          ({ cropCode, kgNHa }) =>
+            `${cropLabelFor(cropCode)}: ${formatNumber(kgNHa)} kg N/ha`,
+        )
+        .join(' · ')
+
 const autumnAllocationsOf = (
   values: SimulationFormValues,
 ): AutumnAllocation[] => {
@@ -1092,40 +1226,48 @@ export const catchCropSowingLabel = (date: string, dailyBasis: boolean) => {
   return `${interval?.label ?? date} · trappesats §37`
 }
 
+// The gødning the Kvælstof step's choices amount to.
+export const fertiliserSettingsOf = (
+  values: SimulationFormValues,
+): FertiliserSettings => {
+  const withoutFertiliser = values.fertiliserChoice === NO_FERTILISER
+  const capped = capsOrganicFertiliserN(values.farmingSystem)
+  return {
+    farmingSystem: values.farmingSystem,
+    orgMineralN: withoutFertiliser || !capped ? 0 : Number(values.orgMineralN),
+    mineralSharePct: withoutFertiliser ? 100 : Number(values.mineralSharePct),
+    // Økologisk never tops up with handelsgødning, whatever the draft holds.
+    onlyOrganic: values.farmingSystem === 'Økologisk' || values.onlyOrganic,
+    // Hidden without fertiliser, where whatever was typed earlier is ignored.
+    nContentKgPerTon: withoutFertiliser
+      ? Number(DEFAULT_SIMULATION_FORM_VALUES.nContentKgPerTon)
+      : Number(values.nContentKgPerTon),
+    autumnAllocations: autumnAllocationsOf(values),
+    permanentCropN: permanentCropNOf(values),
+    // Konventionel has no ceiling, so an earlier økologisk choice is not kept.
+    organicNCeiling:
+      values.farmingSystem === 'Økologisk'
+        ? values.organicNCeiling
+        : DEFAULT_ORGANIC_N_CEILING,
+  }
+}
+
 // Expects values that passed simulationFormSchema.
 export const toCreateSimulationInput = (
   values: SimulationFormValues,
 ): CreateSimulationInput => {
-  const withoutFertiliser = values.fertiliserChoice === NO_FERTILISER
-  const capped = capsOrganicFertiliserN(values.farmingSystem)
   return {
     name: values.name.trim(),
     allowedRotationVariants: values.rotationVariants,
     allowedNNormPercentages: nNormPercentagesFor(values.nNormPercentages),
-    fertiliser: {
-      farmingSystem: values.farmingSystem,
-      orgMineralN:
-        withoutFertiliser || !capped ? 0 : Number(values.orgMineralN),
-      mineralSharePct: withoutFertiliser ? 100 : Number(values.mineralSharePct),
-      // Økologisk never tops up with handelsgødning, whatever the draft holds.
-      onlyOrganic: values.farmingSystem === 'Økologisk' || values.onlyOrganic,
-      // Hidden without fertiliser, where whatever was typed earlier is ignored.
-      nContentKgPerTon: withoutFertiliser
-        ? Number(DEFAULT_SIMULATION_FORM_VALUES.nContentKgPerTon)
-        : Number(values.nContentKgPerTon),
-      autumnAllocations: autumnAllocationsOf(values),
-      // Konventionel has no ceiling, so an earlier økologisk choice is not kept.
-      organicNCeiling:
-        values.farmingSystem === 'Økologisk'
-          ? values.organicNCeiling
-          : DEFAULT_ORGANIC_N_CEILING,
-    },
+    fertiliser: fertiliserSettingsOf(values),
     catchCropSowingDate: catchCropSowingDateOf(values),
     catchCropDailyBasis: values.catchCropDailyBasis,
     maizeHarvestDate: values.maizeHarvestDate,
     precisionFarming: values.precisionFarming,
     earlySowing: values.earlySowing,
     intermediateCrop: values.intermediateCrop,
+    catchCrop: values.catchCrop,
     irrigation: {
       imkIds: values.irrigatedImkIds,
       cropCodes:
@@ -1175,6 +1317,7 @@ export const simulationToFormValues = (
 ): SimulationFormValues => {
   const { fertiliser, catchCropDailyBasis, catchCropSowingDate } = simulation
   const autumnAllocations = fertiliser.autumnAllocations ?? []
+  const permanentCropN = fertiliser.permanentCropN ?? []
   const isInterval = SOWING_DATE_INTERVALS.some(
     (interval) => interval.date === catchCropSowingDate,
   )
@@ -1205,6 +1348,11 @@ export const simulationToFormValues = (
       ...allocation,
       kgNHa: String(allocation.kgNHa),
     })),
+    permanentCropNEnabled: permanentCropN.length > 0,
+    permanentCropN: permanentCropN.map((entry) => ({
+      cropCode: entry.cropCode,
+      kgNHa: String(entry.kgNHa),
+    })),
     catchCropDailyBasis,
     catchCropSowingInterval:
       !catchCropDailyBasis && isInterval
@@ -1217,6 +1365,7 @@ export const simulationToFormValues = (
     precisionFarming: simulation.precisionFarming,
     earlySowing: simulation.earlySowing,
     intermediateCrop: simulation.intermediateCrop,
+    catchCrop: simulation.catchCrop,
     irrigatedImkIds: simulation.irrigation?.imkIds ?? [],
     irrigatedCropCodes: simulation.irrigation?.cropCodes ?? [],
     irrigationExceptions: simulation.irrigation?.exceptions ?? [],

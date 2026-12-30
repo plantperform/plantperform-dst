@@ -1,6 +1,15 @@
-import type { OptimizationConstraints, OptimizationSettings } from '@/api/types'
+import type {
+  FertiliserSettings,
+  OptimizationConstraints,
+  OptimizationSettings,
+} from '@/api/types'
 import { cropAreaLimitError } from '@/lib/crop-area-limits'
 import { ROTATION_CALENDAR_YEARS } from '@/lib/field-domain'
+import { manureTonLimitsError, usesManure } from '@/lib/manure-ton-limits'
+import {
+  measureAreaLimitsError,
+  type MeasureChoices,
+} from '@/lib/measure-area-limits'
 import { PERIOD_AVERAGE_OFFERED } from '@/lib/optimization-run'
 
 // A new simulation starts with the kvote as a ceiling in each year. Stored
@@ -24,10 +33,13 @@ export const DEFAULT_SIMULATION_CONSTRAINTS: OptimizationConstraints = {
   maxNLoadByCatchment: [],
   minFeedUnits: null,
   maxFeedUnits: null,
+  minManureTons: null,
+  maxManureTons: null,
   maxFieldsWithNewRotation: null,
   maxDistinctRotations: null,
   cropPercentages: [],
   cropAreaLimits: [],
+  measureAreaLimits: [],
   globallyAllowedRotationIds: null,
 }
 
@@ -79,6 +91,8 @@ export const distinctRotationLimitError = (
 export function simulationLimitsError(
   settings: OptimizationSettings,
   constraints: OptimizationConstraints,
+  choices: MeasureChoices,
+  fertiliser: Pick<FertiliserSettings, 'farmingSystem' | 'orgMineralN'>,
 ): string | null {
   const settingsError = optimizationSettingsError(settings)
   if (settingsError) return settingsError
@@ -103,13 +117,17 @@ export function simulationLimitsError(
     constraints.minFeedUnits > constraints.maxFeedUnits
   )
     return 'Min. foderenheder er større end maks.'
+  // Without husdyrgødning the limits cannot be edited and do not apply.
+  if (usesManure(fertiliser)) {
+    const error = manureTonLimitsError(constraints)
+    if (error) return error
+  }
   for (const limit of constraints.cropAreaLimits) {
     const error = cropAreaLimitError({
-      cropCode: limit.cropCode,
       minHa: limit.minAreaHa === null ? '' : String(limit.minAreaHa),
       maxHa: limit.maxAreaHa === null ? '' : String(limit.maxAreaHa),
     })
     if (error) return `Arealgrænse for afgrøde ${limit.cropCode}: ${error}`
   }
-  return null
+  return measureAreaLimitsError(constraints.measureAreaLimits, choices)
 }

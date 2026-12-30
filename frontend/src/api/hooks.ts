@@ -44,6 +44,7 @@ import type {
   FarmView,
   FieldRecord,
   FertiliserPresetOption,
+  PermanentCropOption,
   QuotaValueResult,
   RegistryField,
   RegistryFieldSummary,
@@ -576,6 +577,44 @@ export const useAutumnCrops = (
 ) =>
   useSWR<AutumnCropOption[]>(
     autumnCropsKey(farmId, soilTypeNumbers, onlyOrganic),
+    fetcher,
+  )
+
+export const permanentCropsKey = (
+  farmId?: string,
+  cropCodes: number[] = [],
+  soilTypeNumbers: number[] = [],
+  onlyOrganic = false,
+  organic = false,
+) => {
+  if (!farmId || cropCodes.length === 0) return null
+
+  const params = new URLSearchParams()
+  for (const cropCode of cropCodes) {
+    params.append('afgrode_kode', String(cropCode))
+  }
+  for (const soilTypeNumber of soilTypeNumbers) {
+    params.append('jbnr', String(soilTypeNumber))
+  }
+  if (onlyOrganic) params.set('only_organic', 'true')
+  if (organic) params.set('oekologisk', 'true')
+
+  return `/farms/${encodeURIComponent(farmId)}/rotation-candidates/permanent-crops?${params.toString()}`
+}
+
+// The permanent crops whose N the simulation may set, with their norms on
+// the farm's soil types. onlyOrganic picks the norms like the simulation's
+// gødning choice; organic is the driftsform, which decides whether a crop
+// has economics. An empty list of crops asks for nothing.
+export const usePermanentCrops = (
+  farmId?: string,
+  cropCodes?: number[],
+  soilTypeNumbers?: number[],
+  onlyOrganic?: boolean,
+  organic?: boolean,
+) =>
+  useSWR<PermanentCropOption[]>(
+    permanentCropsKey(farmId, cropCodes, soilTypeNumbers, onlyOrganic, organic),
     fetcher,
   )
 

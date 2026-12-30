@@ -209,14 +209,27 @@ export type CropAreaRange = {
   yearlyMaxAverageHa: number
 }
 
+// Named as the backend's values for the three choices under Dyrkningspraksis.
+export type MeasureType = 'efterafgrode' | 'mellemafgrode' | 'tidlig_saaning'
+
+export type MeasureAreaLimit = {
+  measureType: MeasureType
+  minAreaHa: number | null
+  maxAreaHa: number | null
+}
+
 export type OptimizationConstraints = {
   maxNLoadByCatchment: CatchmentNLoadCap[]
   minFeedUnits: number | null
   maxFeedUnits: number | null
+  // Tonnes of husdyrgødning on the whole farm in a year.
+  minManureTons: number | null
+  maxManureTons: number | null
   maxFieldsWithNewRotation: number | null
   maxDistinctRotations: number | null
   cropPercentages: CropPercentageConstraint[]
   cropAreaLimits: CropAreaLimit[]
+  measureAreaLimits: MeasureAreaLimit[]
   globallyAllowedRotationIds: string[] | null
 }
 
@@ -236,6 +249,26 @@ export type AutumnCropOption = {
   normMaxKgNHa: number
 }
 
+// The N a permanent crop gets in every year instead of its norm.
+export type PermanentCropN = {
+  cropCode: number
+  kgNHa: number
+}
+
+export type PermanentCropOption = {
+  cropCode: number
+  name: string
+  normMinKgNHa: number
+  normMaxKgNHa: number
+  // The highest norm plus the allowed excess.
+  maxKgNHa: number
+  // The udbyttenorm the N leaves unchanged, when the crop has one.
+  yieldNorm: number | null
+  yieldUnit: string | null
+  // Without economics the N costs nothing.
+  hasEconomics: boolean
+}
+
 // The økologisk arealstøtte's ceilings on the farm's average utilised N, in kg
 // per ha harmoniareal: 107 with the basic støtte, 65 with the tillæg for
 // reduceret N-tilførsel on top.
@@ -248,6 +281,7 @@ export type FertiliserSettings = {
   onlyOrganic: boolean
   nContentKgPerTon: number
   autumnAllocations?: AutumnAllocation[]
+  permanentCropN?: PermanentCropN[]
   // Held by the optimization for økologisk only; konventionel ignores it.
   organicNCeiling: OrganicNCeiling
 }
@@ -279,6 +313,7 @@ export type Simulation = {
   precisionFarming: boolean
   earlySowing: boolean
   intermediateCrop: boolean
+  catchCrop: boolean
   irrigation?: Irrigation
   comparisonAvailability?:
     | { kind: 'ready' | 'uncalculated' }
@@ -340,6 +375,7 @@ export type CreateSimulationInput = {
   precisionFarming?: boolean
   earlySowing?: boolean
   intermediateCrop?: boolean
+  catchCrop?: boolean
   irrigation?: Irrigation
   includePrecedingCropValue?: boolean
   // A simulation of the same farm whose fields, with their locks and manual
@@ -363,11 +399,14 @@ export type FieldCropRule = {
   mode: 'blacklist' | 'whitelist'
   cropCodes: number[]
   allowedRotationVariants?: string[] | null
+  exemptFromSmallFieldRule?: boolean
 }
 
 export type FieldCropRules = Record<string, FieldCropRule>
 
-export type SmallFieldRule = FieldCropRule & { areaBelowHa: number }
+export type SmallFieldRule = Omit<FieldCropRule, 'exemptFromSmallFieldRule'> & {
+  areaBelowHa: number
+}
 
 // The prices of a kvotehandel, per kg N per year. The sell price is never
 // above the buy price.

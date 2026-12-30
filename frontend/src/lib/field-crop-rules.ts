@@ -215,7 +215,7 @@ export const fieldsByRule = <Field extends Pick<FieldRecord, 'id'>>(
   >()
   for (const field of fields) {
     const rule = rules[field.id]
-    if (!rule) continue
+    if (!rule || !hasRestrictions(rule)) continue
     const key = ruleKey(rule)
     groups.set(key, {
       key,
@@ -259,7 +259,7 @@ export const sharedAllowedRotations = (
 
 const NO_RULE: FieldCropRule = { mode: 'blacklist', cropCodes: [] }
 
-const hasRestrictions = (rule: FieldCropRule) =>
+export const hasRestrictions = (rule: FieldCropRule) =>
   rule.mode === 'whitelist' ||
   rule.cropCodes.length > 0 ||
   Boolean(rule.allowedRotationVariants)
@@ -275,13 +275,29 @@ const withRules = (
       ...Object.fromEntries(
         fieldIds.map((id) => [id, update(rules[id] ?? NO_RULE)]),
       ),
-    }).filter(([, rule]) => hasRestrictions(rule)),
+    }).filter(
+      ([, rule]) => hasRestrictions(rule) || rule.exemptFromSmallFieldRule,
+    ),
   )
 
 export const withoutRules = (
   rules: FieldCropRules,
   fieldIds: string[],
-): FieldCropRules => withRules(rules, fieldIds, () => NO_RULE)
+): FieldCropRules =>
+  withRules(rules, fieldIds, (rule) => ({
+    ...NO_RULE,
+    exemptFromSmallFieldRule: rule.exemptFromSmallFieldRule,
+  }))
+
+export const withSmallFieldExemption = (
+  rules: FieldCropRules,
+  fieldIds: string[],
+  exempt: boolean,
+): FieldCropRules =>
+  withRules(rules, fieldIds, (rule) => ({
+    ...rule,
+    exemptFromSmallFieldRule: exempt,
+  }))
 
 export const forbidCrops =
   (cropCodes: number[]) =>
@@ -316,15 +332,27 @@ export const smallFields = <Field extends FieldRecord>(
   fields: Field[],
   areaBelowHa: number | null | undefined,
   crops: CropCodeOption[],
+  rules?: FieldCropRules,
 ): Field[] =>
   areaBelowHa
     ? fields.filter(
         (field) =>
           field.areaHa < areaBelowHa &&
           field.allowedRotationIds.length === 0 &&
-          !permanentCropOf(field, crops),
+          !permanentCropOf(field, crops) &&
+          !rules?.[field.id]?.exemptFromSmallFieldRule,
       )
     : []
+
+export const exemptSmallFields = <Field extends FieldRecord>(
+  fields: Field[],
+  areaBelowHa: number | null | undefined,
+  crops: CropCodeOption[],
+  rules: FieldCropRules,
+): Field[] =>
+  smallFields(fields, areaBelowHa, crops).filter(
+    (field) => rules[field.id]?.exemptFromSmallFieldRule,
+  )
 
 const sharedVariants = (
   left: string[] | null | undefined,
@@ -357,18 +385,22 @@ export const effectiveRules = (
   rules: FieldCropRules,
   rule: SmallFieldRule | null | undefined,
   crops: CropCodeOption[],
-): FieldCropRules =>
-  rule
+): FieldCropRules => {
+  const own = Object.fromEntries(
+    Object.entries(rules).filter(([, item]) => hasRestrictions(item)),
+  )
+  return rule
     ? {
-        ...rules,
+        ...own,
         ...Object.fromEntries(
-          smallFields(fields, rule.areaBelowHa, crops).map((field) => [
+          smallFields(fields, rule.areaBelowHa, crops, rules).map((field) => [
             field.id,
             combinedRule(rules[field.id], rule),
           ]),
         ),
       }
-    : rules
+    : own
+}
 
 export const withSmallFieldRule = (
   rule: SmallFieldRule | null | undefined,
@@ -385,9 +417,10 @@ export const formatAreaLimit = (areaBelowHa: number) =>
 export const smallFieldRuleNote = (
   targets: FieldRecord[],
   rule: SmallFieldRule | null | undefined,
+  rules: FieldCropRules,
   crops: CropCodeOption[],
 ): string | null => {
-  const covered = smallFields(targets, rule?.areaBelowHa, crops)
+  const covered = smallFields(targets, rule?.areaBelowHa, crops, rules)
   if (!rule || covered.length === 0) return null
   const who =
     targets.length === 1
@@ -401,11 +434,12 @@ export const smallFieldRuleNote = (
 export const coveringSmallFieldRule = (
   targets: FieldRecord[],
   rule: SmallFieldRule | null | undefined,
+  rules: FieldCropRules,
   crops: CropCodeOption[],
 ): SmallFieldRule | null =>
   rule &&
   targets.length > 0 &&
-  smallFields(targets, rule.areaBelowHa, crops).length === targets.length
+  smallFields(targets, rule.areaBelowHa, crops, rules).length === targets.length
     ? rule
     : null
 

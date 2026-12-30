@@ -20,6 +20,7 @@ from app.domain.simulation import (
     CropAreaLimit,
     OptimizationConstraints,
     Simulation,
+    VirkemiddelAreaLimit,
 )
 from app.services.optimization.crop_area_ranges import crop_area_ranges
 
@@ -51,6 +52,44 @@ def _candidate(key: str, codes: tuple[int, ...]) -> RotationCandidateEvaluation:
         avg_db_kr_ha=0,
         avg_fen=0,
     )
+
+
+class VirkemiddelAreaLimitTests(unittest.TestCase):
+    def test_wire_shape_and_old_settings_without_the_list(self) -> None:
+        request = CreateSimulationRequest.model_validate(
+            {
+                "name": "Udlæg",
+                "constraints": {
+                    "virkemiddelAreaLimits": [
+                        {"virkemiddelType": "efterafgrode", "minAreaHa": 2.5},
+                    ]
+                },
+            }
+        )
+        self.assertEqual(
+            request.model_dump(mode="json", by_alias=True)["constraints"][
+                "virkemiddelAreaLimits"
+            ],
+            [{"virkemiddelType": "efterafgrode", "minAreaHa": 2.5, "maxAreaHa": None}],
+        )
+        old = CreateSimulationRequest(name="Old client")
+        self.assertEqual(old.constraints.virkemiddel_area_limits, [])
+        self.assertTrue(old.efterafgrode)
+
+    def test_a_limit_needs_a_bound_in_order_and_a_known_type(self) -> None:
+        for values in (
+            {"virkemiddel_type": "efterafgrode"},
+            {"virkemiddel_type": "efterafgrode", "min_area_ha": 3, "max_area_ha": 2},
+            {"virkemiddel_type": "efterafgrode", "min_area_ha": -1},
+            {"virkemiddel_type": "udlaeg_til_froe", "min_area_ha": 1},
+        ):
+            with self.subTest(values=values), self.assertRaises(ValidationError):
+                VirkemiddelAreaLimit(**values)
+
+    def test_each_type_has_one_limit(self) -> None:
+        limit = {"virkemiddel_type": "mellemafgrode", "max_area_ha": 2}
+        with self.assertRaises(ValidationError):
+            OptimizationConstraints(virkemiddel_area_limits=[limit, limit])
 
 
 class CropAreaPersistenceTests(unittest.TestCase):

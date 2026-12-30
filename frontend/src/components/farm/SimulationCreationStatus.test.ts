@@ -28,10 +28,13 @@ const simulation = (
     maxNLoadByCatchment: [],
     minFeedUnits: null,
     maxFeedUnits: null,
+    minManureTons: null,
+    maxManureTons: null,
     maxFieldsWithNewRotation: null,
     maxDistinctRotations: null,
     cropPercentages: [],
     cropAreaLimits: [],
+    measureAreaLimits: [],
     globallyAllowedRotationIds: null,
   },
   rotationVariants: [],
@@ -50,6 +53,7 @@ const simulation = (
   precisionFarming: false,
   earlySowing: true,
   intermediateCrop: true,
+  catchCrop: true,
   creationStatus: status,
 })
 

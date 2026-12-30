@@ -27,6 +27,7 @@ from app.domain.simulation import (
     OEKO_N_LOFT_BASIS,
     AutumnPlan,
     GodningSettings,
+    PermanentNPlan,
     Simulation,
     gets_oeko_n_tillaeg,
 )
@@ -37,28 +38,24 @@ from app.services.nles5 import bridge_v2
 from app.services.nles5.engine import LowNitrogenModelError
 from app.services.rotations import afgroede_normer, autumn_n, custom, saedskifte_library
 from app.services.rotations.historical_secondary_crop import historical_secondary_crop
-from app.services.virkemidler import virkemiddel_tilladt
-
-_MELLEMAFGROEDE_UDLAEG_KODER = frozenset({9682, 9684})
-_TIDLIG_SAANING_UDLAEG_KODER = frozenset({9683})
+from app.services.virkemidler import fravalgte_udlaeg_koder, virkemiddel_tilladt
 
 
 def _strip_disabled_virkemidler(
     raw_rotation: list[tuple[int | None, int | None, str | None]],
     tidlig_saaning: bool,
     mellemafgrode: bool,
+    efterafgrode: bool = True,
 ) -> list[tuple[int | None, int | None, str | None]]:
-    if tidlig_saaning and mellemafgrode:
+    disabled = fravalgte_udlaeg_koder(tidlig_saaning, mellemafgrode, efterafgrode)
+    if not disabled:
         return raw_rotation
-
-    stripped = []
-    for afgrode_kode, udlaeg_kode, udlaeg_navn in raw_rotation:
-        if not tidlig_saaning and udlaeg_kode in _TIDLIG_SAANING_UDLAEG_KODER:
-            udlaeg_kode, udlaeg_navn = None, None
-        elif not mellemafgrode and udlaeg_kode in _MELLEMAFGROEDE_UDLAEG_KODER:
-            udlaeg_kode, udlaeg_navn = None, None
-        stripped.append((afgrode_kode, udlaeg_kode, udlaeg_navn))
-    return stripped
+    return [
+        (afgrode_kode, None, None)
+        if udlaeg_kode in disabled
+        else (afgrode_kode, udlaeg_kode, udlaeg_navn)
+        for afgrode_kode, udlaeg_kode, udlaeg_navn in raw_rotation
+    ]
 
 
 @lru_cache(maxsize=100_000)
@@ -75,6 +72,7 @@ def compute_n_inputs(
     driftsform: str = KONVENTIONEL,
     autumn_kg_n: float = 0.0,
     autumn_manure: bool = False,
+    n_kg_ha: float | None = None,
 ) -> dict:
     """Calculate the N inputs of one position's crop, such as mncs, g0 and autumn_n.
 
@@ -113,6 +111,12 @@ def compute_n_inputs(
     only one kind of gødning the moved N is that kind, whatever autumn_manure
     says. Autumn husdyrgødning comes out of the crop's own husdyrgødning; autumn
     handelsgødning leaves less room for it, as gødning stops at the norm.
+
+    n_kg_ha is the amount a permanent crop gets instead of its norm (see
+    GodningSettings.permanent_crop_n). It replaces the norm as the total
+    available N, N-norm% included, so the crop can also get more than the
+    norm; n_norm still reports the crop's own norm. A crop without a norm is
+    left alone, since nothing says how it would be fertilised.
     """
     norm = afgroede_normer.lookup_norm(afgrode_kode, jbnr, irrigated, only_organic)
     prev_norm = (
@@ -138,8 +142,11 @@ def compute_n_inputs(
     below_norm = har_udbytterespons(afgrode_kode, driftsform) and (
         driftsform != OEKOLOGISK or norm.get("driftsform") == OEKOLOGISK
     )
-    pct = float(n_norm_pct) if below_norm else 100.0
-    net_scaled = max(0.0, norm["n_norm"] * pct / 100.0 - fv_forfrugt)
+    if n_kg_ha is not None:
+        net_scaled = max(0.0, n_kg_ha - fv_forfrugt)
+    else:
+        pct = float(n_norm_pct) if below_norm else 100.0
+        net_scaled = max(0.0, norm["n_norm"] * pct / 100.0 - fv_forfrugt)
 
     if driftsform == OEKOLOGISK:
         eff_org = net_scaled
@@ -219,6 +226,7 @@ def evaluate_sequence_for_mark(
     s_soil: float | None = None,
     economics_key: str = "",
     autumn_plan: AutumnPlan = (),
+    permanent_n: PermanentNPlan = (),
     oeko_n_loft: int = OEKO_N_LOFT_BASIS,
     planning_years: int = NUM_YEARS,
 ) -> RotationCandidateEvaluation:
@@ -248,6 +256,9 @@ def evaluate_sequence_for_mark(
     a crop stands in autumn follows the cycle, also for position 0. The first
     crop's autumn is 2026, which is outside the planning window. The final
     scored year includes autumn N for the crop just beyond that window.
+
+    permanent_n gives a permanent crop its own N in every position it stands
+    in, instead of its norm.
     """
     n_norm_pct = float(result_ref.n_norm_pct)
 
@@ -299,6 +310,7 @@ def evaluate_sequence_for_mark(
         return udlaeg_seq[idx % active_len]
 
     autumn_by_crop = {code: (kg_n, manure) for code, kg_n, manure in autumn_plan}
+    n_by_crop = dict(permanent_n)
 
     def autumn_for(i: int) -> tuple[float, bool]:
         code = afgrode_seq[i]
@@ -325,6 +337,7 @@ def evaluate_sequence_for_mark(
             irrigated_at(afgrode_seq[i]),
             driftsform,
             *autumn_for(i),
+            n_kg_ha=n_by_crop.get(afgrode_seq[i]),
         )
         for i in positions
     ]
@@ -494,12 +507,14 @@ def evaluate_candidate_for_mark(
     praecisionsjordbrug: bool = False,
     tidlig_saaning: bool = True,
     mellemafgrode: bool = True,
+    efterafgrode: bool = True,
     real_history: dict[str, dict] | None = None,
     percolation_by_kategori: PercolationByKategori | None = None,
     org_n_topsoil: float | None = None,
     s_soil: float | None = None,
     economics_key: str = "",
     autumn_plan: AutumnPlan = (),
+    permanent_n: PermanentNPlan = (),
     oeko_n_loft: int = OEKO_N_LOFT_BASIS,
     planning_years: int = NUM_YEARS,
 ) -> RotationCandidateEvaluation | None:
@@ -511,7 +526,9 @@ def evaluate_candidate_for_mark(
     raw_rotation = saedskifte_library.generate_rotation(
         ref.saedskiftevariant, ref.variant, start_year
     )
-    raw_rotation = _strip_disabled_virkemidler(raw_rotation, tidlig_saaning, mellemafgrode)
+    raw_rotation = _strip_disabled_virkemidler(
+        raw_rotation, tidlig_saaning, mellemafgrode, efterafgrode
+    )
     active_len = saedskifte_library.rotation_active_len(raw_rotation)
     if active_len == 0:
         return None
@@ -535,6 +552,7 @@ def evaluate_candidate_for_mark(
         s_soil=s_soil,
         economics_key=economics_key,
         autumn_plan=autumn_plan,
+        permanent_n=permanent_n,
         oeko_n_loft=oeko_n_loft,
     )
 
@@ -557,8 +575,9 @@ def evaluation_args(
     """Use the same field inputs for manual edits, shifts and winning reports."""
     percolation, org_n, s_soil = soil_data or (None, None, None)
     return {
-        **simulation.godning.model_dump(exclude={"autumn_allocations"}),
+        **simulation.godning.model_dump(exclude={"autumn_allocations", "permanent_crop_n"}),
         "autumn_plan": simulation.godning.autumn_plan(),
+        "permanent_n": simulation.godning.permanent_n_plan(),
         "planning_years": simulation.optimization_settings.planning_years,
         "jbnr": jbnr,
         "irrigated_crops": simulation.vanding.crops_for(imk_id, jbnr),
@@ -568,6 +587,7 @@ def evaluation_args(
         "praecisionsjordbrug": simulation.praecisionsjordbrug,
         "tidlig_saaning": simulation.tidlig_saaning,
         "mellemafgrode": simulation.mellemafgrode,
+        "efterafgrode": simulation.efterafgrode,
         "real_history": real_history,
         "percolation_by_kategori": percolation,
         "org_n_topsoil": org_n,
@@ -593,6 +613,7 @@ def evaluate_with_overrides(
     praecisionsjordbrug: bool = False,
     tidlig_saaning: bool = True,
     mellemafgrode: bool = True,
+    efterafgrode: bool = True,
     start_year: int = 1,
     real_history: dict[str, dict] | None = None,
     percolation_by_kategori: PercolationByKategori | None = None,
@@ -600,6 +621,7 @@ def evaluate_with_overrides(
     s_soil: float | None = None,
     economics_key: str = "",
     autumn_plan: AutumnPlan = (),
+    permanent_n: PermanentNPlan = (),
     oeko_n_loft: int = OEKO_N_LOFT_BASIS,
     crop_rule: FieldCropRule | None = None,
     excluded_crop_codes: frozenset[int] = frozenset(),
@@ -624,7 +646,9 @@ def evaluate_with_overrides(
     """
     custom.validate_overrides(base_ref, overrides, start_year, driftsform)
     raw_rotation = _rotation_for_ref(base_ref, start_year)
-    raw_rotation = _strip_disabled_virkemidler(raw_rotation, tidlig_saaning, mellemafgrode)
+    raw_rotation = _strip_disabled_virkemidler(
+        raw_rotation, tidlig_saaning, mellemafgrode, efterafgrode
+    )
     active_len = saedskifte_library.rotation_active_len(raw_rotation)
     if active_len == 0:
         return None
@@ -678,6 +702,7 @@ def evaluate_with_overrides(
         s_soil=s_soil,
         economics_key=economics_key,
         autumn_plan=autumn_plan,
+        permanent_n=permanent_n,
         oeko_n_loft=oeko_n_loft,
     )
 
@@ -690,10 +715,14 @@ class PreparedCandidate:
 
 
 def prepare_candidates(
-    saedskiftevarianter, n_norm_procenter, tidlig_saaning=True, mellemafgrode=True
+    saedskiftevarianter,
+    n_norm_procenter,
+    tidlig_saaning=True,
+    mellemafgrode=True,
+    efterafgrode=True,
 ) -> tuple[PreparedCandidate, ...]:
     """Resolve and deduplicate field-independent candidate inputs once per job."""
-    with custom.measure_scope(tidlig_saaning, mellemafgrode):
+    with custom.measure_scope(tidlig_saaning, mellemafgrode, efterafgrode):
         custom.check_expansion(saedskiftevarianter, n_norm_procenter)
         prepared = []
         seen_ref_ids = set()
@@ -701,7 +730,11 @@ def prepare_candidates(
         for saedskiftevariant in saedskiftevarianter:
             for variant in saedskifte_library.list_variants(saedskiftevariant):
                 raw = saedskifte_library.generate_rotation(saedskiftevariant, variant)
-                rotation = tuple(_strip_disabled_virkemidler(raw, tidlig_saaning, mellemafgrode))
+                rotation = tuple(
+                    _strip_disabled_virkemidler(
+                        raw, tidlig_saaning, mellemafgrode, efterafgrode
+                    )
+                )
                 active_len = saedskifte_library.rotation_active_len(rotation)
                 for n_norm_pct in n_norm_procenter:
                     ref = RotationCandidateRef(
@@ -731,6 +764,7 @@ def generate_candidates_for_field(
     praecisionsjordbrug: bool = False,
     tidlig_saaning: bool = True,
     mellemafgrode: bool = True,
+    efterafgrode: bool = True,
     real_history: dict[str, dict] | None = None,
     percolation_by_kategori: PercolationByKategori | None = None,
     org_n_topsoil: float | None = None,
@@ -743,7 +777,11 @@ def generate_candidates_for_field(
     """Evaluate prepared rotations using this field's soil and history."""
     if prepared is None:
         prepared = prepare_candidates(
-            saedskiftevarianter, n_norm_procenter, tidlig_saaning, mellemafgrode
+            saedskiftevarianter,
+            n_norm_procenter,
+            tidlig_saaning,
+            mellemafgrode,
+            efterafgrode,
         )
     return [
         evaluate_sequence_for_mark(
@@ -770,6 +808,7 @@ def generate_candidates_for_field(
             s_soil=s_soil,
             economics_key=economics_key,
             autumn_plan=godning.autumn_plan(),
+            permanent_n=godning.permanent_n_plan(),
             oeko_n_loft=godning.oeko_n_loft,
         )
         for item in prepared
@@ -825,5 +864,6 @@ def generate_permanent_crop_candidate(
         s_soil=s_soil,
         economics_key=economics_key,
         autumn_plan=godning.autumn_plan(),
+        permanent_n=godning.permanent_n_plan(),
         oeko_n_loft=godning.oeko_n_loft,
     )

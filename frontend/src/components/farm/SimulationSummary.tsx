@@ -27,6 +27,8 @@ import {
 import { configuredCalendarYears } from '@/lib/simulation-settings'
 import { cropLabelByCode, cropLabelByName } from '@/lib/crop-label'
 import { effectiveRules, formatAreaLimit } from '@/lib/field-crop-rules'
+import { usesManure } from '@/lib/manure-ton-limits'
+import { activeMeasureAreaLimits, measureLabel } from '@/lib/measure-area-limits'
 import { libraryRotationNumber } from '@/lib/rotation-overview'
 import { OPTIMIZATION_KIND_LABELS } from '@/lib/optimization-run'
 import {
@@ -40,7 +42,6 @@ import {
   NO_FERTILISER,
   SIMULATION_FORM_STEPS,
   catchCropSowingLabel,
-  combinationCount,
   farmingSystemMismatchCount,
   farmingSystemMismatchMessage,
   irrigableSoilTypes,
@@ -54,6 +55,7 @@ import {
   selectedRotations,
   stepIndexOf,
   autumnAllocationLabel,
+  permanentCropNLabel,
   toCreateSimulationInput,
   yesNo,
   type SimulationFormStepId,
@@ -147,9 +149,16 @@ export const SimulationSummary = ({
     cap === null || cap === undefined
       ? 'Ingen grænse'
       : `${formatNumber(cap)} ${unit}`
+  const measureLimits = activeMeasureAreaLimits(
+    constraints.measureAreaLimits,
+    values,
+  )
   // Summarise what will be sent, not the raw draft, so the two cannot differ.
   const input = toCreateSimulationInput(values)
   const fertiliser = input.fertiliser!
+  const manureTonLimits = usesManure(fertiliser)
+    ? constraints
+    : { minManureTons: null, maxManureTons: null }
   const rotationVariants = input.allowedRotationVariants ?? []
   const nNormPercentages = input.allowedNNormPercentages ?? []
   const includePrecedingCropValue = input.includePrecedingCropValue !== false
@@ -166,7 +175,6 @@ export const SimulationSummary = ({
       : `${values.fertiliserChoice}${
           isPresetModified(values, fertiliserPresets) ? ' (tilpasset)' : ''
         }`
-  const combinations = combinationCount(values, fieldCount)
   const calendarYears = configuredCalendarYears(settings)
 
   return (
@@ -264,23 +272,33 @@ export const SimulationSummary = ({
               cropLabelFor,
             )}
           </p>
+          <p>
+            Permanente afgrøder <GlossaryInfo term="permanentCropN" />:{' '}
+            {permanentCropNLabel(fertiliser.permanentCropN ?? [], cropLabelFor)}
+          </p>
         </Section>
 
         <Section step="practice" onEditStep={onEditStep}>
           <p>
             Efterafgrøde <GlossaryInfo term="catchCrop" />:{' '}
-            {catchCropSowingLabel(
-              input.catchCropSowingDate ?? '',
-              Boolean(input.catchCropDailyBasis),
-            )}{' '}
-            · EEA-effekt{' '}
-            {formatNumber(
-              sowingDateEffectPercent(
-                input.catchCropSowingDate ?? '',
-                Boolean(input.catchCropDailyBasis),
-              ),
-            )}{' '}
-            %
+            {input.catchCrop === false ? (
+              'Nej'
+            ) : (
+              <>
+                {catchCropSowingLabel(
+                  input.catchCropSowingDate ?? '',
+                  Boolean(input.catchCropDailyBasis),
+                )}{' '}
+                · EEA-effekt{' '}
+                {formatNumber(
+                  sowingDateEffectPercent(
+                    input.catchCropSowingDate ?? '',
+                    Boolean(input.catchCropDailyBasis),
+                  ),
+                )}{' '}
+                %
+              </>
+            )}
           </p>
           <p>
             Høstdato for majs:{' '}
@@ -360,6 +378,10 @@ export const SimulationSummary = ({
             Maks. foderenheder: {capLabel(constraints.maxFeedUnits, 'FE')}
           </p>
           <p>
+            Min. ton gylle: {capLabel(manureTonLimits.minManureTons, 'ton')} ·
+            Maks. ton gylle: {capLabel(manureTonLimits.maxManureTons, 'ton')}
+          </p>
+          <p>
             Maks. antal forskellige sædskifter:{' '}
             {constraints.maxDistinctRotations ?? 'Ingen grænse'}
           </p>
@@ -369,6 +391,20 @@ export const SimulationSummary = ({
             constraints.cropAreaLimits.map((limit) => (
               <p key={limit.cropCode}>
                 {cropLabelFor(limit.cropCode)} · Min.:{' '}
+                {capLabel(limit.minAreaHa, 'ha')} · Maks.:{' '}
+                {capLabel(limit.maxAreaHa, 'ha')}
+              </p>
+            ))
+          )}
+          {measureLimits.length === 0 ? (
+            <p>
+              Arealgrænser for efterafgrøder, mellemafgrøder og tidlig såning:
+              Ingen grænser
+            </p>
+          ) : (
+            measureLimits.map((limit) => (
+              <p key={limit.measureType}>
+                {measureLabel(limit.measureType)} · Min.:{' '}
                 {capLabel(limit.minAreaHa, 'ha')} · Maks.:{' '}
                 {capLabel(limit.maxAreaHa, 'ha')}
               </p>
@@ -419,17 +455,6 @@ export const SimulationSummary = ({
           )}
         </Section>
       </div>
-
-      <p className="rounded-md border bg-muted/40 p-3 text-xs text-muted-foreground">
-        {rotationVariants.length} sædskifter × {nNormPercentages.length} N-norm-
-        {nNormPercentages.length === 1 ? 'niveau' : 'niveauer'} ×{' '}
-        {formatFieldCount(fieldCount)} ={' '}
-        <span className="font-medium text-foreground">
-          {combinations.toLocaleString('da-DK')} kombinationer
-        </span>
-        . Sædskifter med flere varianter giver flere kandidater. Alle beregnes i
-        baggrunden, når du kører optimeringen - det kan tage et øjeblik.
-      </p>
     </div>
   )
 }

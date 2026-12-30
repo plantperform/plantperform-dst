@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest'
 import type {
   AutumnCropOption,
   AutumnFertiliser,
+  CropCodeOption,
   FarmingSystem,
   FertiliserPresetOption,
   FieldRecord,
+  PermanentCropOption,
   RotationCategoryOption,
   Simulation,
 } from '@/api/types'
@@ -21,7 +23,6 @@ import {
   autumnDraftFor,
   catchCropSowingLabel,
   chosenCropsFor,
-  combinationCount,
   copiedNNormPercentages,
   cropsForFarmingSystem,
   CUSTOM_FERTILISER,
@@ -64,8 +65,14 @@ import {
   selectRotationsWithinLimit,
   simulationFormSchema,
   SIMULATION_FORM_STEPS,
+  PERMANENT_CROP_N_ABOVE_NORM,
+  permanentCropCodesFor,
+  permanentCropNDraftFor,
+  permanentCropNLabel,
+  withPermanentCropNDraft,
   simulationToFormValues,
   stepIndexOf,
+  syncPermanentCropNDrafts,
   toCreateSimulationInput,
   toggleGroup,
   toggleNNormPercentage,
@@ -778,35 +785,6 @@ describe('counting selected rotations', () => {
   })
 })
 
-describe('candidate count', () => {
-  it('multiplies rotations, N-norm levels and fields', () => {
-    expect(
-      combinationCount(
-        {
-          rotationVariants: ['10', '20', '1'],
-          nNormPercentages: ['80', '100'],
-        },
-        12,
-      ),
-    ).toBe(72)
-  })
-
-  it('is zero while one of the three is empty', () => {
-    expect(
-      combinationCount({ rotationVariants: [], nNormPercentages: ['100'] }, 12),
-    ).toBe(0)
-    expect(
-      combinationCount({ rotationVariants: ['10'], nNormPercentages: [] }, 12),
-    ).toBe(0)
-    expect(
-      combinationCount(
-        { rotationVariants: ['10'], nNormPercentages: ['100'] },
-        0,
-      ),
-    ).toBe(0)
-  })
-})
-
 describe('N-norm levels', () => {
   it('never lets 100 % be removed', () => {
     expect(toggleNNormPercentage(['100', '80'], '100')).toEqual(['100', '80'])
@@ -1035,6 +1013,157 @@ describe('efterårstildeling', () => {
   })
 })
 
+describe('kvælstof til permanente afgrøder', () => {
+  const crops: CropCodeOption[] = [
+    { code: 1, name: 'Vårbyg', permanent: false },
+    { code: 250, name: 'Permanent græs, meget lavt udbytte', permanent: true },
+    { code: 583, name: 'Juletræer og pyntegrønt', permanent: true },
+  ]
+  const field = (cropCode: number) =>
+    ({ cropRotation: [{ cropCode, cropName: '' }] }) as FieldRecord
+  const categories: RotationCategoryOption[] = [
+    {
+      category: 'Kvæg',
+      croppingSystem: 'Konventionel',
+      rotationCount: 2,
+      rotations: [
+        { rotationVariant: '10', cropSequence: ['Vårbyg'], activeLen: 1 },
+        {
+          rotationVariant: '89',
+          cropSequence: ['Permanent græs, meget lavt udbytte'],
+          activeLen: 1,
+        },
+      ],
+    },
+  ]
+  const grass: PermanentCropOption = {
+    cropCode: 250,
+    name: 'Permanent græs, meget lavt udbytte',
+    normMinKgNHa: 30,
+    normMaxKgNHa: 30,
+    maxKgNHa: 130,
+    yieldNorm: 800,
+    yieldUnit: 'FE/ha',
+    hasEconomics: true,
+  }
+
+  it('lists the permanent crops the fields are locked to', () => {
+    expect(
+      permanentCropCodesFor(
+        [field(583), field(1), field(583)],
+        crops,
+        categories,
+        ['10'],
+      ),
+    ).toEqual([583])
+  })
+
+  it('adds permanent græs when a chosen rotation grows it', () => {
+    expect(
+      permanentCropCodesFor([field(583)], crops, categories, ['10', '89']),
+    ).toEqual([250, 583])
+  })
+
+  it('keeps only the drafts of listed crops', () => {
+    expect(
+      syncPermanentCropNDrafts(
+        [
+          { cropCode: 250, kgNHa: '80' },
+          { cropCode: 583, kgNHa: '40' },
+        ],
+        [583],
+      ),
+    ).toEqual([{ cropCode: 583, kgNHa: '40' }])
+  })
+
+  it('gives each draft the most its crop may get once the crops are loaded', () => {
+    const drafts = [
+      { cropCode: 250, kgNHa: '80', maxKgNHa: 200 },
+      { cropCode: 583, kgNHa: '40' },
+    ]
+    expect(syncPermanentCropNDrafts(drafts, [250, 583], [grass])).toEqual([
+      { cropCode: 250, kgNHa: '80', maxKgNHa: 130 },
+      { cropCode: 583, kgNHa: '40' },
+    ])
+  })
+
+  it('returns the same drafts when nothing changes', () => {
+    const drafts = [{ cropCode: 250, kgNHa: '80', maxKgNHa: 130 }]
+    expect(syncPermanentCropNDrafts(drafts, [250, 583], [grass])).toBe(drafts)
+    expect(syncPermanentCropNDrafts(drafts, [250])).toBe(drafts)
+  })
+
+  it('gives a crop an empty draft with its most', () => {
+    expect(permanentCropNDraftFor([], grass)).toEqual({
+      cropCode: 250,
+      kgNHa: '',
+      maxKgNHa: 130,
+    })
+    expect(
+      withPermanentCropNDraft(
+        [{ cropCode: 583, kgNHa: '40' }],
+        { cropCode: 250, kgNHa: '80', maxKgNHa: 130 },
+      ),
+    ).toEqual([
+      { cropCode: 583, kgNHa: '40' },
+      { cropCode: 250, kgNHa: '80', maxKgNHa: 130 },
+    ])
+  })
+
+  it('sends nothing while it is off', () => {
+    expect(
+      toCreateSimulationInput({
+        ...filledValues,
+        permanentCropN: [{ cropCode: 250, kgNHa: '80' }],
+      }).fertiliser?.permanentCropN,
+    ).toEqual([])
+  })
+
+  it('sends the crops with an amount, 0 included', () => {
+    expect(
+      toCreateSimulationInput({
+        ...filledValues,
+        permanentCropNEnabled: true,
+        permanentCropN: [
+          { cropCode: 250, kgNHa: '80', maxKgNHa: 130 },
+          { cropCode: 583, kgNHa: '' },
+          { cropCode: 584, kgNHa: '0' },
+        ],
+      }).fertiliser?.permanentCropN,
+    ).toEqual([
+      { cropCode: 250, kgNHa: 80 },
+      { cropCode: 584, kgNHa: 0 },
+    ])
+  })
+
+  it('allows at most the norm plus the excess', () => {
+    const values = (kgNHa: string): SimulationFormValues => ({
+      ...filledValues,
+      permanentCropNEnabled: true,
+      permanentCropN: [{ cropCode: 250, kgNHa, maxKgNHa: 130 }],
+    })
+    expect(isStepValid(stepIndexOf('nitrogen'), values('130'))).toBe(true)
+    expect(isStepValid(stepIndexOf('nitrogen'), values(''))).toBe(true)
+    expect(messageFor(values('131'), 'permanentCropN')).toBe(
+      `Angiv fra 0 til højst ${PERMANENT_CROP_N_ABOVE_NORM} kg N/ha over normen for hver afgrøde`,
+    )
+    expect(isStepValid(stepIndexOf('nitrogen'), values('-1'))).toBe(false)
+  })
+
+  it('labels the amounts, and the norm when there are none', () => {
+    expect(permanentCropNLabel([], (code) => `Afgrøde ${code}`)).toBe('Normen')
+    expect(
+      permanentCropNLabel(
+        [
+          { cropCode: 250, kgNHa: 80 },
+          { cropCode: 583, kgNHa: 40 },
+        ],
+        (code) => `Afgrøde ${code}`,
+      ),
+    ).toBe('Afgrøde 250: 80 kg N/ha · Afgrøde 583: 40 kg N/ha')
+  })
+})
+
 describe('toCreateSimulationInput', () => {
   it('starts on Standard and keeps the economics profile out of the request', () => {
     expect(DEFAULT_SIMULATION_FORM_VALUES.economicsProfileId).toBe(
@@ -1069,6 +1198,7 @@ describe('toCreateSimulationInput', () => {
         onlyOrganic: true,
         nContentKgPerTon: 5,
         autumnAllocations: [],
+        permanentCropN: [],
         organicNCeiling: 107,
       },
       catchCropSowingDate: '20/8',
@@ -1077,6 +1207,7 @@ describe('toCreateSimulationInput', () => {
       precisionFarming: false,
       earlySowing: true,
       intermediateCrop: true,
+      catchCrop: true,
       irrigation: { imkIds: [], cropCodes: [], exceptions: [] },
       includePrecedingCropValue: true,
     })
@@ -1098,6 +1229,7 @@ describe('toCreateSimulationInput', () => {
       onlyOrganic: false,
       nContentKgPerTon: 6,
       autumnAllocations: [],
+      permanentCropN: [],
       organicNCeiling: 107,
     })
   })
@@ -1235,8 +1367,26 @@ describe('simulationToFormValues', () => {
     precisionFarming: true,
     earlySowing: false,
     intermediateCrop: true,
+    catchCrop: false,
   }
   const offered = ['50', '60', '70', '80', '85', '90', '95', '100']
+
+  it('reads the permanent crop N back from a saved simulation', () => {
+    const saved: Simulation = {
+      ...simulation,
+      fertiliser: {
+        ...kvaeggylle.fertiliser,
+        permanentCropN: [{ cropCode: 583, kgNHa: 40 }],
+      },
+    }
+    const values = simulationToFormValues(saved, [kvaeggylle], offered)
+    expect(values.permanentCropNEnabled).toBe(true)
+    expect(values.permanentCropN).toEqual([{ cropCode: 583, kgNHa: '40' }])
+    expect(
+      simulationToFormValues(simulation, [kvaeggylle], offered)
+        .permanentCropNEnabled,
+    ).toBe(false)
+  })
 
   it('reads the efterårstildeling back from a saved simulation', () => {
     const saved: Simulation = {
@@ -1276,13 +1426,18 @@ describe('simulationToFormValues', () => {
       name: 'Test2 (kopi)',
       allowedRotationVariants: ['10', '20'],
       allowedNNormPercentages: ['100', '95', '85'],
-      fertiliser: { ...kvaeggylle.fertiliser, autumnAllocations: [] },
+      fertiliser: {
+        ...kvaeggylle.fertiliser,
+        autumnAllocations: [],
+        permanentCropN: [],
+      },
       catchCropSowingDate: '28/8',
       catchCropDailyBasis: false,
       maizeHarvestDate: '12/10',
       precisionFarming: true,
       earlySowing: false,
       intermediateCrop: true,
+      catchCrop: false,
       irrigation,
       includePrecedingCropValue: true,
     })

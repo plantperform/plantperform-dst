@@ -23,6 +23,7 @@ from app.domain.quota_value import (
     QuotaValuePoint,
 )
 from app.domain.rotation_candidate import RotationCandidateEvaluation
+from app.domain.simulation import active_husdyrgodning_ton_limits
 from optimizer.deadline import OptimizationDeadlineError, remaining_time
 from optimizer.orchestrator import (
     YearlyInputBuild,
@@ -206,8 +207,10 @@ def build_opland_input(
             "Optimeringen mangler et sædskifte for en mark. Optimer simuleringen igen."
         )
     with_udnyttet_n = simulation.godning.oeko_n_loft_kg_ha is not None
+    with_husdyrgodning_ton = active_husdyrgodning_ton_limits(simulation) != (None, None)
     fixed = tuple(
-        yearly_field_contribution(f, base_selected[f.id], with_udnyttet_n) for f in others
+        yearly_field_contribution(f, base_selected[f.id], with_udnyttet_n, with_husdyrgodning_ton)
+        for f in others
     )
     simulation.constraints = simulation.constraints.model_copy(
         update={"max_fields_with_new_rotation": None}

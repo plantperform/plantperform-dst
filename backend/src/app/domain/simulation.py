@@ -13,6 +13,11 @@ from app.domain.soil import is_sandjord
 
 # (afgrode_kode, kg N/ha, is husdyrgødning): hashable for the evaluator's caches.
 AutumnPlan = tuple[tuple[int, float, bool], ...]
+# (afgrode_kode, kg N/ha): the N a permanent crop gets instead of its norm.
+PermanentNPlan = tuple[tuple[int, float], ...]
+
+# How far above its N-norm a permanent crop may be fertilised, in kg N/ha.
+PERMANENT_CROP_N_ABOVE_NORM = 100
 
 
 class AutumnAllocation(CamelModel):
@@ -21,6 +26,20 @@ class AutumnAllocation(CamelModel):
     afgrode_kode: int = Field(gt=0)
     kg_n_ha: float = Field(gt=0, allow_inf_nan=False)
     fertiliser: Literal["mineral", "manure"] = "mineral"
+
+
+class PermanentCropN(CamelModel):
+    """The N a permanent crop gets in every year, instead of its N-norm.
+
+    A permanent crop (juletræer, permanent græs, ...) has no yield-response
+    curve, so the N-norm% levels never touch it, and in practice it is often
+    fertilised below or above the norm. The amount applies to every field that
+    grows the crop, locked to it or through a chosen rotation, and does not
+    change the crop's udbyttenorm.
+    """
+
+    afgrode_kode: int = Field(gt=0)
+    kg_n_ha: float = Field(ge=0, allow_inf_nan=False)
 
 # The two N ceilings of the økologisk arealstøtte, in kg utilised N per ha
 # harmoniareal as a farm average: the basis støtte allows 107, and the tillæg
@@ -71,9 +90,32 @@ class GodningSettings(CamelModel):
             for allocation in self.autumn_allocations
         )
 
+    # Empty means every permanent crop is fertilised at its N-norm.
+    permanent_crop_n: list[PermanentCropN] = Field(default_factory=list)
+
+    @field_validator("permanent_crop_n")
+    @classmethod
+    def validate_permanent_crop_n(cls, value: list[PermanentCropN]) -> list[PermanentCropN]:
+        codes = [entry.afgrode_kode for entry in value]
+        if len(codes) != len(set(codes)):
+            raise ValueError("Permanent crop N must use unique afgrode_kode values")
+        return value
+
+    def permanent_n_plan(self) -> PermanentNPlan:
+        return tuple((entry.afgrode_kode, entry.kg_n_ha) for entry in self.permanent_crop_n)
+
     # An økologisk farm chooses one of the arealstøtte's two ceilings on its
     # average utilised N per ha harmoniareal. Konventionel simulations ignore it.
     oeko_n_loft: Literal[107, 65] = OEKO_N_LOFT_BASIS
+
+    @property
+    def bruger_husdyrgodning(self) -> bool:
+        """Whether any husdyrgødning is spread.
+
+        Økologisk covers the whole N-norm with it; konventionel spreads it only
+        up to the allowed utilised N, so a limit of 0 means none at all.
+        """
+        return self.driftsform == "Økologisk" or self.org_mineral_n > 0
 
     @property
     def oeko_n_loft_kg_ha(self) -> int | None:
@@ -90,6 +132,13 @@ class CropPercentageConstraint(CamelModel):
     minimum_percentage: float = Field(ge=0, le=100)
 
 
+def _check_area_bounds(min_area_ha: float | None, max_area_ha: float | None, kind: str) -> None:
+    if min_area_ha is None and max_area_ha is None:
+        raise ValueError(f"At least one {kind} area bound is required")
+    if min_area_ha is not None and max_area_ha is not None and min_area_ha > max_area_ha:
+        raise ValueError("min_area_ha cannot exceed max_area_ha")
+
+
 class CropAreaLimit(CamelModel):
     """Hectares of one exact crop code allowed in each planning year."""
 
@@ -99,14 +148,25 @@ class CropAreaLimit(CamelModel):
 
     @model_validator(mode="after")
     def validate_bounds(self) -> "CropAreaLimit":
-        if self.min_area_ha is None and self.max_area_ha is None:
-            raise ValueError("At least one crop area bound is required")
-        if (
-            self.min_area_ha is not None
-            and self.max_area_ha is not None
-            and self.min_area_ha > self.max_area_ha
-        ):
-            raise ValueError("min_area_ha cannot exceed max_area_ha")
+        _check_area_bounds(self.min_area_ha, self.max_area_ha, "crop")
+        return self
+
+
+# Named like the simulation's three choices in dyrkningspraksis, so a limit can
+# be matched to the choice that switches its udlæg on or off.
+VirkemiddelType = Literal["efterafgrode", "mellemafgrode", "tidlig_saaning"]
+
+
+class VirkemiddelAreaLimit(CamelModel):
+    """Hectares with efterafgrøde, mellemafgrøde or tidlig såning in each planning year."""
+
+    virkemiddel_type: VirkemiddelType
+    min_area_ha: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    max_area_ha: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def validate_bounds(self) -> "VirkemiddelAreaLimit":
+        _check_area_bounds(self.min_area_ha, self.max_area_ha, "virkemiddel")
         return self
 
 
@@ -128,9 +188,13 @@ class OptimizationConstraints(CamelModel):
     min_fen: float | None = Field(default=None, ge=0)
     max_fen: float | None = Field(default=None, ge=0)
     max_distinct_rotations: int | None = Field(default=None, ge=0, strict=True)
+    # Tonnes of husdyrgødning the whole farm spreads in each planning year.
+    min_husdyrgodning_ton: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    max_husdyrgodning_ton: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     max_fields_with_new_rotation: int | None = Field(default=None, ge=0)
     crop_percentages: list[CropPercentageConstraint] = Field(default_factory=list)
     crop_area_limits: list[CropAreaLimit] = Field(default_factory=list)
+    virkemiddel_area_limits: list[VirkemiddelAreaLimit] = Field(default_factory=list)
     # UI-only memory of the last globally-applied allowed-rotation selection
     # from the simulation field list. The solver does not read this; it exists
     # purely so the checklist reloads in the same state next time the user
@@ -155,6 +219,16 @@ class OptimizationConstraints(CamelModel):
         codes = [limit.afgrode_kode for limit in value]
         if len(codes) != len(set(codes)):
             raise ValueError("Crop area limits must use unique afgrode_kode values")
+        return value
+
+    @field_validator("virkemiddel_area_limits")
+    @classmethod
+    def validate_virkemiddel_area_limits(
+        cls, value: list[VirkemiddelAreaLimit]
+    ) -> list[VirkemiddelAreaLimit]:
+        types = [limit.virkemiddel_type for limit in value]
+        if len(types) != len(set(types)):
+            raise ValueError("Virkemiddel area limits must use unique virkemiddel_type values")
         return value
 
     @field_validator("globally_allowed_rotation_ids")
@@ -183,6 +257,14 @@ class OptimizationConstraints(CamelModel):
     def validate_fen_range(self) -> "OptimizationConstraints":
         if self.min_fen is not None and self.max_fen is not None and self.min_fen > self.max_fen:
             raise ValueError("min_fen cannot exceed max_fen")
+
+        return self
+
+    @model_validator(mode="after")
+    def validate_husdyrgodning_ton_range(self) -> "OptimizationConstraints":
+        low, high = self.min_husdyrgodning_ton, self.max_husdyrgodning_ton
+        if low is not None and high is not None and low > high:
+            raise ValueError("min_husdyrgodning_ton cannot exceed max_husdyrgodning_ton")
 
         return self
 
@@ -262,7 +344,27 @@ class Simulation(CamelModel):
     praecisionsjordbrug: bool = False
     tidlig_saaning: bool = True
     mellemafgrode: bool = True
+    efterafgrode: bool = True
     vanding: VandingSettings = Field(default_factory=VandingSettings)
+
+
+def active_husdyrgodning_ton_limits(simulation) -> tuple[float | None, float | None]:
+    """The (min, max) tonnes per year that apply; neither without husdyrgødning."""
+    if not simulation.godning.bruger_husdyrgodning:
+        return None, None
+    return (
+        simulation.constraints.min_husdyrgodning_ton,
+        simulation.constraints.max_husdyrgodning_ton,
+    )
+
+
+def active_virkemiddel_area_limits(simulation) -> tuple[VirkemiddelAreaLimit, ...]:
+    """The limits that apply: those whose choice the simulation has switched on."""
+    return tuple(
+        limit
+        for limit in simulation.constraints.virkemiddel_area_limits
+        if getattr(simulation, limit.virkemiddel_type)
+    )
 
 
 class CreateSimulationRequest(CamelModel):
@@ -284,6 +386,7 @@ class CreateSimulationRequest(CamelModel):
     praecisionsjordbrug: bool = False
     tidlig_saaning: bool = True
     mellemafgrode: bool = True
+    efterafgrode: bool = True
     vanding: VandingSettings = Field(default_factory=VandingSettings)
     # "Kopier som ny": a simulation of the same farm whose fields, with their locks
     # and manual rotations, and saved result the new one starts from.
@@ -312,6 +415,7 @@ class UpdateSimulationRequest(CamelModel):
     praecisionsjordbrug: bool | None = None
     tidlig_saaning: bool | None = None
     mellemafgrode: bool | None = None
+    efterafgrode: bool | None = None
     vanding: VandingSettings | None = None
     optimization_settings: OptimizationSettings | None = None
 
